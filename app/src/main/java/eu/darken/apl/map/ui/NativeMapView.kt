@@ -1560,7 +1560,10 @@ private fun overlaySource(spec: OverlaySpec): Source {
 
 /** Bottom to top, as [OverlaySpec.layerIds]. */
 private fun overlayLayers(spec: OverlaySpec): List<Layer> = when (val drawing = spec.drawing) {
-    is OverlaySpec.Raster -> listOf(RasterLayer(spec.rasterLayerId, spec.sourceId))
+    is OverlaySpec.Raster -> listOf(
+        RasterLayer(spec.rasterLayerId, spec.sourceId)
+            .withProperties(PropertyFactory.rasterOpacity(drawing.opacity.toFloat())),
+    )
     is OverlaySpec.Vector -> {
         val lineColor = overlayColor(drawing.lineColor, drawing.colorProperty)
         listOfNotNull<Layer>(
