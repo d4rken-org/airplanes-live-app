@@ -22,7 +22,7 @@ data class OverlaySpec(
 
     sealed interface Drawing
 
-    data class Raster(val tileSize: Int) : Drawing
+    data class Raster(val tileSize: Int, val opacity: Double) : Drawing
 
     /** Colours are `#rrggbb`. A feature's `#rrggbb` value in [colorProperty] replaces both of them. */
     data class Vector(
@@ -78,6 +78,9 @@ sealed interface OverlayOp {
 
 object OverlayLayers {
 
+    /** Lets the base map's coastlines and place names show through rain. */
+    const val RADAR_OPACITY = 0.7
+
     /** What to draw, in catalog order. [baseUrl] is the API base URL the catalog's tile paths belong to. */
     fun drawable(
         overlays: List<OverlayDto>,
@@ -109,7 +112,11 @@ object OverlayLayers {
 
     /** Null for a kind this build doesn't know, and for a vector overlay without its layer or style. */
     private fun drawingOf(overlay: OverlayDto): OverlaySpec.Drawing? = when {
-        overlay.isRaster -> OverlaySpec.Raster(overlay.tileSize)
+        overlay.isRaster -> OverlaySpec.Raster(
+            tileSize = overlay.tileSize,
+            opacity = if (overlay.id == OverlayDto.ID_RADAR) RADAR_OPACITY else 1.0,
+        )
+
         overlay.isVector -> {
             val sourceLayer = overlay.sourceLayer
             val style = overlay.style
