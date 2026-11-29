@@ -68,6 +68,7 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
         squawkLinks: Boolean = true,
         copying: Boolean = true,
         scrollToDetails: Boolean = true,
+        expanded: Boolean = false,
     ) {
         composeRule.setContent {
             PreviewWrapper {
@@ -77,7 +78,7 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
                     note = null,
                     route = route,
                     routeProgress = RouteProgress.Unknown,
-                    progress = { 0f },
+                    progress = { if (expanded) 1f else 0f },
                     topInset = 0,
                     maxPhotoHeight = 0,
                     onCollapsedHeight = {},
@@ -97,8 +98,12 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
         if (scrollToDetails) composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
     }
 
-    private fun setSheet(details: MapAircraftDetails, route: FlightRoute? = null, squawkLinks: Boolean = true) =
-        setSheet(details = { details }, route = route, squawkLinks = squawkLinks)
+    private fun setSheet(
+        details: MapAircraftDetails,
+        route: FlightRoute? = null,
+        squawkLinks: Boolean = true,
+        expanded: Boolean = false,
+    ) = setSheet(details = { details }, route = route, squawkLinks = squawkLinks, expanded = expanded)
 
     private fun clickLabel(label: String) = SemanticsMatcher("click label is '$label'") {
         it.config.getOrNull(SemanticsActions.OnClick)?.label == label
@@ -180,7 +185,9 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
 
     @Test
     fun `full details explain aircraft, flight and position from their headers, never the route`() {
-        setSheet(details, route = route)
+        // The route pushes position below the fold. Collapsed, the sheet takes scrolls down to open itself
+        // (rememberSheetOpeningDrag), so performScrollTo would never get there.
+        setSheet(details, route = route, expanded = true)
 
         assertPlainHeader(routeHeader)
         assertHeaderButton(aircraftHeader, explainAircraft)
