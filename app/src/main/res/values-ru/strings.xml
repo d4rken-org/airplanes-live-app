@@ -918,7 +918,6 @@
     <string name="map_aircraft_details_search_airline_x">Искать %1$s</string>
     <string name="map_aircraft_details_search_squawk_x">Искать сквок %1$s</string>
     <string name="map_aircraft_details_explain_squawk">Объяснить сквок</string>
-    <string name="map_aircraft_details_explain_source">Объяснить источник</string>
     <string name="map_aircraft_details_explanation_line_x_y">%1$s: %2$s</string>
     <string name="map_aircraft_details_explanation_regional_line_x_y_z">%1$s (%2$s): %3$s</string>
     <string name="map_aircraft_details_copy_registration">Копировать регистрацию</string>

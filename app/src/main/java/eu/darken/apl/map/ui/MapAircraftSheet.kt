@@ -1,5 +1,6 @@
 package eu.darken.apl.map.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -21,10 +22,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.twotone.CenterFocusStrong
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.twotone.Navigation
 import androidx.compose.material.icons.twotone.Search
 import androidx.compose.material.icons.twotone.Share
 import androidx.compose.material.icons.twotone.Visibility
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,7 +45,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -84,6 +81,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -107,8 +105,11 @@ import eu.darken.apl.common.compose.SheetAction
 import eu.darken.apl.common.compose.SheetGlanceDefaults
 import eu.darken.apl.common.compose.SheetGlanceLayout
 import eu.darken.apl.common.compose.StatusPill
+import eu.darken.apl.common.compose.TermExplanation
+import eu.darken.apl.common.compose.TermExplanationDialog
 import eu.darken.apl.common.compose.rememberSheetOpeningDrag
 import eu.darken.apl.common.compose.sheetGlanceMediaStage
+import eu.darken.apl.common.compose.squawkExplanationLines
 import eu.darken.apl.common.flight.Airport
 import eu.darken.apl.common.flight.FlightRoute
 import eu.darken.apl.common.flight.HeightAboveAirport
@@ -127,7 +128,6 @@ import eu.darken.apl.common.units.text
 import eu.darken.apl.main.core.aircraft.AircraftSourceType
 import eu.darken.apl.main.core.aircraft.Airline
 import eu.darken.apl.main.core.aircraft.SquawkEmergency
-import eu.darken.apl.main.core.aircraft.SquawkMeanings
 import eu.darken.apl.main.core.aircraft.aircraftSourceMeaning
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.MapWatches
@@ -178,13 +178,17 @@ internal fun AircraftDetailsSheetContent(
     heightAboveAirport: HeightAboveAirport? = null,
 ) {
     val openingDrag = rememberSheetOpeningDrag(progress)
-    var explained by remember(details.hex) { mutableStateOf<ExplainedField?>(null) }
+    var explained by remember(details.hex) { mutableStateOf<ExplainedSection?>(null) }
     val squawkCode = details.squawk?.trim()?.takeIf { it.isNotEmpty() }
     val explainableSource = details.source?.takeIf { it.isNotBlank() }
-    // Cleared once the value is gone, so the dialog doesn't come back with it
+    val canExplainFlight = details.callsign != null || squawkCode != null
+    val canExplainPosition = details.sourceType != null && explainableSource != null
+    // Cleared once the section can't explain anything, so the dialog doesn't come back with the values
     val explainedGone = when (explained) {
-        ExplainedField.SQUAWK -> squawkCode == null
-        ExplainedField.SOURCE -> explainableSource == null
+        ExplainedSection.AIRCRAFT -> false
+        ExplainedSection.FLIGHT_DATA -> !canExplainFlight
+        ExplainedSection.POSITION -> !canExplainPosition
+        ExplainedSection.SQUAWK -> squawkCode == null
         null -> false
     }
     if (explainedGone) LaunchedEffect(Unit) { explained = null }
@@ -218,7 +222,7 @@ internal fun AircraftDetailsSheetContent(
                 seen = seen,
                 serverNow = serverNow,
                 onAirportClick = onAirportClick,
-                onSquawkExplain = { explained = ExplainedField.SQUAWK },
+                onSquawkExplain = { explained = ExplainedSection.SQUAWK },
             )
         }
 
@@ -312,6 +316,9 @@ internal fun AircraftDetailsSheetContent(
                 DetailSection(
                     header = stringResource(R.string.map_aircraft_details_section_aircraft),
                     onCopy = onCopy,
+                    explanation = DetailLink(stringResource(R.string.map_aircraft_details_explain_aircraft)) {
+                        explained = ExplainedSection.AIRCRAFT
+                    },
                     pairs = DetailPairs(
                         listOfNotNull(
                             details.registration?.let {
@@ -356,6 +363,13 @@ internal fun AircraftDetailsSheetContent(
                 DetailSection(
                     header = stringResource(R.string.map_aircraft_details_section_flight_data),
                     onCopy = onCopy,
+                    explanation = if (canExplainFlight) {
+                        DetailLink(stringResource(R.string.map_aircraft_details_explain_flight)) {
+                            explained = ExplainedSection.FLIGHT_DATA
+                        }
+                    } else {
+                        null
+                    },
                     pairs = DetailPairs(
                         listOfNotNull(
                             // On a row of its own, the pairs after it still share theirs
@@ -418,13 +432,6 @@ internal fun AircraftDetailsSheetContent(
                                             }
                                         }
                                     },
-                                    explanation = if (squawkCode != null) {
-                                        DetailLink(stringResource(R.string.map_aircraft_details_explain_squawk)) {
-                                            explained = ExplainedField.SQUAWK
-                                        }
-                                    } else {
-                                        null
-                                    },
                                 )
                             },
                             speedText(details.groundSpeedKt)?.let { DetailPair(stringResource(R.string.common_speed_label), it) },
@@ -445,6 +452,13 @@ internal fun AircraftDetailsSheetContent(
                 DetailSection(
                     header = stringResource(R.string.map_aircraft_details_section_position),
                     onCopy = onCopy,
+                    explanation = if (canExplainPosition) {
+                        DetailLink(stringResource(R.string.map_aircraft_details_explain_position)) {
+                            explained = ExplainedSection.POSITION
+                        }
+                    } else {
+                        null
+                    },
                     pairs = DetailPairs(
                         listOfNotNull(
                             details.position?.let {
@@ -454,13 +468,6 @@ internal fun AircraftDetailsSheetContent(
                                 DetailPair(
                                     stringResource(R.string.map_aircraft_details_source_label),
                                     stringResource(it.labelRes),
-                                    explanation = if (explainableSource != null) {
-                                        DetailLink(stringResource(R.string.map_aircraft_details_explain_source)) {
-                                            explained = ExplainedField.SOURCE
-                                        }
-                                    } else {
-                                        null
-                                    },
                                 )
                             },
                             distanceText(distanceInMeter)?.let {
@@ -477,27 +484,40 @@ internal fun AircraftDetailsSheetContent(
     }
 
     when (explained) {
-        ExplainedField.SQUAWK -> squawkCode?.let { code ->
-            ExplanationDialog(
-                title = stringResource(R.string.common_squawk_label),
-                intro = stringResource(R.string.aircraft_squawk_explanation_intro),
-                lines = squawkExplanationLines(code),
+        ExplainedSection.AIRCRAFT -> TermExplanationDialog(
+            title = stringResource(R.string.map_aircraft_details_section_aircraft),
+            entries = aircraftTerms(details),
+            onDismiss = { explained = null },
+        )
+
+        ExplainedSection.FLIGHT_DATA -> if (canExplainFlight) {
+            TermExplanationDialog(
+                title = stringResource(R.string.map_aircraft_details_section_flight_data),
+                entries = flightTerms(details, squawkCode),
                 onDismiss = { explained = null },
             )
         }
 
-        ExplainedField.SOURCE -> explainableSource?.let { source ->
-            val meaning = aircraftSourceMeaning(source)
-            ExplanationDialog(
-                title = stringResource(R.string.map_aircraft_details_source_label),
-                intro = stringResource(R.string.aircraft_source_explanation_intro),
-                lines = listOf(
-                    stringResource(
-                        R.string.map_aircraft_details_explanation_line_x_y,
-                        stringResource(meaning.nameRes),
-                        stringResource(meaning.textRes),
+        ExplainedSection.POSITION -> explainableSource?.takeIf { canExplainPosition }?.let { source ->
+            TermExplanationDialog(
+                title = stringResource(R.string.map_aircraft_details_section_position),
+                entries = listOf(
+                    TermExplanation(
+                        term = stringResource(R.string.map_aircraft_details_source_label),
+                        paragraphs = listOf(
+                            stringResource(R.string.aircraft_source_explanation_intro),
+                            sourceExplanationLine(source),
+                        ),
                     ),
                 ),
+                onDismiss = { explained = null },
+            )
+        }
+
+        ExplainedSection.SQUAWK -> squawkCode?.let { code ->
+            TermExplanationDialog(
+                title = stringResource(R.string.common_squawk_label),
+                entries = listOf(TermExplanation(term = null, paragraphs = squawkParagraphs(code))),
                 onDismiss = { explained = null },
             )
         }
@@ -506,58 +526,64 @@ internal fun AircraftDetailsSheetContent(
     }
 }
 
-private enum class ExplainedField { SQUAWK, SOURCE }
+/** [SQUAWK] is the emergency banner's dialog, the others belong to the section headers. */
+private enum class ExplainedSection { AIRCRAFT, FLIGHT_DATA, POSITION, SQUAWK }
 
 @Composable
-private fun squawkExplanationLines(code: String): List<String> {
-    val meanings = SquawkMeanings.of(code)
-    if (meanings.isEmpty()) {
-        return listOf(
-            stringResource(
-                R.string.map_aircraft_details_explanation_line_x_y,
-                code,
-                stringResource(R.string.aircraft_squawk_meaning_unknown),
-            ),
+private fun aircraftTerms(details: MapAircraftDetails): List<TermExplanation> = listOfNotNull(
+    details.registration?.let {
+        TermExplanation(
+            term = stringResource(R.string.common_registration_label),
+            paragraphs = listOf(stringResource(R.string.aircraft_registration_explanation)),
         )
-    }
-    val separator = stringResource(R.string.common_list_separator)
-    return meanings.map { meaning ->
-        val text = stringResource(meaning.textRes)
-        if (meaning.regions.isEmpty()) {
-            stringResource(R.string.map_aircraft_details_explanation_line_x_y, code, text)
-        } else {
-            stringResource(
-                R.string.map_aircraft_details_explanation_regional_line_x_y_z,
-                code,
-                meaning.regions.map { stringResource(it.labelRes) }.joinToString(separator),
-                text,
-            )
-        }
-    }
-}
+    },
+    TermExplanation(
+        term = stringResource(R.string.common_hex_label),
+        paragraphs = listOfNotNull(
+            stringResource(R.string.aircraft_hex_explanation),
+            if (details.hex.startsWith("~")) stringResource(R.string.aircraft_hex_explanation_non_icao) else null,
+            if (details.pia) stringResource(R.string.aircraft_hex_explanation_pia) else null,
+        ),
+    ),
+    details.icaoType?.let {
+        TermExplanation(
+            term = stringResource(R.string.common_airframe_label),
+            paragraphs = listOf(stringResource(R.string.aircraft_airframe_explanation)),
+        )
+    },
+    flagTerm(details.military, R.string.map_aircraft_details_flag_military, R.string.aircraft_flag_military_explanation),
+    flagTerm(details.ladd, R.string.map_aircraft_details_flag_ladd, R.string.aircraft_flag_ladd_explanation),
+    flagTerm(details.pia, R.string.map_aircraft_details_flag_pia, R.string.aircraft_flag_pia_explanation),
+)
 
 @Composable
-private fun ExplanationDialog(
-    title: String,
-    intro: String,
-    lines: List<String>,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(intro)
-                lines.forEach { Text(it) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close_action)) }
-        },
+private fun flagTerm(set: Boolean, @StringRes flagRes: Int, @StringRes explanationRes: Int): TermExplanation? =
+    if (set) TermExplanation(term = stringResource(flagRes), paragraphs = listOf(stringResource(explanationRes))) else null
+
+@Composable
+private fun flightTerms(details: MapAircraftDetails, squawkCode: String?): List<TermExplanation> = listOfNotNull(
+    details.callsign?.let {
+        TermExplanation(
+            term = stringResource(R.string.map_aircraft_details_callsign_label),
+            paragraphs = listOf(stringResource(R.string.aircraft_callsign_explanation)),
+        )
+    },
+    squawkCode?.let { code ->
+        TermExplanation(term = stringResource(R.string.common_squawk_label), paragraphs = squawkParagraphs(code))
+    },
+)
+
+@Composable
+private fun squawkParagraphs(code: String): List<String> =
+    listOf(stringResource(R.string.aircraft_squawk_explanation_intro)) + squawkExplanationLines(code)
+
+@Composable
+private fun sourceExplanationLine(source: String): String {
+    val meaning = aircraftSourceMeaning(source)
+    return stringResource(
+        R.string.map_aircraft_details_explanation_line_x_y,
+        stringResource(meaning.nameRes),
+        stringResource(meaning.textRes),
     )
 }
 
@@ -1248,8 +1274,6 @@ private data class DetailPair(
     val mono: Boolean = false,
     val alert: Boolean = false,
     val link: DetailLink? = null,
-    /** Makes the label and an info icon after it a button. */
-    val explanation: DetailLink? = null,
     /** Description of a copy button after the value, which has none without it. */
     val copyLabel: String? = null,
 )
@@ -1261,15 +1285,36 @@ private fun DetailSection(
     header: String,
     pairs: DetailPairs,
     onCopy: ((String) -> Unit)?,
+    /** Makes the header and an info icon after it a button. */
+    explanation: DetailLink? = null,
 ) {
     if (pairs.items.isEmpty()) return
 
-    Text(
-        text = header,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-    )
+    val headerModifier = Modifier
+        .padding(top = 16.dp, bottom = 4.dp)
+        .semantics { heading() }
+    val headerStyle = MaterialTheme.typography.titleSmall
+    val headerColor = MaterialTheme.colorScheme.primary
+    if (explanation == null) {
+        Text(text = header, style = headerStyle, color = headerColor, modifier = headerModifier)
+    } else {
+        // Only the header and its icon are the button, not the free space next to them
+        Row(
+            modifier = headerModifier
+                .clickable(onClickLabel = explanation.clickLabel, role = Role.Button, onClick = explanation.onClick),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = header, style = headerStyle, color = headerColor)
+            Icon(
+                Icons.TwoTone.Info,
+                contentDescription = null,
+                tint = headerColor,
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .size(16.dp),
+            )
+        }
+    }
 
     // Two pairs share a row, a wide one takes a row of its own, so missing values leave no holes
     val rows = buildList {
@@ -1313,32 +1358,12 @@ private fun DetailCell(pair: DetailPair, onCopy: ((String) -> Unit)?, modifier: 
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val labelModifier = Modifier
-            .weight(if (pair.wide) 0.22f else 0.45f)
-            .padding(end = 8.dp)
-        val explanation = pair.explanation
-        if (explanation == null) {
-            DetailLabel(text = pair.label, modifier = labelModifier)
-        } else {
-            // Only the label and its icon are the button, not the free space next to them. Not made taller,
-            // touches still come from within the minimum touch target around it, as for CopyButton.
-            Row(
-                modifier = labelModifier
-                    .wrapContentWidth(Alignment.Start)
-                    .clickable(onClickLabel = explanation.clickLabel, role = Role.Button, onClick = explanation.onClick),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DetailLabel(text = pair.label, modifier = Modifier.weight(1f, fill = false))
-                Icon(
-                    Icons.TwoTone.Info,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .padding(start = 4.dp)
-                        .size(14.dp),
-                )
-            }
-        }
+        DetailLabel(
+            text = pair.label,
+            modifier = Modifier
+                .weight(if (pair.wide) 0.22f else 0.45f)
+                .padding(end = 8.dp),
+        )
         val valueModifier = Modifier.weight(if (pair.wide) 0.78f else 0.55f)
         val valueStyle = MaterialTheme.typography.bodyMedium.copy(
             fontFamily = if (pair.mono) FontFamily.Monospace else null,
