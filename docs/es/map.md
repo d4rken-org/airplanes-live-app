@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 44db13a43bbb6642
+source_hash: 68bd3ea17ea5a35d
 ---
 # Mapa
 {: #map }
@@ -22,7 +22,7 @@ Los botones del borde del mapa:
 ## Detalles de la aeronave
 {: #aircraft-details }
 
-Toca una aeronave para abrir sus detalles: ruta (origen y destino), matrícula, código hex, modelo, operador, país, altitud, velocidad, squawk y más, con una foto de Planespotters.net cuando la hay. Un aviso alerta de los códigos squawk de emergencia 7500, 7600 y 7700.
+Toca una aeronave para abrir sus detalles: ruta (origen y destino), matrícula, código hex, modelo, operador, país, altitud, velocidad, squawk y más, con una foto de Planespotters.net cuando la hay. Un aviso alerta de los códigos squawk de emergencia 7500, 7600 y 7700. Toca la ⓘ junto al título de una sección, como **Aeronave** o **Datos de vuelo**, para ver qué significan sus términos.
 
 <a class="guide-shot" href="/assets/images/map/aircraft-details.webp"><img src="/assets/images/map/aircraft-details.webp" width="540" height="1200" loading="lazy" alt="Detalles de una aeronave en el mapa, con sus datos de vuelo y su recorrido reciente"></a>
 

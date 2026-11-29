@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 44db13a43bbb6642
+source_hash: 68bd3ea17ea5a35d
 ---
 # Mappa
 {: #map }
@@ -22,7 +22,7 @@ I pulsanti lungo il bordo della mappa:
 ## Dettagli dell’aeromobile
 {: #aircraft-details }
 
-Tocca un aeromobile per aprirne i dettagli: rotta (da e per), immatricolazione, codice hex, cellula, operatore, paese, altitudine, velocità, squawk e altro, con una foto da Planespotters.net quando disponibile. Un banner avvisa dei codici squawk di emergenza 7500, 7600 e 7700.
+Tocca un aeromobile per aprirne i dettagli: rotta (da e per), immatricolazione, codice hex, cellula, operatore, paese, altitudine, velocità, squawk e altro, con una foto da Planespotters.net quando disponibile. Un banner avvisa dei codici squawk di emergenza 7500, 7600 e 7700. Tocca la ⓘ accanto al titolo di una sezione, come **Aeromobile** o **Dati di volo**, per vedere cosa significano i suoi termini.
 
 <a class="guide-shot" href="/assets/images/map/aircraft-details.webp"><img src="/assets/images/map/aircraft-details.webp" width="540" height="1200" loading="lazy" alt="Dettagli di un aeromobile sulla mappa, con i dati di volo e la traccia recente"></a>
 

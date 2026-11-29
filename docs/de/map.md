@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 44db13a43bbb6642
+source_hash: 68bd3ea17ea5a35d
 ---
 # Karte
 {: #map }
@@ -22,7 +22,7 @@ Die Schaltflächen am Kartenrand:
 ## Flugzeugdetails
 {: #aircraft-details }
 
-Tippe auf ein Flugzeug, um seine Details zu öffnen: Route (von und nach), Registrierung, Hexcode, Flugzeugmuster, Betreiber, Land, Höhe, Geschwindigkeit, Squawk und mehr, mit einem Foto von Planespotters.net, wenn es eines gibt. Ein Banner warnt vor den Notfall-Squawk-Codes 7500, 7600 und 7700.
+Tippe auf ein Flugzeug, um seine Details zu öffnen: Route (von und nach), Registrierung, Hexcode, Flugzeugmuster, Betreiber, Land, Höhe, Geschwindigkeit, Squawk und mehr, mit einem Foto von Planespotters.net, wenn es eines gibt. Ein Banner warnt vor den Notfall-Squawk-Codes 7500, 7600 und 7700. Tippe auf das ⓘ neben einem Abschnittstitel, etwa **Flugzeug** oder **Flugdaten**, um zu sehen, was seine Begriffe bedeuten.
 
 <a class="guide-shot" href="/assets/images/map/aircraft-details.webp"><img src="/assets/images/map/aircraft-details.webp" width="540" height="1200" loading="lazy" alt="Details eines Flugzeugs auf der Karte mit Flugdaten und letzter Flugspur"></a>
 
