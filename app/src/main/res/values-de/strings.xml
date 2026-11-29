@@ -848,7 +848,6 @@
     <string name="map_aircraft_details_search_airline_x">Nach %1$s suchen</string>
     <string name="map_aircraft_details_search_squawk_x">Nach Squawk %1$s suchen</string>
     <string name="map_aircraft_details_explain_squawk">Squawk erklären</string>
-    <string name="map_aircraft_details_explain_source">Quelle erklären</string>
     <string name="map_aircraft_details_explanation_line_x_y">%1$s: %2$s</string>
     <string name="map_aircraft_details_explanation_regional_line_x_y_z">%1$s (%2$s): %3$s</string>
     <string name="map_aircraft_details_copy_registration">Registrierung kopieren</string>

@@ -90,6 +90,13 @@ class SquawkMeaningsTest : BaseTest() {
     }
 
     @Test
+    fun `worldwide lists 7500, 7600 and 7700 in order`() {
+        val worldwide = SquawkMeanings.worldwide()
+        worldwide.map { it.code } shouldBe listOf("7500", "7600", "7700")
+        worldwide.forEach { it.regions.shouldBeEmpty() }
+    }
+
+    @Test
     fun `blank or missing squawk has no meaning`() {
         SquawkMeanings.of("").shouldBeEmpty()
         SquawkMeanings.of("  ").shouldBeEmpty()

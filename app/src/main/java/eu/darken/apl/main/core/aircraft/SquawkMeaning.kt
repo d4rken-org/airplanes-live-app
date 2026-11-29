@@ -42,4 +42,6 @@ object SquawkMeanings {
         val code = squawk?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
         return ALL.filter { it.code == code }
     }
+
+    fun worldwide(): List<SquawkMeaning> = ALL.filter { it.regions.isEmpty() }
 }

@@ -853,7 +853,6 @@
     <string name="map_aircraft_details_search_airline_x">Cerca %1$s</string>
     <string name="map_aircraft_details_search_squawk_x">Cerca squawk %1$s</string>
     <string name="map_aircraft_details_explain_squawk">Spiega squawk</string>
-    <string name="map_aircraft_details_explain_source">Spiega fonte</string>
     <string name="map_aircraft_details_explanation_line_x_y">%1$s: %2$s</string>
     <string name="map_aircraft_details_explanation_regional_line_x_y_z">%1$s (%2$s): %3$s</string>
     <string name="map_aircraft_details_copy_registration">Copia registrazione</string>

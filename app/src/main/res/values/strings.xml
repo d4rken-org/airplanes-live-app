@@ -719,6 +719,24 @@
     <string name="aircraft_squawk_meaning_1200_us">VFR flight.</string>
     <!-- Explains squawk code 1200 in Canada. "VFR" is an aviation term, usually kept as it is. Keep the value and unit "12,500 ft" as written -->
     <string name="aircraft_squawk_meaning_1200_canada">VFR flight at or below 12,500 ft.</string>
+    <!-- Explains an aircraft's hex code in the explanation of its aircraft terms. Keep "ICAO" and the example "3C6444" as written -->
+    <string name="aircraft_hex_explanation">The hex code is the aircraft\'s ICAO address: six characters, like 3C6444, that its transponder sends. It belongs to the aircraft, not the flight, so it stays the same from flight to flight and watches use it.</string>
+    <!-- Added to the hex code explanation for an aircraft that flies with a temporary privacy address (PIA) -->
+    <string name="aircraft_hex_explanation_pia">This aircraft uses a temporary privacy address, so its hex code can change.</string>
+    <!-- Added to the hex code explanation for a hex code starting with "~". Keep "~" and "ICAO" as written -->
+    <string name="aircraft_hex_explanation_non_icao">This hex code starts with ~, so it isn\'t an ICAO address but a temporary code, for example from a radar track, and can change.</string>
+    <!-- Explains an aircraft's callsign in the explanation of its flight terms. Keep the examples "DLH453", "FR5769" and "RYR74MH" as written -->
+    <string name="aircraft_callsign_explanation">The name the aircraft sends and air traffic control uses, often an airline code and a number, like DLH453. It can differ from the flight number on a ticket: FR5769 can fly as RYR74MH.</string>
+    <!-- Explains an aircraft's registration in the explanation of its aircraft terms. Keep the examples "D-" and "N" as written -->
+    <string name="aircraft_registration_explanation">The aircraft\'s registration, painted on its body like a license plate. Its prefix shows the country, for example D- for Germany or N for the United States.</string>
+    <!-- Explains an aircraft's airframe in the explanation of its aircraft terms. Keep "ICAO" and the examples "A320" and "B738" as written -->
+    <string name="aircraft_airframe_explanation">The ICAO type code of the aircraft model, like A320 for an Airbus A320 or B738 for a Boeing 737-800.</string>
+    <!-- Explains the Military flag in the explanation of an aircraft's terms -->
+    <string name="aircraft_flag_military_explanation">Operated by an armed force.</string>
+    <!-- Explains the LADD flag in the explanation of an aircraft's terms. Keep "FAA" as written -->
+    <string name="aircraft_flag_ladd_explanation">The owner asked the FAA to limit public display of this aircraft\'s data.</string>
+    <!-- Explains the PIA flag in the explanation of an aircraft's terms. Keep "FAA" as written -->
+    <string name="aircraft_flag_pia_explanation">Flies with a temporary FAA privacy address instead of the one tied to its registration.</string>
     <string name="map_aircraft_details_section_aircraft">Aircraft</string>
     <string name="map_aircraft_details_section_position">Position &amp; reception</string>
     <string name="map_aircraft_details_operator_label">Operator</string>
@@ -742,10 +760,14 @@
     <string name="map_aircraft_details_search_airline_x">Search for %1$s</string>
     <!-- Accessibility action on an aircraft's squawk code in its details, opens the search for it. %1$s is the squawk code, e.g. "7700" -->
     <string name="map_aircraft_details_search_squawk_x">Search for squawk %1$s</string>
-    <!-- Accessibility action on the squawk label or the emergency banner in an aircraft's details, opens an explanation of the code -->
+    <!-- Accessibility action on the emergency banner in an aircraft's details and on the squawk field of the create squawk watch dialog, opens an explanation of the code -->
     <string name="map_aircraft_details_explain_squawk">Explain squawk</string>
-    <!-- Accessibility action on the source label in an aircraft's details, opens an explanation of where its data comes from -->
-    <string name="map_aircraft_details_explain_source">Explain source</string>
+    <!-- Accessibility action on the Aircraft section title in an aircraft's details, opens explanations of its terms such as the hex code and registration -->
+    <string name="map_aircraft_details_explain_aircraft">Explain aircraft terms</string>
+    <!-- Accessibility action on the Flight Data section title in an aircraft's details, opens explanations of its terms such as the callsign and squawk -->
+    <string name="map_aircraft_details_explain_flight">Explain flight terms</string>
+    <!-- Accessibility action on the Position & reception section title in an aircraft's details, opens an explanation of where its data comes from -->
+    <string name="map_aircraft_details_explain_position">Explain position terms</string>
     <!-- A line of an explanation dialog in an aircraft's details. %1$s is the squawk code or data source, %2$s its meaning, e.g. "7700: Emergency. The aircraft is in distress…" or "ADS-B: The aircraft broadcasts its own GPS position." -->
     <string name="map_aircraft_details_explanation_line_x_y">%1$s: %2$s</string>
     <!-- A line of the squawk explanation dialog for a code whose meaning depends on the region. %1$s is the squawk code, %2$s the regions it applies to, %3$s its meaning, e.g. "7000 (Europe): VFR flight…" -->

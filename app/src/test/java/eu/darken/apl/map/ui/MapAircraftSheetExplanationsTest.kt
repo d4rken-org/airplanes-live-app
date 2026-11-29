@@ -3,7 +3,6 @@ package eu.darken.apl.map.ui
 import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -12,7 +11,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
@@ -24,19 +22,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.R
 import eu.darken.apl.common.compose.PreviewWrapper
+import eu.darken.apl.common.flight.Airport
+import eu.darken.apl.common.flight.FlightRoute
 import eu.darken.apl.common.flight.RouteProgress
 import eu.darken.apl.main.core.aircraft.AircraftSourceType
 import eu.darken.apl.map.core.MapAircraftDetails
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import org.robolectric.shadows.ShadowDialog
 import testhelper.BaseComposeTest
+import java.time.Instant
 
 class MapAircraftSheetExplanationsTest : BaseComposeTest() {
 
@@ -53,11 +52,19 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
         source = "adsb_icao",
     )
 
+    private val route = FlightRoute(
+        callsign = "RYR1234",
+        origin = Airport(icaoCode = "EDDM", iataCode = "MUC", name = "Munich", countryName = "Germany"),
+        destination = Airport(icaoCode = "EGLL", iataCode = "LHR", name = "Heathrow", countryName = "United Kingdom"),
+        seenAt = Instant.EPOCH,
+    )
+
     private val squawkSearches = mutableListOf<String>()
     private val copies = mutableListOf<String>()
 
     private fun setSheet(
         details: () -> MapAircraftDetails = { this.details },
+        route: FlightRoute? = null,
         squawkLinks: Boolean = true,
         copying: Boolean = true,
         scrollToDetails: Boolean = true,
@@ -68,7 +75,7 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
                     details = details(),
                     loading = false,
                     note = null,
-                    route = null,
+                    route = route,
                     routeProgress = RouteProgress.Unknown,
                     progress = { 0f },
                     topInset = 0,
@@ -90,37 +97,73 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
         if (scrollToDetails) composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(1)
     }
 
-    private fun setSheet(details: MapAircraftDetails, squawkLinks: Boolean = true) =
-        setSheet(details = { details }, squawkLinks = squawkLinks)
+    private fun setSheet(details: MapAircraftDetails, route: FlightRoute? = null, squawkLinks: Boolean = true) =
+        setSheet(details = { details }, route = route, squawkLinks = squawkLinks)
 
     private fun clickLabel(label: String) = SemanticsMatcher("click label is '$label'") {
         it.config.getOrNull(SemanticsActions.OnClick)?.label == label
     }
 
     private val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+    private val isHeading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
     private val inDialog = hasAnyAncestor(isDialog())
     private val inDialogScroll = hasAnyAncestor(hasScrollAction() and hasAnyAncestor(isDialog()))
 
-    private val squawkLabel get() = context.getString(R.string.common_squawk_label)
-    private val sourceLabel get() = context.getString(R.string.map_aircraft_details_source_label)
-    private val explainSquawk get() = context.getString(R.string.map_aircraft_details_explain_squawk)
-    private val explainSource get() = context.getString(R.string.map_aircraft_details_explain_source)
-    private val squawkIntro get() = context.getString(R.string.aircraft_squawk_explanation_intro)
-    private val sourceIntro get() = context.getString(R.string.aircraft_source_explanation_intro)
-
     private fun string(id: Int) = context.getString(id)
+
+    private val routeHeader get() = string(R.string.map_aircraft_details_section_route)
+    private val aircraftHeader get() = string(R.string.map_aircraft_details_section_aircraft)
+    private val flightHeader get() = string(R.string.map_aircraft_details_section_flight_data)
+    private val positionHeader get() = string(R.string.map_aircraft_details_section_position)
+
+    private val explainAircraft get() = string(R.string.map_aircraft_details_explain_aircraft)
+    private val explainFlight get() = string(R.string.map_aircraft_details_explain_flight)
+    private val explainPosition get() = string(R.string.map_aircraft_details_explain_position)
+    private val explainSquawk get() = string(R.string.map_aircraft_details_explain_squawk)
+
+    private val squawkLabel get() = string(R.string.common_squawk_label)
+    private val sourceLabel get() = string(R.string.map_aircraft_details_source_label)
+    private val callsignLabel get() = string(R.string.map_aircraft_details_callsign_label)
+    private val hexLabel get() = string(R.string.common_hex_label)
+
+    private val squawkIntro get() = string(R.string.aircraft_squawk_explanation_intro)
+    private val sourceIntro get() = string(R.string.aircraft_source_explanation_intro)
+    private val hexExplanation get() = string(R.string.aircraft_hex_explanation)
+    private val callsignExplanation get() = string(R.string.aircraft_callsign_explanation)
+
+    private val squawk1000Lines
+        get() = listOf(
+            "1000 (Europe): " + string(R.string.aircraft_squawk_meaning_1000_europe),
+            "1000 (United States): " + string(R.string.aircraft_squawk_meaning_1000_us),
+            "1000 (Canada): " + string(R.string.aircraft_squawk_meaning_1000_canada),
+        )
 
     private fun node(text: String) = composeRule.onNode(hasText(text), useUnmergedTree = true).performScrollTo()
 
-    /** The label with its icon, one button outside of the dialog. */
-    private fun explainButton(label: String): SemanticsNodeInteraction =
-        composeRule.onNode(hasText(label) and hasClickAction() and inDialog.not()).performScrollTo()
+    /** A section header outside of the dialog. */
+    private fun header(text: String): SemanticsNodeInteraction =
+        composeRule.onNode(hasText(text) and inDialog.not()).performScrollTo()
+
+    private fun assertHeaderButton(text: String, label: String) {
+        header(text).assert(clickLabel(label)).assert(isButton).assert(isHeading)
+    }
+
+    private fun assertPlainHeader(text: String) {
+        header(text).assert(hasClickAction().not()).assert(isHeading)
+    }
+
+    private fun openSection(text: String) {
+        composeRule.onNode(hasText(text) and hasClickAction() and inDialog.not()).performScrollTo().performClick()
+        composeRule.onNode(hasText(text) and inDialog).assertExists()
+    }
 
     /** The texts of the dialog's scrolling body, in order. */
     private fun dialogBody(): List<String> = composeRule
         .onAllNodes(inDialogScroll and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
         .fetchSemanticsNodes()
         .map { node -> node.config[SemanticsProperties.Text].joinToString("") { it.text } }
+
+    private fun assertDialog() = composeRule.onNode(isDialog()).assertExists()
 
     private fun assertNoDialog() = composeRule.onNode(isDialog()).assertDoesNotExist()
 
@@ -136,52 +179,194 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
     }
 
     @Test
-    fun `squawk and source labels explain themselves, squawk lists every regional meaning in order`() {
-        setSheet()
+    fun `full details explain aircraft, flight and position from their headers, never the route`() {
+        setSheet(details, route = route)
 
-        explainButton(sourceLabel).assert(clickLabel(explainSource)).assert(isButton)
-        explainButton(squawkLabel)
-            .assert(clickLabel(explainSquawk))
-            .assert(isButton)
-            .performClick()
+        assertPlainHeader(routeHeader)
+        assertHeaderButton(aircraftHeader, explainAircraft)
+        assertHeaderButton(flightHeader, explainFlight)
+        assertHeaderButton(positionHeader, explainPosition)
+    }
 
-        composeRule.onNode(hasText(squawkLabel) and inDialog).assertExists()
-        dialogBody() shouldBe listOf(
-            squawkIntro,
-            "1000 (Europe): " + string(R.string.aircraft_squawk_meaning_1000_europe),
-            "1000 (United States): " + string(R.string.aircraft_squawk_meaning_1000_us),
-            "1000 (Canada): " + string(R.string.aircraft_squawk_meaning_1000_canada),
-        )
+    @Test
+    fun `no callsign and a blank squawk leave flight data without an explanation`() {
+        setSheet(details.copy(callsign = null, squawk = "  "))
 
+        assertPlainHeader(flightHeader)
+        composeRule.onAllNodes(clickLabel(explainFlight)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a callsign alone explains flight data`() {
+        setSheet(details.copy(squawk = null))
+
+        assertHeaderButton(flightHeader, explainFlight)
+    }
+
+    @Test
+    fun `a squawk alone explains flight data`() {
+        setSheet(details.copy(callsign = null))
+
+        assertHeaderButton(flightHeader, explainFlight)
+    }
+
+    @Test
+    fun `a source type without a raw source leaves position without an explanation`() {
+        setSheet(details.copy(source = null))
+
+        node(sourceLabel).assertExists()
+        assertPlainHeader(positionHeader)
+        composeRule.onAllNodes(clickLabel(explainPosition)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a blank raw source leaves position without an explanation`() {
+        setSheet(details.copy(sourceType = AircraftSourceType.OTHER, source = "  "))
+
+        node(sourceLabel).assertExists()
+        assertPlainHeader(positionHeader)
+        composeRule.onAllNodes(clickLabel(explainPosition)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a raw source without a source type leaves position without an explanation`() {
+        setSheet(details.copy(sourceType = null))
+
+        assertPlainHeader(positionHeader)
+        composeRule.onAllNodes(clickLabel(explainPosition)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `minimal details explain only the hex code`() {
+        setSheet(MapAircraftDetails(hex = "4CA2B1"))
+
+        openSection(aircraftHeader)
+
+        dialogBody() shouldBe listOf(hexLabel, hexExplanation)
         closeDialog()
     }
 
     @Test
-    fun `an unlisted squawk has no known meaning`() {
-        setSheet(details.copy(squawk = "1234"))
+    fun `registration and airframe are explained around the hex code in field order`() {
+        setSheet(details.copy(registration = "D-AIBL", icaoType = "A320"))
 
-        explainButton(squawkLabel).performClick()
+        openSection(aircraftHeader)
 
-        dialogBody() shouldBe listOf(squawkIntro, "1234: " + string(R.string.aircraft_squawk_meaning_unknown))
+        dialogBody() shouldBe listOf(
+            string(R.string.common_registration_label),
+            string(R.string.aircraft_registration_explanation),
+            hexLabel,
+            hexExplanation,
+            string(R.string.common_airframe_label),
+            string(R.string.aircraft_airframe_explanation),
+        )
+    }
+
+    @Test
+    fun `only the flags present are explained`() {
+        setSheet(details.copy(ladd = true))
+
+        openSection(aircraftHeader)
+
+        dialogBody() shouldBe listOf(
+            hexLabel,
+            hexExplanation,
+            string(R.string.map_aircraft_details_flag_ladd),
+            string(R.string.aircraft_flag_ladd_explanation),
+        )
+    }
+
+    @Test
+    fun `all flags are explained in order, PIA also explains the hex code`() {
+        setSheet(details.copy(military = true, ladd = true, pia = true))
+
+        openSection(aircraftHeader)
+
+        dialogBody() shouldBe listOf(
+            hexLabel,
+            hexExplanation,
+            string(R.string.aircraft_hex_explanation_pia),
+            string(R.string.map_aircraft_details_flag_military),
+            string(R.string.aircraft_flag_military_explanation),
+            string(R.string.map_aircraft_details_flag_ladd),
+            string(R.string.aircraft_flag_ladd_explanation),
+            string(R.string.map_aircraft_details_flag_pia),
+            string(R.string.aircraft_flag_pia_explanation),
+        )
+    }
+
+    @Test
+    fun `a non-ICAO hex code is explained as temporary`() {
+        setSheet(details.copy(hex = "~2C1A3F"))
+
+        openSection(aircraftHeader)
+
+        dialogBody() shouldBe listOf(hexLabel, hexExplanation, string(R.string.aircraft_hex_explanation_non_icao))
+    }
+
+    @Test
+    fun `a non-ICAO hex code with PIA explains non-ICAO before PIA`() {
+        setSheet(details.copy(hex = "~2C1A3F", pia = true))
+
+        openSection(aircraftHeader)
+
+        dialogBody() shouldBe listOf(
+            hexLabel,
+            hexExplanation,
+            string(R.string.aircraft_hex_explanation_non_icao),
+            string(R.string.aircraft_hex_explanation_pia),
+            string(R.string.map_aircraft_details_flag_pia),
+            string(R.string.aircraft_flag_pia_explanation),
+        )
+    }
+
+    @Test
+    fun `flight data explains the callsign, then the squawk with every regional meaning in order`() {
+        setSheet()
+
+        openSection(flightHeader)
+
+        dialogBody() shouldBe listOf(callsignLabel, callsignExplanation, squawkLabel, squawkIntro) + squawk1000Lines
+        closeDialog()
     }
 
     @Test
     fun `a worldwide squawk names no region`() {
         setSheet(details.copy(squawk = "7700"))
 
-        explainButton(squawkLabel).performClick()
+        openSection(flightHeader)
 
-        dialogBody() shouldBe listOf(squawkIntro, "7700: " + string(R.string.aircraft_squawk_meaning_7700))
+        dialogBody() shouldBe listOf(
+            callsignLabel,
+            callsignExplanation,
+            squawkLabel,
+            squawkIntro,
+            "7700: " + string(R.string.aircraft_squawk_meaning_7700),
+        )
     }
 
     @Test
-    fun `the source explains ADS-B`() {
+    fun `an unlisted squawk has no known meaning`() {
+        setSheet(details.copy(squawk = "1234"))
+
+        openSection(flightHeader)
+
+        dialogBody() shouldBe listOf(
+            callsignLabel,
+            callsignExplanation,
+            squawkLabel,
+            squawkIntro,
+            "1234: " + string(R.string.aircraft_squawk_meaning_unknown),
+        )
+    }
+
+    @Test
+    fun `position explains ADS-B`() {
         setSheet()
 
-        explainButton(sourceLabel).performClick()
+        openSection(positionHeader)
 
-        composeRule.onNode(hasText(sourceLabel) and inDialog).assertExists()
-        dialogBody() shouldBe listOf(sourceIntro, "ADS-B: " + string(R.string.aircraft_source_meaning_adsb))
+        dialogBody() shouldBe listOf(sourceLabel, sourceIntro, "ADS-B: " + string(R.string.aircraft_source_meaning_adsb))
     }
 
     @Test
@@ -189,77 +374,35 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
         setSheet(details.copy(sourceType = AircraftSourceType.OTHER, source = "tisb_icao"))
 
         node(string(R.string.aircraft_source_other_label)).assertExists()
-        explainButton(sourceLabel).performClick()
+        openSection(positionHeader)
 
-        dialogBody() shouldBe listOf(sourceIntro, "TIS-B: " + string(R.string.aircraft_source_meaning_tisb))
+        dialogBody() shouldBe listOf(sourceLabel, sourceIntro, "TIS-B: " + string(R.string.aircraft_source_meaning_tisb))
     }
 
     @Test
-    fun `the meaning scrolls inside the dialog`() {
+    fun `the explanation scrolls inside the dialog`() {
         setSheet()
 
-        explainButton(squawkLabel).performClick()
+        openSection(flightHeader)
 
-        composeRule.onNode(
-            hasText("1000 (Canada): " + string(R.string.aircraft_squawk_meaning_1000_canada)) and inDialogScroll,
-            useUnmergedTree = true,
-        ).assertExists()
+        composeRule.onNode(hasText(squawk1000Lines.last()) and inDialogScroll, useUnmergedTree = true).assertExists()
     }
 
     @Test
-    fun `labels without an explanation offer no click`() {
+    fun `labels offer no click`() {
         setSheet()
 
         // Not unique, the glance may label its altitude too
         composeRule.onAllNodes(hasText(string(R.string.common_altitude_label)), useUnmergedTree = true)
             .fetchSemanticsNodes()
             .shouldNotBeEmpty()
-        node(string(R.string.map_aircraft_details_callsign_label)).assertExists()
-        composeRule.onAllNodes(hasText(string(R.string.common_altitude_label)) and hasClickAction()).assertCountEquals(0)
-        composeRule.onAllNodes(hasText(string(R.string.map_aircraft_details_callsign_label)) and hasClickAction())
-            .assertCountEquals(0)
-    }
-
-    @Test
-    fun `a source type without a raw source offers no explanation`() {
-        setSheet(details.copy(source = null))
-
+        node(squawkLabel).assertExists()
         node(sourceLabel).assertExists()
-        composeRule.onAllNodes(hasText(sourceLabel) and hasClickAction()).assertCountEquals(0)
-        composeRule.onAllNodes(clickLabel(explainSource)).assertCountEquals(0)
-    }
-
-    @Test
-    fun `a blank raw source offers no explanation`() {
-        setSheet(details.copy(sourceType = AircraftSourceType.OTHER, source = "  "))
-
-        node(sourceLabel).assertExists()
-        composeRule.onAllNodes(hasText(sourceLabel) and hasClickAction()).assertCountEquals(0)
-        composeRule.onAllNodes(clickLabel(explainSource)).assertCountEquals(0)
-    }
-
-    @Test
-    fun `the label, its icon and the space just above it explain, the value searches`() {
-        setSheet()
-
-        explainButton(squawkLabel).performClick()
-        closeDialog()
-
-        explainButton(squawkLabel).performTouchInput { click(Offset(width - 7.dp.toPx(), centerY)) }
-        closeDialog()
-
-        // Outside the drawn label, within its minimum touch target
-        explainButton(squawkLabel).performTouchInput { click(Offset(centerX, -4.dp.toPx())) }
-        closeDialog()
-
-        squawkSearches.shouldBeEmpty()
-        copies.shouldBeEmpty()
-
-        node("1000").performClick()
-
-        squawkSearches shouldBe listOf("1000")
-        copies.shouldBeEmpty()
-        assertNoDialog()
+        node(callsignLabel).assertExists()
+        listOf(squawkLabel, sourceLabel, callsignLabel, string(R.string.common_altitude_label)).forEach { label ->
+            composeRule.onAllNodes(hasText(label) and hasClickAction()).assertCountEquals(0)
+        }
+        composeRule.onAllNodes(clickLabel(explainSquawk)).assertCountEquals(0)
     }
 
     @Test
@@ -272,6 +415,7 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
             .performClick()
 
         squawkSearches shouldBe listOf("7700")
+        assertNoDialog()
     }
 
     @Test
@@ -295,11 +439,10 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a blank squawk offers neither an explanation nor a link`() {
+    fun `a blank squawk offers no search link`() {
         setSheet(details.copy(squawk = "  "))
 
         node(squawkLabel).assertExists()
-        composeRule.onAllNodes(clickLabel(explainSquawk)).assertCountEquals(0)
         composeRule.onAllNodes(
             SemanticsMatcher("searches for a squawk") {
                 val prefix = context.getString(R.string.map_aircraft_details_search_squawk_x, "")
@@ -309,89 +452,7 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
     }
 
     @Test
-    fun `the open dialog follows the aircraft's values`() {
-        val current = mutableStateOf(details)
-        setSheet(details = { current.value })
-
-        explainButton(squawkLabel).performClick()
-        current.value = current.value.copy(squawk = "7700")
-        dialogBody() shouldBe listOf(squawkIntro, "7700: " + string(R.string.aircraft_squawk_meaning_7700))
-        closeDialog()
-
-        current.value = current.value.copy(sourceType = AircraftSourceType.OTHER, source = "tisb_icao")
-        explainButton(sourceLabel).performClick()
-        dialogBody() shouldBe listOf(sourceIntro, "TIS-B: " + string(R.string.aircraft_source_meaning_tisb))
-        current.value = current.value.copy(source = "adsr_icao")
-        dialogBody() shouldBe listOf(sourceIntro, "ADS-R: " + string(R.string.aircraft_source_meaning_adsr))
-        closeDialog()
-    }
-
-    @Test
-    fun `another aircraft closes the dialog`() {
-        val current = mutableStateOf(details)
-        setSheet(details = { current.value })
-
-        explainButton(squawkLabel).performClick()
-        composeRule.onNode(isDialog()).assertExists()
-
-        current.value = current.value.copy(hex = "3C6444")
-
-        assertNoDialog()
-    }
-
-    @Test
-    fun `a squawk that goes away closes the dialog for good`() {
-        val current = mutableStateOf(details)
-        setSheet(details = { current.value })
-
-        explainButton(squawkLabel).performClick()
-        composeRule.onNode(isDialog()).assertExists()
-
-        current.value = current.value.copy(squawk = null)
-        assertNoDialog()
-
-        current.value = current.value.copy(squawk = "1000")
-        composeRule.waitForIdle()
-        assertNoDialog()
-    }
-
-    @Test
-    fun `a source that goes blank closes the dialog for good`() {
-        val current = mutableStateOf(details)
-        setSheet(details = { current.value })
-
-        explainButton(sourceLabel).performClick()
-        composeRule.onNode(isDialog()).assertExists()
-
-        current.value = current.value.copy(source = "")
-        assertNoDialog()
-        composeRule.onAllNodes(hasText(sourceLabel) and hasClickAction()).assertCountEquals(0)
-        composeRule.onAllNodes(clickLabel(explainSource)).assertCountEquals(0)
-
-        current.value = current.value.copy(source = "  ")
-        assertNoDialog()
-        composeRule.onAllNodes(hasText(sourceLabel) and hasClickAction()).assertCountEquals(0)
-        composeRule.onAllNodes(clickLabel(explainSource)).assertCountEquals(0)
-
-        current.value = current.value.copy(source = "adsb_icao")
-        composeRule.waitForIdle()
-        assertNoDialog()
-    }
-
-    @Test
-    fun `back closes the dialog`() {
-        setSheet()
-
-        explainButton(squawkLabel).performClick()
-        composeRule.onNode(isDialog()).assertExists()
-
-        pressBack()
-
-        assertNoDialog()
-    }
-
-    @Test
-    fun `the emergency banner explains the squawk`() {
+    fun `the emergency banner explains only the squawk`() {
         setSheet(details = { details.copy(squawk = "7700") }, scrollToDetails = false)
 
         val banner = context.getString(
@@ -404,6 +465,161 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
             .assert(isButton)
             .performClick()
 
+        composeRule.onNode(hasText(squawkLabel) and inDialog).assertExists()
         dialogBody() shouldBe listOf(squawkIntro, "7700: " + string(R.string.aircraft_squawk_meaning_7700))
+    }
+
+    @Test
+    fun `the open dialog follows the aircraft's values`() {
+        val current = mutableStateOf(details)
+        setSheet(details = { current.value })
+
+        openSection(flightHeader)
+        current.value = current.value.copy(squawk = "7700")
+        dialogBody() shouldBe listOf(
+            callsignLabel,
+            callsignExplanation,
+            squawkLabel,
+            squawkIntro,
+            "7700: " + string(R.string.aircraft_squawk_meaning_7700),
+        )
+        closeDialog()
+
+        current.value = current.value.copy(sourceType = AircraftSourceType.OTHER, source = "tisb_icao")
+        openSection(positionHeader)
+        dialogBody() shouldBe listOf(sourceLabel, sourceIntro, "TIS-B: " + string(R.string.aircraft_source_meaning_tisb))
+        current.value = current.value.copy(source = "adsr_icao")
+        dialogBody() shouldBe listOf(sourceLabel, sourceIntro, "ADS-R: " + string(R.string.aircraft_source_meaning_adsr))
+        closeDialog()
+
+        openSection(aircraftHeader)
+        dialogBody() shouldBe listOf(hexLabel, hexExplanation)
+        current.value = current.value.copy(pia = true)
+        dialogBody() shouldBe listOf(
+            hexLabel,
+            hexExplanation,
+            string(R.string.aircraft_hex_explanation_pia),
+            string(R.string.map_aircraft_details_flag_pia),
+            string(R.string.aircraft_flag_pia_explanation),
+        )
+        closeDialog()
+    }
+
+    @Test
+    fun `flight data stays open while only the squawk goes away`() {
+        val current = mutableStateOf(details)
+        setSheet(details = { current.value })
+
+        openSection(flightHeader)
+        current.value = current.value.copy(squawk = null)
+
+        assertDialog()
+        dialogBody() shouldBe listOf(callsignLabel, callsignExplanation)
+    }
+
+    @Test
+    fun `flight data stays open while only the callsign goes away`() {
+        val current = mutableStateOf(details)
+        setSheet(details = { current.value })
+
+        openSection(flightHeader)
+        current.value = current.value.copy(callsign = null)
+
+        assertDialog()
+        dialogBody() shouldBe listOf(squawkLabel, squawkIntro) + squawk1000Lines
+    }
+
+    @Test
+    fun `flight data closes for good once callsign and squawk are gone`() {
+        val current = mutableStateOf(details)
+        setSheet(details = { current.value })
+
+        openSection(flightHeader)
+        current.value = current.value.copy(callsign = null)
+        assertDialog()
+
+        current.value = current.value.copy(squawk = null)
+        assertNoDialog()
+        composeRule.onAllNodes(clickLabel(explainFlight)).assertCountEquals(0)
+
+        current.value = current.value.copy(callsign = "RYR1234", squawk = "1000")
+        composeRule.waitForIdle()
+        assertNoDialog()
+    }
+
+    @Test
+    fun `a source that goes blank closes the dialog for good`() {
+        val current = mutableStateOf(details)
+        setSheet(details = { current.value })
+
+        openSection(positionHeader)
+
+        current.value = current.value.copy(source = "")
+        assertNoDialog()
+        composeRule.onAllNodes(clickLabel(explainPosition)).assertCountEquals(0)
+
+        current.value = current.value.copy(source = "  ")
+        assertNoDialog()
+        composeRule.onAllNodes(clickLabel(explainPosition)).assertCountEquals(0)
+
+        current.value = current.value.copy(source = "adsb_icao")
+        composeRule.waitForIdle()
+        assertNoDialog()
+    }
+
+    @Test
+    fun `a source type that goes away closes the dialog for good`() {
+        val current = mutableStateOf(details)
+        setSheet(details = { current.value })
+
+        openSection(positionHeader)
+
+        current.value = current.value.copy(sourceType = null)
+        assertNoDialog()
+        composeRule.onAllNodes(clickLabel(explainPosition)).assertCountEquals(0)
+
+        current.value = current.value.copy(sourceType = AircraftSourceType.ADSB)
+        composeRule.waitForIdle()
+        assertNoDialog()
+        composeRule.onAllNodes(clickLabel(explainPosition)).assertCountEquals(1)
+    }
+
+    @Test
+    fun `a squawk that goes away closes the banner's dialog for good`() {
+        val current = mutableStateOf(details.copy(squawk = "7700"))
+        setSheet(details = { current.value }, scrollToDetails = false)
+
+        composeRule.onNode(clickLabel(explainSquawk)).performClick()
+        assertDialog()
+
+        current.value = current.value.copy(squawk = null)
+        assertNoDialog()
+
+        current.value = current.value.copy(squawk = "7700")
+        composeRule.waitForIdle()
+        assertNoDialog()
+    }
+
+    @Test
+    fun `another aircraft closes the dialog`() {
+        val current = mutableStateOf(details)
+        setSheet(details = { current.value })
+
+        openSection(aircraftHeader)
+
+        current.value = current.value.copy(hex = "3C6444")
+
+        assertNoDialog()
+    }
+
+    @Test
+    fun `back closes the dialog`() {
+        setSheet()
+
+        openSection(flightHeader)
+
+        pressBack()
+
+        assertNoDialog()
     }
 }
