@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 44db13a43bbb6642
+source_hash: 68bd3ea17ea5a35d
 ---
 # Carte
 {: #map }
@@ -22,7 +22,7 @@ Les boutons au bord de la carte :
 ## Détails d’un aéronef
 {: #aircraft-details }
 
-Appuyez sur un aéronef pour ouvrir ses détails : route (départ et arrivée), immatriculation, code hex, cellule, opérateur, pays, altitude, vitesse, squawk et plus encore, avec une photo de Planespotters.net quand il en existe une. Un bandeau avertit des codes squawk d’urgence 7500, 7600 et 7700.
+Appuyez sur un aéronef pour ouvrir ses détails : route (départ et arrivée), immatriculation, code hex, cellule, opérateur, pays, altitude, vitesse, squawk et plus encore, avec une photo de Planespotters.net quand il en existe une. Un bandeau avertit des codes squawk d’urgence 7500, 7600 et 7700. Appuyez sur le ⓘ à côté du titre d’une section, comme **Aéronef** ou **Données de vol**, pour voir ce que signifient ses termes.
 
 <a class="guide-shot" href="/assets/images/map/aircraft-details.webp"><img src="/assets/images/map/aircraft-details.webp" width="540" height="1200" loading="lazy" alt="Détails d’un aéronef sur la carte, avec ses données de vol et sa trace récente"></a>
 
