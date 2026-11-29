@@ -185,8 +185,7 @@ class MapAircraftSheetExplanationsTest : BaseComposeTest() {
 
     @Test
     fun `full details explain aircraft, flight and position from their headers, never the route`() {
-        // The route pushes position below the fold. Collapsed, the sheet takes scrolls down to open itself
-        // (rememberSheetOpeningDrag), so performScrollTo would never get there.
+        // Expanded, so performScrollTo can reach position below the route (see rememberSheetOpeningDrag)
         setSheet(details, route = route, expanded = true)
 
         assertPlainHeader(routeHeader)
