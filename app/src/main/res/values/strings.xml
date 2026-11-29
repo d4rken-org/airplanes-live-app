@@ -1009,6 +1009,14 @@
     <string name="upgrade_restricted_msg">This installation is restricted</string>
     <string name="upgrade_refresh_action">Refresh</string>
     <string name="watch_create_feeder_required">Pro required</string>
+    <!-- Added to the hex code explanation in the create aircraft watch dialog, says where to find an aircraft's hex code -->
+    <string name="watch_create_hex_explanation_where">You find it in the aircraft\'s details on the map.</string>
+    <!-- In the squawk explanation of the create squawk watch dialog, introduces the list of codes that mean the same everywhere -->
+    <string name="watch_create_squawk_explanation_worldwide">Codes with the same meaning worldwide:</string>
+    <!-- Accessibility label of the info button next to the hex code field in the create aircraft watch dialog -->
+    <string name="watch_create_explain_hex">Explain hex code</string>
+    <!-- Accessibility label of the info button next to the callsign field in the create flight watch dialog -->
+    <string name="watch_create_explain_callsign">Explain callsign</string>
     <string name="watch_limit_reached_title">Watch limit reached</string>
     <!-- %1$d is the free watch limit; the form follows %1$d -->
     <plurals name="watch_limit_reached_msg">
