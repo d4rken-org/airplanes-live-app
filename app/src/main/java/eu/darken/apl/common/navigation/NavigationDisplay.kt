@@ -2,8 +2,10 @@ package eu.darken.apl.common.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
@@ -12,6 +14,8 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.SceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import eu.darken.apl.common.compose.BottomNavBarHiders
+import eu.darken.apl.common.compose.LocalBottomNavBarHiders
 
 /**
  * Shows the current tab's stack, with the stack back leads to below it.
@@ -51,8 +55,15 @@ fun NavigationDisplay(
         bootstrap
     }
 
+    val barHiders = rememberSaveable(saver = BottomNavBarHiders.Saver) { BottomNavBarHiders() }
+    val liveKeys = (bootstrap + tabs.values.flatten()).map { it.contentKey.toString() }.toSet()
+    SideEffect { barHiders.retainOnly(liveKeys) }
+
     val coveredTabs = tabs.filterValues { OverlaySceneStrategy.isSheetShown(it) }.keys
-    CompositionLocalProvider(LocalSheetCoveredTabs provides coveredTabs) {
+    CompositionLocalProvider(
+        LocalSheetCoveredTabs provides coveredTabs,
+        LocalBottomNavBarHiders provides barHiders,
+    ) {
         NavDisplay(
             entries = entries,
             modifier = modifier,
