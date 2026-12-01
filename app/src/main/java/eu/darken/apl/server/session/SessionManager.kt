@@ -3,6 +3,7 @@ package eu.darken.apl.server.session
 import eu.darken.apl.common.BuildConfigWrap
 import eu.darken.apl.common.coroutine.AppScope
 import eu.darken.apl.common.debug.logging.Logging.Priority.INFO
+import eu.darken.apl.common.debug.logging.Logging.Priority.VERBOSE
 import eu.darken.apl.common.debug.logging.Logging.Priority.WARN
 import eu.darken.apl.common.debug.logging.log
 import eu.darken.apl.common.debug.logging.logTag
@@ -58,6 +59,10 @@ class SessionManager @Inject constructor(
         .stateIn(appScope, SharingStarted.Eagerly, null)
 
     private var deviceKeyChecked = false
+
+    // Server-wide delays on the token routes, so the hold is shared by refresh and enrollment and survives resetIdentity()
+    private var tokenCallHold: TokenCallHold? = null
+    private var lastTokenCallError: TokenCallError? = null
 
     init {
         appScope.launch { publishStoredState() }
@@ -192,6 +197,11 @@ class SessionManager @Inject constructor(
     }
 
     private suspend fun refreshLocked(session: SessionStore.Session): SessionStore.Credentials {
+        throwIfTokenCallsHeldLocked()
+        return armingHoldOnEscape { sendRefreshLocked(session) }
+    }
+
+    private suspend fun sendRefreshLocked(session: SessionStore.Session): SessionStore.Credentials {
         val credentials = session.credentials!!
         val deviceKey = deviceKeyStore.getOrCreate()
 
@@ -213,7 +223,7 @@ class SessionManager @Inject constructor(
                 signature = deviceKey.signBase64(refreshProof(pending.refreshToken, pending.operationId, timestamp)),
             )
             val response = try {
-                endpoint.refresh(request)
+                tokenCall { endpoint.refresh(request) }
             } catch (e: ServerApiException) {
                 when (e.code) {
                     ServerCodes.STALE_PROOF, ServerCodes.BAD_PROOF -> {
@@ -254,10 +264,15 @@ class SessionManager @Inject constructor(
     }
 
     private suspend fun enrollLocked(): SessionStore.Credentials {
+        throwIfTokenCallsHeldLocked()
+        return armingHoldOnEscape { sendEnrollmentLocked() }
+    }
+
+    private suspend fun sendEnrollmentLocked(): SessionStore.Credentials {
         val deviceKey = deviceKeyStore.getOrCreate()
         var challengeRetried = false
         while (true) {
-            val challenge = endpoint.challenge().challenge
+            val challenge = tokenCall { endpoint.challenge() }.challenge
             val request = EnrollRequest(
                 challenge = challenge,
                 publicKey = deviceKey.publicKeySpkiBase64,
@@ -266,7 +281,7 @@ class SessionManager @Inject constructor(
                 appVersion = BuildConfigWrap.VERSION_CODE.toInt(),
             )
             val response = try {
-                endpoint.enroll(request)
+                tokenCall { endpoint.enroll(request) }
             } catch (e: ServerApiException) {
                 when (e.code) {
                     ServerCodes.CHALLENGE_USED,
@@ -285,6 +300,53 @@ class SessionManager @Inject constructor(
             return response.persist(deviceKey.thumbprint)
         }
     }
+
+    /** Remembers a token call's error answer: only that exact answer escaping [armingHoldOnEscape] arms the hold. */
+    private inline fun <T> tokenCall(call: () -> T): T = try {
+        call()
+    } catch (e: ServerApiException) {
+        lastTokenCallError = TokenCallError(e, answeredAt = serverClock.elapsed())
+        throw e
+    }
+
+    private inline fun <T> armingHoldOnEscape(block: () -> T): T = try {
+        block()
+    } catch (e: ServerApiException) {
+        armHoldIfAnswered(e)
+        throw e
+    }
+
+    private fun armHoldIfAnswered(e: ServerApiException) {
+        val answer = lastTokenCallError?.takeIf { it.error === e } ?: return
+        // Consumed, so an enrollment error escaping the refresh that started it doesn't arm a second time
+        lastTokenCallError = null
+        val seconds = e.retryAfterSeconds?.takeIf { it > 0 } ?: return
+        tokenCallHold = TokenCallHold(e, endsAt = answer.answeredAt + seconds * 1000)
+        log(TAG, INFO) { "Holding session token calls for ${seconds}s after ${e.code}" }
+    }
+
+    private fun throwIfTokenCallsHeldLocked() {
+        val hold = tokenCallHold ?: return
+        val remainingMs = hold.endsAt - serverClock.elapsed()
+        if (remainingMs <= 0) {
+            tokenCallHold = null
+            return
+        }
+        val seconds = (remainingMs + 999) / 1000
+        log(TAG, VERBOSE) { "Session token call held for ${seconds}s after ${hold.error.code}" }
+        // A new instance that never passes tokenCall: a caller retrying out of phase must not push the end of the hold forward
+        throw ServerApiException(
+            code = hold.error.code,
+            status = hold.error.status,
+            retryAfterSeconds = seconds,
+            detail = hold.error.detail,
+            until = hold.error.until,
+        )
+    }
+
+    private class TokenCallError(val error: ServerApiException, val answeredAt: Long)
+
+    private class TokenCallHold(val error: ServerApiException, val endsAt: Long)
 
     private suspend fun TokenResponse.persist(keyThumbprint: String): SessionStore.Credentials {
         val credentials = SessionStore.Credentials(

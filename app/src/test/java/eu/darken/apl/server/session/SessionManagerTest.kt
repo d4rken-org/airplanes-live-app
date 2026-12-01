@@ -21,6 +21,7 @@ import eu.darken.apl.server.identity.JcaDeviceKey
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -567,6 +568,200 @@ class SessionManagerTest : BaseTest() {
         keyStore.getOrCreate() shouldBe deviceKey
     }
 
+    @Test
+    fun `concurrent refreshes during a held refresh send one request`() = runBlocking<Unit> {
+        seedCredentials()
+        answerEveryRequest {
+            problemResponse(503, ServerCodes.SERVER_MAINTENANCE, retryAfterSeconds = 30, retryAfterHeader = 30)
+        }
+
+        val manager = createManager()
+        val results = (1..6)
+            .map { async(Dispatchers.IO) { runCatching { manager.accessToken() } } }
+            .awaitAll()
+
+        results.forEach { result ->
+            result.exceptionOrNull().shouldBeInstanceOf<ServerApiException>().apply {
+                code shouldBe ServerCodes.SERVER_MAINTENANCE
+                status shouldBe 503
+                (retryAfterSeconds!! in 1L..30L) shouldBe true
+            }
+        }
+        server.requestCount shouldBe 1
+    }
+
+    @Test
+    fun `a held refresh counts down on the monotonic clock and then reuses the pending operation`() = runBlocking<Unit> {
+        seedCredentials()
+        server.enqueue(problemResponse(503, ServerCodes.SERVER_MAINTENANCE, retryAfterSeconds = 30, retryAfterHeader = 30))
+        server.enqueue(tokenResponse(accessToken = "access-2"))
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.SERVER_MAINTENANCE
+
+        monotonicClock.elapsedMillis = 10_500
+        shouldThrow<ServerApiException> { manager.accessToken() }.retryAfterSeconds shouldBe 20L
+        server.requestCount shouldBe 1
+
+        // A new server time reading must not move the end of the hold
+        serverClock.noteServerTime(NOW_MILLIS + 120_000)
+
+        monotonicClock.elapsedMillis = 29_999
+        shouldThrow<ServerApiException> { manager.accessToken() }.retryAfterSeconds shouldBe 1L
+        server.requestCount shouldBe 1
+
+        monotonicClock.elapsedMillis = 30_000
+        manager.accessToken() shouldBe "access-2"
+        server.requestCount shouldBe 2
+
+        val first = json.decodeFromString<RefreshRequest>(server.takeRequest().body.readUtf8())
+        val second = json.decodeFromString<RefreshRequest>(server.takeRequest().body.readUtf8())
+        second.operationId shouldBe first.operationId
+        (second.timestamp > first.timestamp) shouldBe true
+    }
+
+    @Test
+    fun `concurrent enrollments during a held challenge send one request`() = runBlocking<Unit> {
+        answerEveryRequest {
+            problemResponse(503, ServerCodes.SERVER_MAINTENANCE, retryAfterSeconds = 30, retryAfterHeader = 30)
+        }
+
+        val manager = createManager()
+        val results = (1..6)
+            .map { async(Dispatchers.IO) { runCatching { manager.accessToken() } } }
+            .awaitAll()
+
+        results.forEach { result ->
+            result.exceptionOrNull().shouldBeInstanceOf<ServerApiException>().code shouldBe ServerCodes.SERVER_MAINTENANCE
+        }
+        server.requestCount shouldBe 1
+        server.takeRequest().path shouldBe "/api/v1/enrollment/challenge"
+    }
+
+    @Test
+    fun `a held enrollment sends no further challenge`() = runBlocking<Unit> {
+        answerEveryRequest { path ->
+            when (path) {
+                "/api/v1/enrollment/challenge" -> challengeResponse("CHALLENGE-1")
+                else -> problemResponse(503, ServerCodes.SERVER_MAINTENANCE, retryAfterSeconds = 30, retryAfterHeader = 30)
+            }
+        }
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.SERVER_MAINTENANCE
+        server.requestCount shouldBe 2
+
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.SERVER_MAINTENANCE
+        server.requestCount shouldBe 2
+    }
+
+    @Test
+    fun `a hold from the enrollment after a recovery also holds refreshes`() = runBlocking<Unit> {
+        seedCredentials()
+        answerEveryRequest { path ->
+            when (path) {
+                "/api/v1/sessions/refresh" -> problemResponse(409, ServerCodes.RECOVERY_EXPIRED)
+                else -> problemResponse(503, ServerCodes.SERVER_MAINTENANCE, retryAfterSeconds = 30, retryAfterHeader = 30)
+            }
+        }
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.SERVER_MAINTENANCE
+        server.requestCount shouldBe 2
+        server.takeRequest().path shouldBe "/api/v1/sessions/refresh"
+        server.takeRequest().path shouldBe "/api/v1/enrollment/challenge"
+
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.SERVER_MAINTENANCE
+        shouldThrow<ServerApiException> { manager.refreshNow() }.code shouldBe ServerCodes.SERVER_MAINTENANCE
+        server.requestCount shouldBe 2
+    }
+
+    @Test
+    fun `a Retry-After header without a problem body holds token calls`() = runBlocking<Unit> {
+        seedCredentials()
+        answerEveryRequest { plainRetryAfterResponse(503, retryAfterHeader = 30) }
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe "http_503"
+
+        shouldThrow<ServerApiException> { manager.accessToken() }.apply {
+            code shouldBe "http_503"
+            status shouldBe 503
+        }
+        server.requestCount shouldBe 1
+    }
+
+    @Test
+    fun `a retry delay in the problem body alone holds token calls`() = runBlocking<Unit> {
+        seedCredentials()
+        answerEveryRequest { problemResponse(429, ServerCodes.INSTALLATION_RATE_EXCEEDED, retryAfterSeconds = 30) }
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.INSTALLATION_RATE_EXCEEDED
+
+        shouldThrow<ServerApiException> { manager.accessToken() }.apply {
+            code shouldBe ServerCodes.INSTALLATION_RATE_EXCEEDED
+            status shouldBe 429
+        }
+        server.requestCount shouldBe 1
+    }
+
+    @Test
+    fun `an error without a retry delay does not hold token calls`() = runBlocking<Unit> {
+        seedCredentials()
+        answerEveryRequest { problemResponse(503, ServerCodes.SERVER_MAINTENANCE) }
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }
+        shouldThrow<ServerApiException> { manager.accessToken() }
+
+        server.requestCount shouldBe 2
+    }
+
+    @Test
+    fun `a retry delay of zero does not hold token calls`() = runBlocking<Unit> {
+        seedCredentials()
+        answerEveryRequest { problemResponse(503, ServerCodes.SERVER_MAINTENANCE, retryAfterSeconds = 0) }
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }
+        shouldThrow<ServerApiException> { manager.accessToken() }
+
+        server.requestCount shouldBe 2
+    }
+
+    @Test
+    fun `a stale proof with a retry delay is still signed again at once`() = runBlocking<Unit> {
+        seedCredentials()
+        server.enqueue(problemResponse(401, ServerCodes.STALE_PROOF, retryAfterSeconds = 30))
+        server.enqueue(tokenResponse(accessToken = "access-2"))
+
+        createManager().accessToken() shouldBe "access-2"
+
+        server.requestCount shouldBe 2
+        val first = json.decodeFromString<RefreshRequest>(server.takeRequest().body.readUtf8())
+        val second = json.decodeFromString<RefreshRequest>(server.takeRequest().body.readUtf8())
+        second.operationId shouldBe first.operationId
+    }
+
+    @Test
+    fun `a used challenge with a retry delay holds token calls once the replacement is used too`() = runBlocking<Unit> {
+        server.enqueue(challengeResponse("C1"))
+        server.enqueue(problemResponse(409, ServerCodes.CHALLENGE_USED, retryAfterSeconds = 30, retryAfterHeader = 30))
+        server.enqueue(challengeResponse("C2"))
+        server.enqueue(problemResponse(409, ServerCodes.CHALLENGE_USED, retryAfterSeconds = 30, retryAfterHeader = 30))
+        // Answers an enrollment the hold should have prevented, so it fails the test instead of waiting for a response
+        server.enqueue(challengeResponse("C3"))
+        server.enqueue(tokenResponse(accessToken = "access-1"))
+
+        val manager = createManager()
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.CHALLENGE_USED
+        server.requestCount shouldBe 4
+
+        shouldThrow<ServerApiException> { manager.accessToken() }.code shouldBe ServerCodes.CHALLENGE_USED
+        server.requestCount shouldBe 4
+    }
+
     private fun challengeResponse(challenge: String) = MockResponse()
         .setBody("""{"challenge":"$challenge","expiresInSeconds":120}""")
 
@@ -587,10 +782,29 @@ class SessionManagerTest : BaseTest() {
         """.trimIndent()
     )
 
-    private fun problemResponse(status: Int, code: String) = MockResponse()
+    private fun problemResponse(
+        status: Int,
+        code: String,
+        retryAfterSeconds: Long? = null,
+        retryAfterHeader: Long? = null,
+    ): MockResponse {
+        val retryAfterField = retryAfterSeconds?.let { ""","retryAfterSeconds":$it""" } ?: ""
+        return MockResponse()
+            .setResponseCode(status)
+            .setHeader("Content-Type", "application/problem+json")
+            .setBody("""{"type":"about:blank","title":"error","status":$status,"detail":"nope","code":"$code"$retryAfterField}""")
+            .apply { retryAfterHeader?.let { setHeader("Retry-After", it) } }
+    }
+
+    private fun plainRetryAfterResponse(status: Int, retryAfterHeader: Long) = MockResponse()
         .setResponseCode(status)
-        .setHeader("Content-Type", "application/problem+json")
-        .setBody("""{"type":"about:blank","title":"error","status":$status,"detail":"nope","code":"$code"}""")
+        .setHeader("Retry-After", retryAfterHeader)
+
+    private fun answerEveryRequest(respond: (path: String?) -> MockResponse) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = respond(request.path)
+        }
+    }
 
     private class FakeDeviceKeyStore(private var key: DeviceKey?) : DeviceKeyStore {
         override suspend fun getOrCreate(): DeviceKey = key!!
