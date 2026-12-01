@@ -1584,10 +1584,18 @@ private fun overlayLayers(spec: OverlaySpec): List<Layer> = when (val drawing = 
             drawing.labelProperty?.let { property ->
                 SymbolLayer(spec.labelLayerId, spec.sourceId)
                     .withSourceLayer(drawing.sourceLayer)
+                    .apply { setMinZoom(OVERLAY_LABELS_MIN_ZOOM) }
                     .withProperties(
                         PropertyFactory.textField(Expression.get(property)),
                         PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-                        PropertyFactory.textSize(SELECTED_LABEL_SIZE),
+                        PropertyFactory.textSize(
+                            Expression.interpolate(
+                                Expression.linear(),
+                                Expression.zoom(),
+                                Expression.stop(OVERLAY_LABELS_MIN_ZOOM, OVERLAY_LABEL_MIN_SIZE),
+                                Expression.stop(OVERLAY_LABELS_FULL_SIZE_ZOOM, OVERLAY_LABEL_SIZE),
+                            )
+                        ),
                         PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT),
                         PropertyFactory.textColor(lineColor),
                         PropertyFactory.textHaloColor(Color.WHITE),
@@ -2409,6 +2417,14 @@ private const val LABELS_MIN_ZOOM = 5.5f
 private const val LABELS_FULL_SIZE_ZOOM = 6.5f
 private const val LABEL_MIN_SIZE = 9f
 private const val LABEL_SIZE = 11f
+
+/** MapLibre scale; below this overlay labels cover the base map's place names. */
+private const val OVERLAY_LABELS_MIN_ZOOM = 5.5f
+
+/** MapLibre scale. */
+private const val OVERLAY_LABELS_FULL_SIZE_ZOOM = 7.5f
+private const val OVERLAY_LABEL_MIN_SIZE = 9f
+private const val OVERLAY_LABEL_SIZE = 11f
 
 /** MapLibre scale, about an airport's apron. Closer, positions are less exact than the map shows them. */
 private const val MAX_ZOOM = 14.4
