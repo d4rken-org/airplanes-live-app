@@ -12,8 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
@@ -74,21 +75,57 @@ class BottomNavSceneStrategy(
     }
 }
 
-/** Lets a tab hide the shared bar, e.g. the map in fullscreen. Keyed per entry so an outgoing tab can't hide it for the incoming one. */
+/**
+ * The entries, by content key, that hide the shared bar.
+ * Lives outside the bar's scene, so the bar is already hidden in the first frame an entry comes back in.
+ */
+internal class BottomNavBarHiders(hidden: Collection<String> = emptyList()) {
+
+    private val hidden = mutableStateSetOf<String>().apply { addAll(hidden) }
+
+    fun isHidden(key: String): Boolean = key in hidden
+
+    fun setHidden(key: String, isHidden: Boolean) {
+        if (isHidden && key !in hidden) hidden.add(key)
+        if (!isHidden && key in hidden) hidden.remove(key)
+    }
+
+    fun retainOnly(liveKeys: Set<String>) {
+        if (hidden.any { it !in liveKeys }) hidden.retainAll(liveKeys)
+    }
+
+    companion object {
+        val Saver: Saver<BottomNavBarHiders, ArrayList<String>> = Saver(
+            save = { ArrayList(it.hidden) },
+            restore = { BottomNavBarHiders(it) },
+        )
+    }
+}
+
+internal val LocalBottomNavBarHiders = staticCompositionLocalOf<BottomNavBarHiders> {
+    error("BottomNavBarHiders are provided by NavigationDisplay")
+}
+
+/** Keyed per entry so an outgoing tab can't hide the bar for the incoming one. No-op outside a tab's own screen. */
 private val LocalBottomNavBarHider = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
+/**
+ * Lets a tab hide the shared bar, e.g. the map in fullscreen.
+ * The flag outlives this composable until the entry leaves its stack, so pass a saved value:
+ * it is applied again whenever the tab comes back.
+ */
 @Composable
 fun HideBottomNavBar(hidden: Boolean) {
     val setHidden = LocalBottomNavBarHider.current
-    DisposableEffect(hidden) {
+    DisposableEffect(hidden, setHidden) {
         setHidden(hidden)
-        onDispose { setHidden(false) }
+        onDispose {}
     }
 }
 
 @Composable
 private fun BottomNavSceneContent(entry: NavEntry<NavKey>, tab: NavTab, bar: @Composable (NavTab) -> Unit) {
-    val hiddenBy = remember { mutableStateMapOf<Any, Boolean>() }
+    val hiders = LocalBottomNavBarHiders.current
 
     Column(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -100,9 +137,9 @@ private fun BottomNavSceneContent(entry: NavEntry<NavKey>, tab: NavTab, bar: @Co
                 .weight(1f),
             label = "BottomNavTab",
         ) { tabEntry ->
-            val key = tabEntry.contentKey
-            val hider: (Boolean) -> Unit = remember(key) {
-                { hidden -> if (hidden) hiddenBy[key] = true else hiddenBy.remove(key) }
+            val key = tabEntry.contentKey.toString()
+            val hider: (Boolean) -> Unit = remember(hiders, key) {
+                { hidden -> hiders.setHidden(key, hidden) }
             }
             Box(modifier = Modifier.fillMaxSize()) {
                 CompositionLocalProvider(
@@ -113,7 +150,7 @@ private fun BottomNavSceneContent(entry: NavEntry<NavKey>, tab: NavTab, bar: @Co
                 }
             }
         }
-        if (hiddenBy[entry.contentKey] != true) {
+        if (!hiders.isHidden(entry.contentKey.toString())) {
             bar(tab)
         }
     }

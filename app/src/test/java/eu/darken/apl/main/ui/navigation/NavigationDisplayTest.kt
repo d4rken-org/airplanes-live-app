@@ -11,8 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -32,6 +34,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import eu.darken.apl.common.compose.BottomNavSceneStrategy
+import eu.darken.apl.common.compose.HideBottomNavBar
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.common.navigation.LocalCoveredBySheet
 import eu.darken.apl.common.navigation.LocalNavigationController
@@ -63,6 +66,7 @@ class NavigationDisplayTest : BaseComposeTest() {
     private val controller = NavigationController()
     private lateinit var state: NavigationState
     private lateinit var backDispatcher: OnBackPressedDispatcher
+    private val barCompositions = AtomicInteger()
 
     class Probe : ViewModel() {
         val id = ids.incrementAndGet()
@@ -90,6 +94,7 @@ class NavigationDisplayTest : BaseComposeTest() {
                         OverlaySceneStrategy()
                             .then(
                                 BottomNavSceneStrategy { tab ->
+                                    SideEffect { barCompositions.incrementAndGet() }
                                     Box(Modifier.testTag(BAR)) { BottomNavBar(selectedTab = tab) }
                                 }
                             )
@@ -123,12 +128,15 @@ class NavigationDisplayTest : BaseComposeTest() {
     private fun ProbeContent(key: NavKey) {
         val vm: Probe = viewModel()
         var count by rememberSaveable { mutableIntStateOf(0) }
+        var hideBar by rememberSaveable { mutableStateOf(false) }
+        HideBottomNavBar(hidden = hideBar)
         Column {
             Text(
-                "${key::class.simpleName} vm=${vm.id} covered=${LocalCoveredBySheet.current} count=$count",
+                "${key::class.simpleName} vm=${vm.id} covered=${LocalCoveredBySheet.current} hide=$hideBar count=$count",
                 Modifier.testTag(PROBE),
             )
             Button(onClick = { count++ }) { Text("count ${key::class.simpleName}") }
+            Button(onClick = { hideBar = !hideBar }) { Text("hide ${key::class.simpleName}") }
         }
     }
 
@@ -140,6 +148,13 @@ class NavigationDisplayTest : BaseComposeTest() {
         .map { it.config[SemanticsProperties.Text].joinToString() }
 
     private fun count(key: NavKey) = composeRule.onNodeWithText("count ${key::class.simpleName}").performClick()
+
+    private fun toggleHideBar(key: NavKey) {
+        composeRule.onNodeWithText("hide ${key::class.simpleName}").performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun resetBarCompositions() = composeRule.runOnIdle { barCompositions.set(0) }
 
     private fun navigate(block: NavigationController.() -> Unit) {
         composeRule.runOnIdle { controller.block() }
@@ -335,6 +350,82 @@ class NavigationDisplayTest : BaseComposeTest() {
         navigate { goTo(DestinationSettingsIndex) }
 
         composeRule.onAllNodesWithTag(BAR).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the bar stays hidden when coming back to a tab that hid it`() {
+        setDisplay()
+        navigate { enterTabs() }
+        toggleHideBar(DestinationMap())
+        composeRule.onAllNodesWithTag(BAR).assertCountEquals(0)
+        navigate { goTo(DestinationSettingsIndex) }
+        resetBarCompositions()
+
+        navigate { up() }
+
+        barCompositions.get() shouldBe 0
+        shown().startsWith("DestinationMap") shouldBe true
+    }
+
+    @Test
+    fun `the bar stays hidden through a restore`() {
+        val restoration = StateRestorationTester(composeRule)
+        setDisplay(restoration)
+        navigate { enterTabs() }
+        toggleHideBar(DestinationMap())
+        resetBarCompositions()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        barCompositions.get() shouldBe 0
+        shown().startsWith("DestinationMap") shouldBe true
+    }
+
+    @Test
+    fun `a tab that hid the bar does not hide it for another tab`() {
+        setDisplay()
+        navigate { enterTabs() }
+        toggleHideBar(DestinationMap())
+
+        navigate { selectTab(MainTab.SEARCH) }
+        composeRule.onAllNodesWithTag(BAR).assertCountEquals(1)
+        resetBarCompositions()
+
+        navigate { selectTab(MainTab.MAP) }
+
+        barCompositions.get() shouldBe 0
+    }
+
+    @Test
+    fun `the bar comes back when the tab stops hiding it`() {
+        setDisplay()
+        navigate { enterTabs() }
+        toggleHideBar(DestinationMap())
+
+        toggleHideBar(DestinationMap())
+
+        composeRule.onAllNodesWithTag(BAR).assertCountEquals(1)
+    }
+
+    @Test
+    fun `the bar stays hidden when coming back after a restore with another screen on top`() {
+        val restoration = StateRestorationTester(composeRule)
+        setDisplay(restoration)
+        navigate { enterTabs() }
+        toggleHideBar(DestinationMap())
+        navigate { goTo(DestinationSettingsIndex) }
+        composeRule.waitUntil { shownAll().none { it.startsWith("DestinationMap") } }
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        resetBarCompositions()
+
+        navigate { up() }
+
+        barCompositions.get() shouldBe 0
+        shown().startsWith("DestinationMap") shouldBe true
+        shown().contains("hide=true") shouldBe true
     }
 
     companion object {
