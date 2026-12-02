@@ -1,5 +1,10 @@
 name: 'Common project setup'
 description: 'Setup the base project'
+inputs:
+  shared-gradle-cache:
+    description: 'Restore and save the Gradle dependency cache entry shared by lint and build jobs'
+    required: false
+    default: 'true'
 runs:
   using: "composite"
   steps:
@@ -24,6 +29,7 @@ runs:
           ${{ runner.os }}-gradle-wrapper-
 
     - name: Cache Gradle Dependencies
+      if: inputs.shared-gradle-cache == 'true'
       uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 #v5.0.3
       with:
         path: |
