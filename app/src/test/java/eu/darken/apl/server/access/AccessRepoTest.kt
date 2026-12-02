@@ -120,10 +120,10 @@ class AccessRepoTest : BaseTest() {
         networkStateProvider = networkStateProvider,
     )
 
-    /** Attempts run on the test scheduler, a socket round trip would complete outside virtual time. */
+    /** Attempts and the repo's storage run on the test scheduler, a socket round trip or a file store would complete outside virtual time. */
     private fun TestScope.createRepo(
         fakeEndpoint: ServerEndpoint,
-        store: DataStore<Preferences> = dataStore,
+        store: DataStore<Preferences> = InMemoryDataStore(),
     ) = AccessRepo(
         appScope = backgroundScope,
         dataStore = store,
@@ -564,7 +564,7 @@ class AccessRepoTest : BaseTest() {
             fetchGate.await()
             accessResponse()
         }
-        val repo = createRepo(fakeEndpoint)
+        val repo = createRepo(fakeEndpoint, store = dataStore)
 
         repo.awaitLoaded()
         runCurrent()
@@ -639,7 +639,7 @@ class AccessRepoTest : BaseTest() {
             fetchGate.await()
             accessResponse()
         }
-        val repo = createRepo(fakeEndpoint)
+        val repo = createRepo(fakeEndpoint, store = dataStore)
 
         repo.awaitLoaded()
         runCurrent()
@@ -671,7 +671,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; farFutureResetResponse() }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
         val before = repo.state.value!!.usage
         val foreign = UsageUpdate("subscription", "SEARCH", before.resetsAt, Allowance(25, 9, 0, 16))
@@ -702,7 +702,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; farFutureResetResponse() }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
         val resetsAt = repo.state.value!!.usage.resetsAt
 
@@ -721,7 +721,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; farFutureResetResponse() }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
         val before = repo.state.value!!.usage
 
@@ -743,7 +743,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; response }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
         repo.state.value!!.tier shouldBe AccessState.Tier.SUBSCRIBER
 
@@ -771,7 +771,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; response }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
 
         advanceTimeTo(5_000)
@@ -798,7 +798,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; response }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
 
         advanceTimeTo(5_000)
@@ -818,7 +818,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; response }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
 
         advanceTimeTo(5_000)
@@ -838,7 +838,7 @@ class AccessRepoTest : BaseTest() {
         var calls = 0
         val fakeEndpoint = mockk<ServerEndpoint>()
         coEvery { fakeEndpoint.access(any()) } coAnswers { calls++; response }
-        val repo = createRepo(fakeEndpoint, InMemoryDataStore())
+        val repo = createRepo(fakeEndpoint)
         repo.refresh("test")
 
         advanceTimeTo(12 * MINUTE + 1)
@@ -872,7 +872,7 @@ class AccessRepoTest : BaseTest() {
                 calls[state] = (calls[state] ?: 0) + 1
                 subscribedResponse(state = state, expiresAt = BASE_EPOCH - 10 * MINUTE)
             }
-            createRepo(fakeEndpoint, InMemoryDataStore()).refresh("test")
+            createRepo(fakeEndpoint).refresh("test")
         }
 
         advanceTimeTo(30 * MINUTE)
