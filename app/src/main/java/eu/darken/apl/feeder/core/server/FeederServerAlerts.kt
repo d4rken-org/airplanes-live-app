@@ -18,9 +18,13 @@ import eu.darken.apl.feeder.core.server.FeederServerState.Notified
 import eu.darken.apl.server.ServerClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +46,12 @@ class FeederServerAlerts @Inject constructor(
     private val lock = Mutex()
 
     private var isInit = false
+
+    private val _endedReconciles = MutableStateFlow(0)
+
+    /** Counts ended reconciles whatever their outcome, for tests that must not race a running one. */
+    @VisibleForTesting
+    internal val endedReconciles: StateFlow<Int> = _endedReconciles.asStateFlow()
 
     /** Main thread only. Null until the first resume. */
     private var lastEnabled: Boolean? = null
@@ -106,6 +116,8 @@ class FeederServerAlerts @Inject constructor(
             throw e
         } catch (e: Exception) {
             log(TAG, WARN) { "reconcile() failed: ${e.asLog()}" }
+        } finally {
+            _endedReconciles.update { it + 1 }
         }
     }
 

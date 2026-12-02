@@ -29,8 +29,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -58,6 +60,7 @@ class FeederServerAlertsTest : BaseTest() {
     private val notifications = mockk<FeederMonitorNotifications>(relaxed = true)
     private lateinit var appScope: CoroutineScope
     private var activityResumed: () -> Unit = {}
+    private lateinit var startedAlerts: FeederServerAlerts
 
     private val serverMode = mockk<FeederServerMode>().apply {
         coEvery { current() } returns ACTIVE
@@ -92,10 +95,17 @@ class FeederServerAlertsTest : BaseTest() {
     private fun alerts(store: FeederServerStore = this.store) =
         FeederServerAlerts(appScope, store, feederSettings, notifications, serverClock, serverMode)
 
-    private fun started() = alerts().also { alerts -> alerts.setup { callback -> activityResumed = callback } }
+    private fun started() = alerts().also { alerts ->
+        startedAlerts = alerts
+        alerts.setup { callback -> activityResumed = callback }
+    }
 
-    /** Waits until the settings trigger made [count] delivery attempts in total. */
-    private fun attempts(count: Int) = coVerify(exactly = count, timeout = TIMEOUT) { serverMode.current() }
+    /** Waits until the settings trigger made [count] delivery attempts in total and they have ended. */
+    private suspend fun attempts(count: Int) {
+        withTimeoutOrNull(TIMEOUT) { startedAlerts.endedReconciles.first { it >= count } }
+        coVerify(exactly = count) { serverMode.current() }
+        startedAlerts.endedReconciles.value shouldBe count
+    }
 
     private suspend fun notifyAbout(vararg categories: FeederProblemCategory) = feederGroup.update { group ->
         group.copy(
