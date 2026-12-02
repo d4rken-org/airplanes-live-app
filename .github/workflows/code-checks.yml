@@ -65,6 +65,14 @@ jobs:
           persist-credentials: false
       - name: Setup project and build environment
         uses: ./.github/actions/common-setup
+        with:
+          shared-gradle-cache: 'false'
+
+      - name: Restore Gradle dependencies
+        uses: ./.github/actions/gradle-caches
+        with:
+          mode: restore
+          group: ${{ matrix.flavor }}
 
       - name: Restore Robolectric android-all jars
         uses: ./.github/actions/robolectric-jars
@@ -75,6 +83,13 @@ jobs:
 
       - name: Test modules
         run: ./gradlew ${{ matrix.flavor }}${{ matrix.variant }}UnitTest
+
+      - name: Save new Gradle dependencies
+        if: always()
+        uses: ./.github/actions/gradle-caches
+        with:
+          mode: save
+          group: ${{ matrix.flavor }}
 
       - name: Save new Robolectric android-all jars
         if: always()

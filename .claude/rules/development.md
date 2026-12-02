@@ -56,8 +56,12 @@ Environment problems seen locally, not code issues:
   `org.gradle.jvmargs` from `gradle.properties` and can be shared with other builds.
   `-Pkotlin.daemon.jvmargs=-Xmx6g` starts a separate daemon with more heap without editing tracked config.
   `--max-workers` alone didn't help.
-- CI dependency downloads failing with HTTP 429 from Maven Central were transient. Confirm the failing
-  request in the log, re-run the failed jobs (`gh run rerun <id> --failed`), and investigate if it persists.
+- CI dependency downloads failing with HTTP 429: a job resolved an artifact missing from the Gradle cache entry
+  it restored, downloaded it from Maven Central, and got rate-limited. Re-run the failed jobs first
+  (`gh run rerun <id> --failed`). Lint and build jobs use the shared `gradle-caches-` entry from `common-setup`.
+  Unit test jobs use a per-flavor `gradle-unittest-` entry from `.github/actions/gradle-caches`, saved when new
+  dependency files arrived or the restored entry was from an older generation. "Cache restored from key" in
+  the restore step's log shows which entry a job got.
 
 ## Build Variants
 
