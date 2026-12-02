@@ -1342,4 +1342,20 @@
     <string name="server_status_problem_msg">Problema del server. L’app continua a riprovare.</string>
     <string name="server_status_unreachable_msg">Impossibile raggiungere il server. L’app continua a riprovare.</string>
     <string name="server_status_planned_msg_x">Manutenzione del server pianificata il %1$s dalle %2$s alle %3$s. Aeromobili in tempo reale e avvisi non sono disponibili in questo periodo.</string>
+    <string name="aircraft_hex_explanation">Il codice hex è l’indirizzo ICAO dell’aeromobile: sei caratteri, come 3C6444, che il suo transponder trasmette. Appartiene all’aeromobile, non al volo, quindi resta lo stesso da un volo all’altro e le osservazioni lo usano.</string>
+    <string name="aircraft_hex_explanation_pia">Questo aeromobile usa un indirizzo temporaneo per la privacy, quindi il suo codice hex può cambiare.</string>
+    <string name="aircraft_hex_explanation_non_icao">Questo codice hex inizia con ~, quindi non è un indirizzo ICAO ma un codice temporaneo, per esempio da una traccia radar, e può cambiare.</string>
+    <string name="aircraft_callsign_explanation">Il nome che l’aeromobile trasmette e che usa il controllo del traffico aereo, spesso un codice di compagnia e un numero, come DLH453. Può essere diverso dal numero di volo sul biglietto: FR5769 può volare come RYR74MH.</string>
+    <string name="aircraft_registration_explanation">La registrazione dell’aeromobile, dipinta sulla fusoliera come una targa. Il prefisso indica il paese, per esempio D- per la Germania o N per gli Stati Uniti.</string>
+    <string name="aircraft_airframe_explanation">Il codice ICAO del tipo di modello dell’aeromobile, come A320 per un Airbus A320 o B738 per un Boeing 737-800.</string>
+    <string name="aircraft_flag_military_explanation">Gestito da una forza armata.</string>
+    <string name="aircraft_flag_ladd_explanation">Il proprietario ha chiesto alla FAA di limitare la visualizzazione pubblica dei dati di questo aeromobile.</string>
+    <string name="aircraft_flag_pia_explanation">Vola con un indirizzo di privacy temporaneo della FAA invece di quello legato alla sua registrazione.</string>
+    <string name="map_aircraft_details_explain_aircraft">Spiega i termini dell’aeromobile</string>
+    <string name="map_aircraft_details_explain_flight">Spiega i termini del volo</string>
+    <string name="map_aircraft_details_explain_position">Spiega i termini della posizione</string>
+    <string name="watch_create_hex_explanation_where">Lo trovi nei dettagli dell’aeromobile sulla mappa.</string>
+    <string name="watch_create_squawk_explanation_worldwide">Codici con lo stesso significato in tutto il mondo:</string>
+    <string name="watch_create_explain_hex">Spiega codice hex</string>
+    <string name="watch_create_explain_callsign">Spiega nominativo</string>
 </resources>
