@@ -137,7 +137,7 @@ class SessionManagerTest : BaseTest() {
     )
 
     @Test
-    fun `enrollment signs the challenge and reports the build variant`() = runBlocking {
+    fun `enrollment signs the challenge and reports the build variant`() = runBlocking<Unit> {
         server.enqueue(challengeResponse("CHALLENGE-1"))
         server.enqueue(tokenResponse(accessToken = "access-1"))
 
@@ -149,7 +149,10 @@ class SessionManagerTest : BaseTest() {
 
         val request = json.decodeFromString<EnrollRequest>(enrollment.body.readUtf8())
         request.challenge shouldBe "CHALLENGE-1"
-        request.variant shouldBe "foss"
+        request.variant shouldBe when (BuildConfigWrap.FLAVOR) {
+            BuildConfigWrap.Flavor.GPLAY -> "play"
+            else -> "foss"
+        }
         request.appVersion shouldBe BuildConfigWrap.VERSION_CODE.toInt()
         request.publicKey shouldBe deviceKey.publicKeySpkiBase64
 
@@ -160,7 +163,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `the pending refresh operation is stored before the request is sent`() = runBlocking {
+    fun `the pending refresh operation is stored before the request is sent`() = runBlocking<Unit> {
         seedCredentials()
 
         var pendingWhenReceived: SessionStore.PendingRefresh? = null
@@ -180,9 +183,9 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a retry after a network failure reuses the operation id with a newer timestamp`() = runBlocking {
+    fun `a retry after a network failure reuses the operation id with a newer timestamp`() = runBlocking<Unit> {
         seedCredentials()
-        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
         server.enqueue(tokenResponse(accessToken = "access-2"))
 
         val manager = createManager()
@@ -198,7 +201,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a replayed refresh stores the original expiries`() = runBlocking {
+    fun `a replayed refresh stores the original expiries`() = runBlocking<Unit> {
         seedCredentials()
         server.enqueue(
             tokenResponse(
@@ -217,7 +220,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `concurrent token requests trigger a single refresh`() = runBlocking {
+    fun `concurrent token requests trigger a single refresh`() = runBlocking<Unit> {
         seedCredentials()
         server.enqueue(tokenResponse(accessToken = "access-2"))
 
@@ -231,7 +234,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `an expired recovery window enrolls again`() = runBlocking {
+    fun `an expired recovery window enrolls again`() = runBlocking<Unit> {
         seedCredentials()
         server.enqueue(problemResponse(409, "recovery_expired"))
         server.enqueue(challengeResponse("CHALLENGE-2"))
@@ -245,7 +248,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a superseded recovery reuses the credentials the winning refresh stored`() = runBlocking {
+    fun `a superseded recovery reuses the credentials the winning refresh stored`() = runBlocking<Unit> {
         seedCredentials()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -277,7 +280,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a lost device key clears the credentials and enrolls again`() = runBlocking {
+    fun `a lost device key clears the credentials and enrolls again`() = runBlocking<Unit> {
         store.setCredentials(
             credentials = SessionStore.Credentials(
                 installationId = INSTALLATION_ID,
@@ -424,7 +427,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a used challenge is replaced once`() = runBlocking {
+    fun `a used challenge is replaced once`() = runBlocking<Unit> {
         server.enqueue(challengeResponse("CHALLENGE-1"))
         server.enqueue(problemResponse(409, "challenge_used"))
         server.enqueue(challengeResponse("CHALLENGE-2"))
@@ -436,7 +439,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a stale proof is signed again once`() = runBlocking {
+    fun `a stale proof is signed again once`() = runBlocking<Unit> {
         seedCredentials()
         server.enqueue(problemResponse(401, "stale_proof"))
         server.enqueue(tokenResponse(accessToken = "access-2"))
@@ -450,7 +453,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a revoked installation is terminal`() = runBlocking {
+    fun `a revoked installation is terminal`() = runBlocking<Unit> {
         seedCredentials()
         server.enqueue(problemResponse(403, "installation_revoked"))
 
@@ -463,7 +466,7 @@ class SessionManagerTest : BaseTest() {
     }
 
     @Test
-    fun `a revoked session performs no requests after a restart`() = runBlocking {
+    fun `a revoked session performs no requests after a restart`() = runBlocking<Unit> {
         store.setRevoked()
 
         val manager = createManager()

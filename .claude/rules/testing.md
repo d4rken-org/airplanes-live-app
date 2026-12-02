@@ -26,6 +26,7 @@
 ## Test Stack
 
 - JUnit5 (Jupiter) for unit tests
+  - JUnit Jupiter 5.10.2 (`buildSrc/src/main/java/Dependencies.kt`) doesn't discover a `@Test` function that returns a value and reports nothing, so an expression-body test must return Unit: `= runBlocking<Unit> { ... }`. Example: `SessionManagerTest`
 - JUnit4 + Robolectric for tests that need the Android framework, including Compose UI tests (Robolectric doesn't support JUnit5)
 - Kotest for assertions
 - MockK for mocking
