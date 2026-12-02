@@ -1326,4 +1326,21 @@
     <string name="server_status_problem_msg">Serverproblem. Die App versucht es weiter.</string>
     <string name="server_status_unreachable_msg">Server nicht erreichbar. Die App versucht es weiter.</string>
     <string name="server_status_planned_msg_x">Geplante Serverwartung am %1$s von %2$s bis %3$s. Live-Flugzeuge und Alarme sind in dieser Zeit nicht verfügbar.</string>
+
+    <string name="aircraft_hex_explanation">Der Hexcode ist die ICAO-Adresse des Flugzeugs: eine Folge aus sechs Zeichen wie 3C6444, die sein Transponder sendet. Er gehört zum Flugzeug, nicht zum Flug, bleibt daher von Flug zu Flug gleich, und Beobachtungen nutzen ihn.</string>
+    <string name="aircraft_hex_explanation_pia">Dieses Flugzeug nutzt eine vorübergehende Datenschutzadresse, daher kann sich sein Hexcode ändern.</string>
+    <string name="aircraft_hex_explanation_non_icao">Dieser Hexcode beginnt mit ~, daher ist er keine ICAO-Adresse, sondern ein vorübergehender Code, zum Beispiel aus einer Radarspur, und er kann sich ändern.</string>
+    <string name="aircraft_callsign_explanation">Das Rufzeichen ist der Name, den das Flugzeug sendet und die Flugsicherung nutzt, meist ein Airline-Code mit einer Nummer, wie DLH453. Es kann sich von der Flugnummer auf dem Ticket unterscheiden: FR5769 kann als RYR74MH fliegen.</string>
+    <string name="aircraft_registration_explanation">Die Registrierung des Flugzeugs ist wie ein Nummernschild auf den Rumpf gemalt. Das Präfix zeigt das Land, zum Beispiel D- für Deutschland oder N für die Vereinigten Staaten.</string>
+    <string name="aircraft_airframe_explanation">Der ICAO-Typcode des Flugzeugmodells, etwa A320 für einen Airbus A320 oder B738 für eine Boeing 737-800.</string>
+    <string name="aircraft_flag_military_explanation">Wird von einer Streitkraft betrieben.</string>
+    <string name="aircraft_flag_ladd_explanation">Der Halter hat die FAA gebeten, die öffentliche Anzeige der Daten dieses Flugzeugs zu begrenzen.</string>
+    <string name="aircraft_flag_pia_explanation">Fliegt mit einer vorübergehenden FAA-Datenschutzadresse statt mit der Adresse, die an seine Registrierung gebunden ist.</string>
+    <string name="map_aircraft_details_explain_aircraft">Flugzeugbegriffe erklären</string>
+    <string name="map_aircraft_details_explain_flight">Flugbegriffe erklären</string>
+    <string name="map_aircraft_details_explain_position">Positionsbegriffe erklären</string>
+    <string name="watch_create_hex_explanation_where">Du findest ihn in den Details des Flugzeugs auf der Karte.</string>
+    <string name="watch_create_squawk_explanation_worldwide">Codes mit weltweit gleicher Bedeutung:</string>
+    <string name="watch_create_explain_hex">Hexcode erklären</string>
+    <string name="watch_create_explain_callsign">Rufzeichen erklären</string>
 </resources>

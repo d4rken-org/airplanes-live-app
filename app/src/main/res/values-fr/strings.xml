@@ -1328,4 +1328,20 @@
         <item quantity="other">Ton forfait vérifie les %1$d premières surveillances, dans l’ordre où tu les as ajoutées. Supprime-en quelques-unes ou passe à un niveau supérieur pour faire vérifier les autres.</item>
     </plurals>
     <string name="watch_over_limit_banner_unnumbered_msg">Ton forfait vérifie tes premières surveillances, dans l’ordre où tu les as ajoutées. Supprime-en quelques-unes pour faire vérifier les autres.</string>
+    <string name="aircraft_hex_explanation">Le code hex est l’adresse ICAO de l’aéronef : six caractères, comme 3C6444, que son transpondeur envoie. Il appartient à l’aéronef, pas au vol : il reste donc le même d’un vol à l’autre, et les surveillances l’utilisent.</string>
+    <string name="aircraft_hex_explanation_pia">Cet aéronef utilise une adresse de confidentialité temporaire, son code hex peut donc changer.</string>
+    <string name="aircraft_hex_explanation_non_icao">Ce code hex commence par ~, ce n’est donc pas une adresse ICAO mais un code temporaire, par exemple issu d’une trace radar, qui peut changer.</string>
+    <string name="aircraft_callsign_explanation">Le nom que l’aéronef envoie et qu’utilise le contrôle aérien, souvent un code de compagnie suivi d’un numéro, comme DLH453. Il peut différer du numéro de vol sur un billet : FR5769 peut voler sous le nom RYR74MH.</string>
+    <string name="aircraft_registration_explanation">L’immatriculation de l’aéronef, peinte sur son fuselage comme une plaque d’immatriculation. Son préfixe indique le pays, par exemple D- pour l’Allemagne ou N pour les États-Unis.</string>
+    <string name="aircraft_airframe_explanation">Le code de type ICAO du modèle d’aéronef, comme A320 pour un Airbus A320 ou B738 pour un Boeing 737-800.</string>
+    <string name="aircraft_flag_military_explanation">Exploité par une force armée.</string>
+    <string name="aircraft_flag_ladd_explanation">Le propriétaire a demandé à la FAA de limiter l’affichage public des données de cet aéronef.</string>
+    <string name="aircraft_flag_pia_explanation">Vole avec une adresse de confidentialité temporaire de la FAA, au lieu de celle liée à son immatriculation.</string>
+    <string name="map_aircraft_details_explain_aircraft">Expliquer les termes de l’aéronef</string>
+    <string name="map_aircraft_details_explain_flight">Expliquer les termes du vol</string>
+    <string name="map_aircraft_details_explain_position">Expliquer les termes de position</string>
+    <string name="watch_create_hex_explanation_where">Tu le trouves dans les détails de l’aéronef sur la carte.</string>
+    <string name="watch_create_squawk_explanation_worldwide">Codes ayant la même signification dans le monde entier :</string>
+    <string name="watch_create_explain_hex">Expliquer le code hex</string>
+    <string name="watch_create_explain_callsign">Expliquer l’indicatif</string>
 </resources>

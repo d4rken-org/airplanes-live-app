@@ -1439,4 +1439,20 @@
     <string name="server_status_problem_msg">Проблема с сервером. Приложение продолжает попытки.</string>
     <string name="server_status_unreachable_msg">Не удаётся связаться с сервером. Приложение продолжает попытки.</string>
     <string name="server_status_planned_msg_x">Плановое обслуживание сервера %1$s с %2$s до %3$s. В это время воздушные суда в реальном времени и оповещения недоступны.</string>
+    <string name="aircraft_hex_explanation">Hex-код — это ICAO-адрес воздушного судна: шесть символов, например 3C6444, которые передаёт его транспондер. Он принадлежит воздушному судну, а не рейсу, поэтому от рейса к рейсу не меняется, и по нему работают наблюдения.</string>
+    <string name="aircraft_hex_explanation_pia">Это воздушное судно использует временный адрес конфиденциальности, поэтому его hex-код может меняться.</string>
+    <string name="aircraft_hex_explanation_non_icao">Этот hex-код начинается с ~, значит, это не ICAO-адрес, а временный код, например из радиолокационного следа, и он может меняться.</string>
+    <string name="aircraft_callsign_explanation">Имя, которое передаёт воздушное судно и использует управление воздушным движением: часто это код авиакомпании и номер, например DLH453. Оно может отличаться от номера рейса на билете: FR5769 может лететь как RYR74MH.</string>
+    <string name="aircraft_registration_explanation">Регистрация воздушного судна, нанесённая на корпус, как номерной знак автомобиля. Префикс показывает страну, например D- для Германии или N для США.</string>
+    <string name="aircraft_airframe_explanation">Код типа ICAO для модели воздушного судна, например A320 для Airbus A320 или B738 для Boeing 737-800.</string>
+    <string name="aircraft_flag_military_explanation">Эксплуатируется вооружёнными силами.</string>
+    <string name="aircraft_flag_ladd_explanation">Владелец попросил FAA ограничить публичный показ данных этого воздушного судна.</string>
+    <string name="aircraft_flag_pia_explanation">Летает с временным адресом конфиденциальности FAA вместо адреса, привязанного к его регистрации.</string>
+    <string name="map_aircraft_details_explain_aircraft">Объяснить термины воздушного судна</string>
+    <string name="map_aircraft_details_explain_flight">Объяснить термины полёта</string>
+    <string name="map_aircraft_details_explain_position">Объяснить термины позиции</string>
+    <string name="watch_create_hex_explanation_where">Его можно найти в сведениях о воздушном судне на карте.</string>
+    <string name="watch_create_squawk_explanation_worldwide">Коды с одинаковым значением во всём мире:</string>
+    <string name="watch_create_explain_hex">Объяснить hex-код</string>
+    <string name="watch_create_explain_callsign">Объяснить позывной</string>
 </resources>

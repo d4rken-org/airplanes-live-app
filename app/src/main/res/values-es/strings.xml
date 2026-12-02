@@ -1325,4 +1325,20 @@
     <string name="ar_route_to_x">→ %1$s</string>
     <string name="ar_gps_accurate_description">Ubicación GPS precisa</string>
     <string name="ar_gps_inaccurate_description">Ubicación GPS imprecisa</string>
+    <string name="aircraft_hex_explanation">El código hex es la dirección ICAO de la aeronave: seis caracteres, como 3C6444, que envía su transpondedor. Pertenece a la aeronave, no al vuelo, así que se mantiene igual de un vuelo a otro y lo usan los seguimientos.</string>
+    <string name="aircraft_hex_explanation_pia">Esta aeronave usa una dirección de privacidad temporal, así que su código hex puede cambiar.</string>
+    <string name="aircraft_hex_explanation_non_icao">Este código hex empieza por ~, así que no es una dirección ICAO, sino un código temporal, por ejemplo de una traza de radar, y puede cambiar.</string>
+    <string name="aircraft_callsign_explanation">El indicativo que envía la aeronave y que usa el control de tráfico aéreo, a menudo un código de aerolínea y un número, como DLH453. Puede ser distinto del número de vuelo del billete: FR5769 puede volar como RYR74MH.</string>
+    <string name="aircraft_registration_explanation">La matrícula de la aeronave, pintada en su fuselaje como la de un coche. Su prefijo indica el país, por ejemplo D- para Alemania o N para Estados Unidos.</string>
+    <string name="aircraft_airframe_explanation">El código de tipo ICAO del modelo de aeronave, como A320 para un Airbus A320 o B738 para un Boeing 737-800.</string>
+    <string name="aircraft_flag_military_explanation">Operada por una fuerza armada.</string>
+    <string name="aircraft_flag_ladd_explanation">El propietario pidió a la FAA limitar la visualización pública de los datos de esta aeronave.</string>
+    <string name="aircraft_flag_pia_explanation">Vuela con una dirección de privacidad temporal de la FAA en lugar de la vinculada a su matrícula.</string>
+    <string name="map_aircraft_details_explain_aircraft">Explicar términos de aeronave</string>
+    <string name="map_aircraft_details_explain_flight">Explicar términos de vuelo</string>
+    <string name="map_aircraft_details_explain_position">Explicar términos de posición</string>
+    <string name="watch_create_hex_explanation_where">Lo encontrarás en los detalles de la aeronave en el mapa.</string>
+    <string name="watch_create_squawk_explanation_worldwide">Códigos con el mismo significado en todo el mundo:</string>
+    <string name="watch_create_explain_hex">Explicar código hex</string>
+    <string name="watch_create_explain_callsign">Explicar indicativo</string>
 </resources>
