@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 68bd3ea17ea5a35d
+source_hash: 23188b126fce81b5
 ---
 # Karte
 {: #map }
@@ -42,12 +42,12 @@ In den Details kannst du:
 
 - **Alle Spuren**: den letzten Weg jedes Flugzeugs anzeigen.
 - **Militär hervorheben**: Militärflugzeuge mit einem Abzeichen markieren.
-- **Beobachtete hervorheben**: Flugzeuge, die zu deinen Beobachtungen passen, mit einem Abzeichen markieren und die beobachteten Bereiche umranden.
+- **Beobachtete hervorheben**: Flugzeuge, die zu deinen Beobachtungen passen, mit einem Abzeichen markieren und die beobachteten Bereiche mit ihren Bezeichnungen umranden.
 
 **Beschriftungen**
 
 - **Rufzeichen** (oder der Hexcode, wenn das Flugzeug keines sendet), **Flugzeugtyp**, **Höhe** und **Geschwindigkeit** legen fest, was die Beschriftungen zeigen. Jedes lässt sich für sich ein- und ausschalten; bei einer Neuinstallation sind zu Beginn alle aus.
-- Sind alle aus, zeigt die Karte keine Beschriftungen, und ein angetipptes Flugzeug zeigt trotzdem sein Rufzeichen.
+- Sind alle aus, zeigt die Karte keine Flugzeugbeschriftungen, und ein angetipptes Flugzeug zeigt trotzdem sein Rufzeichen. Die Bezeichnungen der beobachteten Bereiche richten sich nach **Beobachtete hervorheben**.
 
 **Auswahl**
 
@@ -75,7 +75,7 @@ Der Verlauf gehört zur Pro-Stufe. Siehe [Kostenlos und Pro](/de/getting-started
 ## Einen Bereich beobachten
 {: #watch-area }
 
-Drücke lange auf die Karte, um den Bereich um diese Stelle zu beobachten. Die App öffnet **Diesen Bereich beobachten** mit bereits eingetragenem Standort. Um einen Bereich zu ändern, den du schon beobachtest, schalte **Beobachtete hervorheben** ein und drücke lange auf den Punkt in seiner Mitte. Standortbeobachtungen gehören zur Pro-Stufe. Siehe [Merkliste und Alarme](/de/watchlist#location).
+Drücke lange auf die Karte, um den Bereich um diese Stelle zu beobachten. Die App öffnet **Diesen Bereich beobachten** mit bereits eingetragenem Standort. Ist **Beobachtete hervorheben** eingeschaltet, zeigt jeder beobachtete Bereich seine Bezeichnung unter dem Punkt in seiner Mitte. Tippe auf den Punkt oder die Bezeichnung, um die Details der Beobachtung zu öffnen, oder drücke lange auf den Punkt, um den Bereich zu ändern. Standortbeobachtungen gehören zur Pro-Stufe. Siehe [Merkliste und Alarme](/de/watchlist#location).
 
 ## AR-Ansicht
 {: #ar-view }
