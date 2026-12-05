@@ -1243,7 +1243,9 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             PropertyFactory.circleStrokeWidth(1.5f),
         )
     )
-    // MapLibre places symbols from the top layer down: the app's later symbol layers go first, aircraft labels win
+    // MapLibre places symbols from the top layer down: the app's later symbol layers go first, aircraft labels win.
+    // Variable anchors move a label blocked below the dot (e.g. by an aircraft label) to another side instead of
+    // dropping it.
     style.addLayer(
         SymbolLayer(LAYER_WATCH_ZONE_LABEL, SOURCE_WATCH_ZONE_CENTERS)
             .withFilter(Expression.has(PROP_ZONE_LABEL))
@@ -1251,8 +1253,16 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
                 PropertyFactory.textField(Expression.get(PROP_ZONE_LABEL)),
                 PropertyFactory.textFont(arrayOf(LABEL_FONT)),
                 PropertyFactory.textSize(LABEL_SIZE),
-                PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-                PropertyFactory.textOffset(arrayOf(0f, WATCH_ZONE_LABEL_OFFSET)),
+                PropertyFactory.textVariableAnchor(
+                    arrayOf(
+                        Property.TEXT_ANCHOR_TOP,
+                        Property.TEXT_ANCHOR_BOTTOM,
+                        Property.TEXT_ANCHOR_LEFT,
+                        Property.TEXT_ANCHOR_RIGHT,
+                    )
+                ),
+                PropertyFactory.textRadialOffset(WATCH_ZONE_LABEL_OFFSET),
+                PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
                 PropertyFactory.textMaxWidth(LABEL_MAX_WIDTH),
                 PropertyFactory.textAllowOverlap(false),
                 PropertyFactory.textIgnorePlacement(false),
@@ -2378,7 +2388,7 @@ private const val AREA_FILL_OPACITY = 0.15f
 private val WATCH_ZONE_COLOR = Color.parseColor("#1565C0")
 private const val WATCH_ZONE_FILL_OPACITY = 0.06f
 
-// Ems below the center, clear of the airport icon of a zone centered on an airport, so a tap on the icon isn't
+// Ems from the center, clear of the airport icon of a zone centered on an airport, so a tap on the icon isn't
 // taken by the label
 private const val WATCH_ZONE_LABEL_OFFSET = 1.0f
 private const val LABEL_FONT = "Noto Sans Regular"
