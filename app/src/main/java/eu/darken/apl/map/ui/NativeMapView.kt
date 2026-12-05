@@ -2378,8 +2378,9 @@ private const val AREA_FILL_OPACITY = 0.15f
 private val WATCH_ZONE_COLOR = Color.parseColor("#1565C0")
 private const val WATCH_ZONE_FILL_OPACITY = 0.06f
 
-// Ems below the center, past the center dot's radius and stroke
-private const val WATCH_ZONE_LABEL_OFFSET = 0.5f
+// Ems below the center, clear of the airport icon of a zone centered on an airport, so a tap on the icon isn't
+// taken by the label
+private const val WATCH_ZONE_LABEL_OFFSET = 1.0f
 private const val LABEL_FONT = "Noto Sans Regular"
 private const val TILEJSON_VERSION = "2.2.0"
 
