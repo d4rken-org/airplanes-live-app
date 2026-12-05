@@ -892,6 +892,7 @@ fun NativeMapScreenHost(
                                 onCameraIdle = vm::onCameraIdle,
                                 onAircraftTapped = vm::onAircraftTapped,
                                 onAirportTapped = vm::onAirportTapped,
+                                onWatchZoneTapped = vm::onWatchZoneTapped,
                                 onMapTapped = vm::onMapTapped,
                                 onMapLongPressed = vm::onMapLongPressed,
                                 onCreditsChanged = { url, credits -> mapCredits = url to credits },

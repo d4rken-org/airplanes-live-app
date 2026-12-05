@@ -164,6 +164,24 @@ class NativeMapViewModelAreaTest : BaseTest() {
     private fun feet(band: AltitudeBand = AltitudeBand(null, null)) = AltitudeBandInput.of(band, AltitudeBandUnit.FEET)
 
     @Test
+    fun `each area carries its watch's label`() = runTest {
+        val other = mockk<LocationWatch>(relaxed = true) {
+            every { id } returns "l2"
+            every { latitude } returns 48.35
+            every { longitude } returns 11.79
+            every { radiusInMeters } returns 25_000f
+            every { label } returns "Munich Airport"
+        }
+        every { watchRepo.watches } returns MutableStateFlow(listOf(zoneWatch(), other))
+        val viewModel = createViewModel()
+
+        viewModel.watchZones.first { it.isNotEmpty() } shouldBe listOf(
+            WatchZone("l1", AreaCircle(50.77, 6.08, 300_000f), "Home"),
+            WatchZone("l2", AreaCircle(48.35, 11.79, 25_000f), "Munich Airport"),
+        )
+    }
+
+    @Test
     fun `a long-press on an area's center edits that watch, its outline makes way`() = runTest {
         every { watchRepo.watches } returns MutableStateFlow(listOf(zoneWatch()))
         val viewModel = createViewModel()
