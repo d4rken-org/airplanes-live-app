@@ -25,7 +25,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup project and build environment
-        uses: ./.github/actions/common-setup
+        uses: d4rken-org/.github/actions/android-setup@76913f2f622f7c0f2e6fc020ee9aaf455753b29b
+        with:
+          java-version: '17'
 
       - name: Check for fatal lint issues
         run: ./gradlew lintVital${{ matrix.flavor }}${{ matrix.variant }}
@@ -45,7 +47,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup project and build environment
-        uses: ./.github/actions/common-setup
+        uses: d4rken-org/.github/actions/android-setup@76913f2f622f7c0f2e6fc020ee9aaf455753b29b
+        with:
+          java-version: '17'
 
       - name: Build modules
         run: ./gradlew ${{ matrix.module }}:assemble${{ matrix.flavor }}${{ matrix.variant }}
@@ -64,40 +68,132 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup project and build environment
-        uses: ./.github/actions/common-setup
+        uses: d4rken-org/.github/actions/android-setup@76913f2f622f7c0f2e6fc020ee9aaf455753b29b
         with:
-          shared-gradle-cache: 'false'
+          java-version: '17'
+          # Temporary: lets this PR run write its own Gradle cache entries for a rerun to restore.
+          cache-read-only: 'false'
 
-      - name: Restore Gradle dependencies
-        uses: ./.github/actions/gradle-caches
-        with:
-          mode: restore
-          group: ${{ matrix.flavor }}
+      # Temporary: Robolectric falls back to repo1.maven.org without the mirror redirect, so the tests fail then.
+      - name: Block repo1.maven.org
+        id: block-repo1
+        shell: bash
+        run: |
+          printf '%s\n' '127.0.0.1 repo1.maven.org' '::1 repo1.maven.org' | sudo tee -a /etc/hosts > /dev/null
+          addresses=$(getent ahosts repo1.maven.org | awk '{ print $1 }' | sort -u)
+          echo "repo1.maven.org resolves to: $(printf '%s' "$addresses" | tr '\n' ' ')"
+          if [ -z "$addresses" ]; then
+            echo "::error::repo1.maven.org resolves to no address after the block"
+            exit 1
+          fi
+          while IFS= read -r address; do
+            case "$address" in
+              127.0.0.1 | ::1 | ::ffff:127.0.0.1) ;;
+              *)
+                echo "::error::repo1.maven.org still resolves to $address after the block"
+                exit 1
+                ;;
+            esac
+          done <<< "$addresses"
+          echo "::notice title=${{ matrix.flavor }}${{ matrix.variant }}::repo1.maven.org is blocked (loopback only in /etc/hosts)"
 
-      - name: Restore Robolectric android-all jars
-        uses: ./.github/actions/robolectric-jars
-        with:
-          mode: restore
-          group: app
-          instance: ${{ matrix.flavor }}
+      # Temporary: measures the cache for this PR's proof run. Removed before merge.
+      - name: Record the dependency baseline
+        shell: bash
+        run: |
+          export LC_ALL=C
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          { find "$gradle_home/caches/modules-2/files-2.1" -type f 2>/dev/null || true; } | sort > "$RUNNER_TEMP/deps-files-baseline.txt"
+          { find "$HOME/.m2/repository/org/robolectric" -type f -name '*.jar' 2>/dev/null || true; } | sort > "$RUNNER_TEMP/deps-robolectric-baseline.txt"
 
       - name: Test modules
-        run: ./gradlew ${{ matrix.flavor }}${{ matrix.variant }}UnitTest
+        id: tests
+        run: |
+          set -o pipefail
+          ./gradlew ${{ matrix.flavor }}${{ matrix.variant }}UnitTest --info --console=plain 2>&1 | tee "$RUNNER_TEMP/test-info.log"
 
-      - name: Save new Gradle dependencies
+      # Temporary: measures the cache for this PR's proof run. Removed before merge.
+      - name: Report dependency downloads
         if: always()
-        uses: ./.github/actions/gradle-caches
-        with:
-          mode: save
-          group: ${{ matrix.flavor }}
+        shell: bash
+        env:
+          TITLE: ${{ matrix.flavor }}${{ matrix.variant }}
+          BLOCK_OUTCOME: ${{ steps.block-repo1.outcome }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          set +e +o pipefail
+          export LC_ALL=C
+          notice() {
+            local message="${1//'%'/'%25'}"
+            echo "::notice title=${TITLE}::${message}"
+          }
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          files_root="$gradle_home/caches/modules-2/files-2.1"
+          log="$RUNNER_TEMP/test-info.log"
+          central_re='^(Downloading |Resource missing\. \[HTTP [A-Z]+: )https?://(repo\.maven\.apache\.org|repo1\.maven\.org)/'
+          mirror_re='^(Downloading |Resource missing\. \[HTTP [A-Z]+: )https?://maven-central\.storage-download\.googleapis\.com/'
+          mirror_download_re='^Downloading https?://maven-central\.storage-download\.googleapis\.com/'
 
-      - name: Save new Robolectric android-all jars
-        if: always()
-        uses: ./.github/actions/robolectric-jars
-        with:
-          mode: save
-          group: app
-          instance: ${{ matrix.flavor }}
+          new_files=unavailable
+          if [ -f "$RUNNER_TEMP/deps-files-baseline.txt" ]; then
+            { find "$files_root" -type f 2>/dev/null || true; } | sort > "$RUNNER_TEMP/deps-files-now.txt"
+            if comm -13 "$RUNNER_TEMP/deps-files-baseline.txt" "$RUNNER_TEMP/deps-files-now.txt" > "$RUNNER_TEMP/deps-files-new.txt"; then
+              new_files=$(wc -l < "$RUNNER_TEMP/deps-files-new.txt" || echo unavailable)
+            else
+              rm -f "$RUNNER_TEMP/deps-files-new.txt"
+            fi
+          fi
+
+          new_jars=unavailable
+          if [ -f "$RUNNER_TEMP/deps-robolectric-baseline.txt" ]; then
+            { find "$HOME/.m2/repository/org/robolectric" -type f -name '*.jar' 2>/dev/null || true; } | sort > "$RUNNER_TEMP/deps-robolectric-now.txt"
+            if comm -13 "$RUNNER_TEMP/deps-robolectric-baseline.txt" "$RUNNER_TEMP/deps-robolectric-now.txt" > "$RUNNER_TEMP/deps-robolectric-new.txt"; then
+              new_jars=$(wc -l < "$RUNNER_TEMP/deps-robolectric-new.txt" || echo unavailable)
+            fi
+          fi
+
+          central=unavailable
+          mirror=unavailable
+          mirror_downloads=unavailable
+          if [ -f "$log" ]; then
+            central=$(grep -cE "$central_re" "$log")
+            mirror=$(grep -cE "$mirror_re" "$log")
+            mirror_downloads=$(grep -cE "$mirror_download_re" "$log")
+            central=${central:-unavailable}
+            mirror=${mirror:-unavailable}
+            mirror_downloads=${mirror_downloads:-unavailable}
+          fi
+
+          if [ -f "$gradle_home/init.d/d4rken-org-android-setup-maven-mirror.gradle" ]; then
+            init_script=present
+          else
+            init_script=missing
+          fi
+
+          if [ "$BLOCK_OUTCOME" = success ]; then
+            blocked=yes
+          else
+            blocked=no
+          fi
+
+          notice "New files under files-2.1: $new_files"
+          notice "New Robolectric jars: $new_jars"
+          notice "Maven Central request log events: $central"
+          notice "Downloads from the Google Maven Central mirror: $mirror_downloads (mirror request log events: $mirror)"
+          notice "Mirror init script: $init_script"
+          notice "repo1.maven.org blocked: $blocked (block step outcome: ${BLOCK_OUTCOME:-none})"
+          if [ -f "$log" ]; then
+            { grep -oE "${central_re}[^[:space:]]*" "$log" || true; } | sed -E 's/^(Downloading |Resource missing\. \[HTTP [A-Z]+: )//; s/\]$//' | head -n 5 | while IFS= read -r url; do
+              notice "Central URL: $url"
+            done
+          fi
+          if [ -f "$RUNNER_TEMP/deps-files-new.txt" ]; then
+            head -n 10 "$RUNNER_TEMP/deps-files-new.txt" | while IFS= read -r path; do
+              notice "New file: ${path#"$files_root"/}"
+            done
+          fi
+          notice "Test step outcome: ${TEST_OUTCOME:-none}"
+          exit 0
 
   check-release-tooling:
     name: Release tooling
