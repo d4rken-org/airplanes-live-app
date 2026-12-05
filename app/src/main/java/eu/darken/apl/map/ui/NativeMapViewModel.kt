@@ -749,6 +749,13 @@ class NativeMapViewModel @Inject constructor(
         setSelection(Selected.Airport(target))
     }
 
+    fun onWatchZoneTapped(id: WatchId) {
+        log(tag) { "onWatchZoneTapped($id)" }
+        if (_areaDraft.value != null) return
+        if (mapFrames.replay.value != null) return
+        openWatch(id)
+    }
+
     fun onMapTapped() {
         if (_areaDraft.value != null) return
         // Looking around the history's track must not end it
@@ -1515,7 +1522,7 @@ class NativeMapViewModel @Inject constructor(
     ) { watches, editing ->
         watches.filterIsInstance<LocationWatch>()
             .filter { it.id != editing }
-            .map { WatchZone(it.id, AreaCircle(it.latitude, it.longitude, it.radiusInMeters)) }
+            .map { WatchZone(it.id, AreaCircle(it.latitude, it.longitude, it.radiusInMeters), it.label) }
     }
         .distinctUntilChanged()
         .stateIn(vmScope, SharingStarted.WhileSubscribed(), emptyList())

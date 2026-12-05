@@ -59,6 +59,7 @@ import eu.darken.apl.watch.core.WatchLimit
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.Watch
+import eu.darken.apl.watch.ui.DestinationWatchDetails
 import io.kotest.matchers.doubles.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -726,6 +727,59 @@ class NativeMapViewModelAirportTest : BaseTest() {
         viewModel.onAirportTapped(hamburgFromRoute)
 
         viewModel.airportSheet.value.shouldBeNull()
+        viewModel.historyView.value.shouldNotBeNull()
+    }
+
+    @Test
+    fun `tapping a watch zone opens that watch and keeps the selection`() = runTest {
+        val viewModel = shownViewModel()
+        val events = navEventsOf(viewModel)
+        viewModel.onAircraftTapped("3C65A3")
+
+        viewModel.onWatchZoneTapped("l1")
+
+        events shouldBe listOf(NavEvent.GoTo(DestinationWatchDetails(watchId = "l1")))
+        viewModel.selection shouldBe Selected.Aircraft("3C65A3")
+    }
+
+    @Test
+    fun `tapping a watch zone keeps a selected airport`() = runTest {
+        val viewModel = shownViewModel()
+        val events = navEventsOf(viewModel)
+        viewModel.onAirportTapped(frankfurt)
+
+        viewModel.onWatchZoneTapped("l1")
+
+        events shouldBe listOf(NavEvent.GoTo(DestinationWatchDetails(watchId = "l1")))
+        viewModel.selection.shouldBeInstanceOf<Selected.Airport>().target shouldBe frankfurt
+    }
+
+    @Test
+    fun `tapping a watch zone while the area editor is open does nothing`() = runTest {
+        val viewModel = shownViewModel()
+        val events = navEventsOf(viewModel)
+        viewModel.onMapLongPressed(50.77, 6.08)
+        viewModel.areaDraft.value.shouldNotBeNull()
+
+        viewModel.onWatchZoneTapped("l1")
+
+        events shouldBe emptyList()
+        viewModel.areaDraft.value.shouldNotBeNull()
+    }
+
+    @Test
+    fun `tapping a watch zone during a history does nothing`() = runTest {
+        withHistory("3C65A3")
+        val viewModel = createViewModel().apply { init() }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.historyView.collect {} }
+        val events = navEventsOf(viewModel)
+        viewModel.onAircraftTapped("3C65A3")
+        viewModel.openHistory()
+        viewModel.historyView.value.shouldNotBeNull()
+
+        viewModel.onWatchZoneTapped("l1")
+
+        events.filterIsInstance<NavEvent.GoTo>().filter { it.destination is DestinationWatchDetails } shouldBe emptyList()
         viewModel.historyView.value.shouldNotBeNull()
     }
 

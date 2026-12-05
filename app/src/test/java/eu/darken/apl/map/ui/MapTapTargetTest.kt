@@ -2,6 +2,7 @@ package eu.darken.apl.map.ui
 
 import eu.darken.apl.airport.core.AirportRef
 import eu.darken.apl.airport.core.AirportTarget
+import eu.darken.apl.watch.core.WatchId
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
@@ -22,7 +23,19 @@ class MapTapTargetTest : BaseTest() {
         aircraftNearby: List<TapCandidate<String>> = emptyList(),
         selectedAirportNearby: AirportTarget? = null,
         airportsNearby: List<TapCandidate<AirportTarget>> = emptyList(),
-    ) = mapTapTarget(aircraftAtPoint, airportLabelsAtPoint, aircraftNearby, selectedAirportNearby, airportsNearby)
+        zoneLabelsAtPoint: List<TapCandidate<WatchId>> = emptyList(),
+        airportIconsAtPoint: List<TapCandidate<AirportTarget>> = emptyList(),
+        zoneDotsNearby: List<TapCandidate<WatchId>> = emptyList(),
+    ) = mapTapTarget(
+        aircraftAtPoint = aircraftAtPoint,
+        airportLabelsAtPoint = airportLabelsAtPoint,
+        aircraftNearby = aircraftNearby,
+        selectedAirportNearby = selectedAirportNearby,
+        airportsNearby = airportsNearby,
+        zoneLabelsAtPoint = zoneLabelsAtPoint,
+        airportIconsAtPoint = airportIconsAtPoint,
+        zoneDotsNearby = zoneDotsNearby,
+    )
 
     @Test
     fun `an aircraft under the finger beats a label under the finger`() {
@@ -103,5 +116,67 @@ class MapTapTargetTest : BaseTest() {
             airportsNearby = listOf(muc.at(1f)),
         ) shouldBe MapTapTarget.Aircraft("abc123")
         tap(airportsNearby = listOf(muc.at(1f))) shouldBe MapTapTarget.Airport(muc)
+    }
+
+    @Test
+    fun `an aircraft under the finger beats a zone label and a zone dot`() {
+        tap(
+            aircraftAtPoint = listOf("abc123".at(10f)),
+            zoneLabelsAtPoint = listOf("home".at(2f)),
+            zoneDotsNearby = listOf("home".at(2f)),
+        ) shouldBe MapTapTarget.Aircraft("abc123")
+    }
+
+    @Test
+    fun `a zone label under the finger beats an airport label under the finger`() {
+        tap(
+            zoneLabelsAtPoint = listOf("home".at(8f)),
+            airportLabelsAtPoint = listOf(muc.at(2f)),
+            airportIconsAtPoint = listOf(muc.at(2f)),
+            zoneDotsNearby = listOf("home".at(8f)),
+        ) shouldBe MapTapTarget.Watch("home")
+    }
+
+    @Test
+    fun `an airport label under the finger beats a zone dot`() {
+        tap(
+            airportLabelsAtPoint = listOf(muc.at(10f)),
+            zoneDotsNearby = listOf("home".at(1f)),
+        ) shouldBe MapTapTarget.Airport(muc)
+    }
+
+    @Test
+    fun `an airport icon under the finger beats a zone dot at the same spot`() {
+        // "Watch this area" on the airport centered the zone on it
+        tap(
+            airportIconsAtPoint = listOf(muc.at(3f)),
+            zoneDotsNearby = listOf("home".at(3f)),
+            airportsNearby = listOf(muc.at(3f)),
+        ) shouldBe MapTapTarget.Airport(muc)
+    }
+
+    @Test
+    fun `a zone dot beats a nearby aircraft, the selected airport and nearby airports`() {
+        tap(
+            zoneDotsNearby = listOf("home".at(12f)),
+            aircraftNearby = listOf("abc123".at(2f)),
+            selectedAirportNearby = fra,
+            airportsNearby = listOf(muc.at(1f)),
+        ) shouldBe MapTapTarget.Watch("home")
+    }
+
+    @Test
+    fun `the nearer of two zone dots wins`() {
+        tap(zoneDotsNearby = listOf("far".at(9f), "near".at(2f))) shouldBe MapTapTarget.Watch("near")
+        tap(zoneLabelsAtPoint = listOf("far".at(9f), "near".at(2f))) shouldBe MapTapTarget.Watch("near")
+    }
+
+    @Test
+    fun `without zones an airport icon under the finger changes nothing`() {
+        tap(
+            airportIconsAtPoint = listOf(muc.at(1f)),
+            aircraftNearby = listOf("abc123".at(10f)),
+            airportsNearby = listOf(muc.at(1f)),
+        ) shouldBe MapTapTarget.Aircraft("abc123")
     }
 }

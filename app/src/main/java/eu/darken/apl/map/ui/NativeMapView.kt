@@ -261,6 +261,8 @@ internal fun NativeMapView(
     onCameraIdle: (MapViewport, MapOptions.Camera) -> Unit,
     onAircraftTapped: (String) -> Unit,
     onAirportTapped: (AirportTarget) -> Unit,
+    /** The watch whose area center or label was tapped. */
+    onWatchZoneTapped: (WatchId) -> Unit,
     onMapTapped: () -> Unit,
     /** [zone] is the watch whose area center was pressed. */
     onMapLongPressed: (latitude: Double, longitude: Double, zone: WatchId?) -> Unit,
@@ -288,6 +290,7 @@ internal fun NativeMapView(
     val currentOnCameraIdle by rememberUpdatedState(onCameraIdle)
     val currentOnAircraftTapped by rememberUpdatedState(onAircraftTapped)
     val currentOnAirportTapped by rememberUpdatedState(onAirportTapped)
+    val currentOnWatchZoneTapped by rememberUpdatedState(onWatchZoneTapped)
     val currentAirport by rememberUpdatedState(airport)
     val currentOnMapTapped by rememberUpdatedState(onMapTapped)
     val currentOnMapLongPressed by rememberUpdatedState(onMapLongPressed)
@@ -471,6 +474,12 @@ internal fun NativeMapView(
             if (event.actionMasked == MotionEvent.ACTION_DOWN) currentOnMapTouched()
             false
         }
+        fun List<Feature>.zones(from: PointF): List<TapCandidate<WatchId>> = mapNotNull { feature ->
+            val id = feature.getStringProperty(PROP_WATCH_ID) ?: return@mapNotNull null
+            val position = (feature.geometry() as? Point) ?: return@mapNotNull null
+            val at = map.projection.toScreenLocation(LatLng(position.latitude(), position.longitude()))
+            TapCandidate(id, hypot(at.x - from.x, at.y - from.y))
+        }
         map.addOnMapClickListener { point ->
             val screen = map.projection.toScreenLocation(point)
             val slop = TAP_SLOP_DP * context.resources.displayMetrics.density
@@ -532,6 +541,11 @@ internal fun NativeMapView(
                     .firstNotNullOfOrNull { feature -> (feature.geometry() as? Point)?.let(::distanceTo) }
                     ?.let { distance -> TapCandidate(selectedAirport, distance) }
             }
+            val selectedIconAtPoint = selectedAirport?.let {
+                map.queryRenderedFeatures(screen, LAYER_AIRPORT)
+                    .firstNotNullOfOrNull { feature -> (feature.geometry() as? Point)?.let(::distanceTo) }
+                    ?.let { distance -> TapCandidate(selectedAirport, distance) }
+            }
             val target = mapTapTarget(
                 aircraftAtPoint = aircraftAtPoint,
                 airportLabelsAtPoint = map.queryRenderedFeatures(screen, LAYER_WORLD_AIRPORT_NAMES, LAYER_WORLD_AIRPORT_NAMES_ICAO)
@@ -547,10 +561,15 @@ internal fun NativeMapView(
                     LAYER_WORLD_AIRPORT_NAMES,
                     LAYER_WORLD_AIRPORT_NAMES_ICAO,
                 ).airports(),
+                zoneLabelsAtPoint = map.queryRenderedFeatures(screen, LAYER_WATCH_ZONE_LABEL).zones(screen),
+                airportIconsAtPoint = map.queryRenderedFeatures(screen, LAYER_WORLD_AIRPORTS, LAYER_WORLD_AIRPORTS_ICAO)
+                    .airports() + listOfNotNull(selectedIconAtPoint),
+                zoneDotsNearby = map.queryRenderedFeatures(box, LAYER_WATCH_ZONE_CENTER).zones(screen),
             )
             when (target) {
                 is MapTapTarget.Aircraft -> currentOnAircraftTapped(target.hex)
                 is MapTapTarget.Airport -> currentOnAirportTapped(target.target)
+                is MapTapTarget.Watch -> currentOnWatchZoneTapped(target.id)
                 MapTapTarget.Map -> currentOnMapTapped()
             }
             true
@@ -560,15 +579,9 @@ internal fun NativeMapView(
             val slop = TAP_SLOP_DP * context.resources.displayMetrics.density
             val box = RectF(screen.x - slop, screen.y - slop, screen.x + slop, screen.y + slop)
             // What is drawn, so a center in a world copy past ±180 counts too
-            val zone = map.queryRenderedFeatures(box, LAYER_WATCH_ZONE_CENTER)
-                .mapNotNull { feature ->
-                    val id = feature.getStringProperty(PROP_WATCH_ID) ?: return@mapNotNull null
-                    val position = (feature.geometry() as? Point) ?: return@mapNotNull null
-                    val at = map.projection.toScreenLocation(LatLng(position.latitude(), position.longitude()))
-                    id to hypot(at.x - screen.x, at.y - screen.y)
-                }
-                .minByOrNull { it.second }
-                ?.first
+            val zone = map.queryRenderedFeatures(box, LAYER_WATCH_ZONE_CENTER).zones(screen)
+                .minByOrNull { it.distance }
+                ?.value
             // Past ±180 where the world repeats sideways
             val wrapped = point.wrap()
             currentOnMapLongPressed(wrapped.latitude, wrapped.longitude, zone)
@@ -677,6 +690,7 @@ internal fun NativeMapView(
         val centers = zones.map { zone ->
             Feature.fromGeometry(Point.fromLngLat(zone.area.longitude, zone.area.latitude)).apply {
                 addStringProperty(PROP_WATCH_ID, zone.watchId)
+                if (zone.label.isNotBlank()) addStringProperty(PROP_ZONE_LABEL, zone.label)
             }
         }
         current.getSourceAs<GeoJsonSource>(SOURCE_WATCH_ZONE_CENTERS)?.setGeoJson(FeatureCollection.fromFeatures(centers))
@@ -1220,7 +1234,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             PropertyFactory.lineDasharray(arrayOf(3f, 2f)),
         )
     )
-    // Where a long-press edits the watch
+    // Where a long-press edits the watch and a tap opens it
     style.addLayer(
         CircleLayer(LAYER_WATCH_ZONE_CENTER, SOURCE_WATCH_ZONE_CENTERS).withProperties(
             PropertyFactory.circleRadius(3.5f),
@@ -1228,6 +1242,24 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             PropertyFactory.circleStrokeColor(Color.WHITE),
             PropertyFactory.circleStrokeWidth(1.5f),
         )
+    )
+    // MapLibre places symbols from the top layer down: the app's later symbol layers go first, aircraft labels win
+    style.addLayer(
+        SymbolLayer(LAYER_WATCH_ZONE_LABEL, SOURCE_WATCH_ZONE_CENTERS)
+            .withFilter(Expression.has(PROP_ZONE_LABEL))
+            .withProperties(
+                PropertyFactory.textField(Expression.get(PROP_ZONE_LABEL)),
+                PropertyFactory.textFont(arrayOf(LABEL_FONT)),
+                PropertyFactory.textSize(LABEL_SIZE),
+                PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
+                PropertyFactory.textOffset(arrayOf(0f, WATCH_ZONE_LABEL_OFFSET)),
+                PropertyFactory.textMaxWidth(LABEL_MAX_WIDTH),
+                PropertyFactory.textAllowOverlap(false),
+                PropertyFactory.textIgnorePlacement(false),
+                PropertyFactory.textColor(WATCH_ZONE_COLOR),
+                PropertyFactory.textHaloColor(Color.WHITE),
+                PropertyFactory.textHaloWidth(1.5f),
+            )
     )
     // The area a location watch is being set up for, under all traffic
     style.addLayer(
@@ -2295,6 +2327,7 @@ private const val LAYER_AREA_FILL = "apl-area-fill-layer"
 private const val LAYER_WATCH_ZONE_FILL = "apl-watch-zone-fill-layer"
 private const val LAYER_WATCH_ZONE_OUTLINE = "apl-watch-zone-outline-layer"
 private const val LAYER_WATCH_ZONE_CENTER = "apl-watch-zone-center-layer"
+private const val LAYER_WATCH_ZONE_LABEL = "apl-watch-zone-label-layer"
 private const val LAYER_AREA_OUTLINE = "apl-area-outline-layer"
 private const val LAYER_AREA_CENTER = "apl-area-center-layer"
 private const val LAYER_AIRPORT = "apl-airport-layer"
@@ -2315,6 +2348,7 @@ private const val TILE_NAME_EN = "name_en"
 private const val TILE_NAME = "name"
 private const val PROP_HEX = "hex"
 private const val PROP_WATCH_ID = "watch_id"
+private const val PROP_ZONE_LABEL = "zone_label"
 private const val PROP_TRACK = "track"
 private const val PROP_ICON = "icon"
 private const val PROP_ICON_SCALE = "icon-scale"
@@ -2343,6 +2377,9 @@ private const val AREA_FILL_OPACITY = 0.15f
 // counterpart: the disc of ic_map_watch_badge
 private val WATCH_ZONE_COLOR = Color.parseColor("#1565C0")
 private const val WATCH_ZONE_FILL_OPACITY = 0.06f
+
+// Ems below the center, past the center dot's radius and stroke
+private const val WATCH_ZONE_LABEL_OFFSET = 0.5f
 private const val LABEL_FONT = "Noto Sans Regular"
 private const val TILEJSON_VERSION = "2.2.0"
 

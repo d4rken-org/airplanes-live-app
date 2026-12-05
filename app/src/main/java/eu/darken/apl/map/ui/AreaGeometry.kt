@@ -21,8 +21,8 @@ internal data class AreaRing(val latitudes: List<Double>, val longitudes: List<D
 /** What the map draws for an area being set up, the radius as the editor shows it. */
 data class AreaCircle(val latitude: Double, val longitude: Double, val radiusMeters: Float)
 
-/** A location watch's area, long-pressing its center edits it. */
-internal data class WatchZone(val watchId: WatchId, val area: AreaCircle)
+/** A location watch's area, long-pressing its center edits it, tapping the center or [label] opens the watch. */
+internal data class WatchZone(val watchId: WatchId, val area: AreaCircle, val label: String)
 
 internal fun areaRing(latitude: Double, longitude: Double, radiusMeters: Double, vertices: Int = 64): AreaRing {
     val phi1 = Math.toRadians(latitude)
