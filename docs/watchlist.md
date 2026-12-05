@@ -33,7 +33,7 @@ A location watch counts the aircraft within a radius around a point. Enter coord
 
 To count only aircraft at certain altitudes, fill in **Min**, **Max** or both under **Altitude**. A field left empty shows "No limit" and sets none. Altitudes go from 0 to 60,000 ft and use your **Aircraft units**: meters with Metric, feet otherwise.
 
-You can also long-press the map to watch the area around that spot. With **Highlight watched** on, the map shows each location watch's area with its label: tap the dot at its center or the label to open the watch's details, or long-press the dot to change the area. Changing the area or the altitude range later, for example with **Edit** in the **Area** section of the watch's details, starts the watch's history over.
+You can also long-press the map to watch the area around that spot. With **Highlight watched** on, the map shows each location watch's area with its label: tap the dot at its center or the label to open the watch's details, or long-press the dot to change the area. Where the dot sits on an airport, tapping it opens the airport; tap the label for the watch. Changing the area or the altitude range later, for example with **Edit** in the **Area** section of the watch's details, starts the watch's history over.
 
 ## Get notified
 {: #notifications }

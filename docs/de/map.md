@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 23188b126fce81b5
+source_hash: 198005df687aad86
 ---
 # Karte
 {: #map }
@@ -75,7 +75,7 @@ Der Verlauf gehört zur Pro-Stufe. Siehe [Kostenlos und Pro](/de/getting-started
 ## Einen Bereich beobachten
 {: #watch-area }
 
-Drücke lange auf die Karte, um den Bereich um diese Stelle zu beobachten. Die App öffnet **Diesen Bereich beobachten** mit bereits eingetragenem Standort. Ist **Beobachtete hervorheben** eingeschaltet, zeigt jeder beobachtete Bereich seine Bezeichnung unter dem Punkt in seiner Mitte. Tippe auf den Punkt oder die Bezeichnung, um die Details der Beobachtung zu öffnen, oder drücke lange auf den Punkt, um den Bereich zu ändern. Standortbeobachtungen gehören zur Pro-Stufe. Siehe [Merkliste und Alarme](/de/watchlist#location).
+Drücke lange auf die Karte, um den Bereich um diese Stelle zu beobachten. Die App öffnet **Diesen Bereich beobachten** mit bereits eingetragenem Standort. Ist **Beobachtete hervorheben** eingeschaltet, zeigt jeder beobachtete Bereich seine Bezeichnung neben dem Punkt in seiner Mitte, darunter, wo Platz ist. Tippe auf den Punkt oder die Bezeichnung, um die Details der Beobachtung zu öffnen, oder drücke lange auf den Punkt, um den Bereich zu ändern. Liegt der Punkt auf einem Flughafen, öffnet ein Tippen darauf den Flughafen; tippe für die Beobachtung auf die Bezeichnung. Standortbeobachtungen gehören zur Pro-Stufe. Siehe [Merkliste und Alarme](/de/watchlist#location).
 
 ## AR-Ansicht
 {: #ar-view }

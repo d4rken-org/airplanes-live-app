@@ -4,7 +4,7 @@ description: "Surveillez des aéronefs, des vols, des codes squawk et des zones,
 permalink: /fr/watchlist
 translation_key: watchlist
 lang: fr
-source_hash: 31d45453891365b4
+source_hash: b6d2bf1f3c82eaa6
 ---
 # Liste de surveillance et alertes
 {: #watchlist }
@@ -34,7 +34,7 @@ Une surveillance de position compte les aéronefs dans un rayon autour d’un po
 
 Pour ne compter que les aéronefs à certaines altitudes, remplissez **Min.**, **Max.** ou les deux sous **Altitude**. Un champ laissé vide affiche « Aucune limite » et n’en fixe aucune. Les altitudes vont de 0 à 60 000 ft et suivent vos **Unités des aéronefs** : mètres avec Métrique, pieds sinon.
 
-Vous pouvez aussi appuyer longuement sur la carte pour surveiller la zone autour de ce point. Avec **Mettre en évidence les surveillés** activé, la carte affiche la zone de chaque surveillance de position avec son étiquette : appuyez sur le point en son centre ou sur l’étiquette pour ouvrir les détails de la surveillance, ou appuyez longuement sur le point pour modifier la zone. Modifier la zone ou la plage d’altitude par la suite, par exemple avec **Modifier** dans la section **Zone** des détails de la surveillance, remet à zéro l’historique de la surveillance.
+Vous pouvez aussi appuyer longuement sur la carte pour surveiller la zone autour de ce point. Avec **Mettre en évidence les surveillés** activé, la carte affiche la zone de chaque surveillance de position avec son étiquette : appuyez sur le point en son centre ou sur l’étiquette pour ouvrir les détails de la surveillance, ou appuyez longuement sur le point pour modifier la zone. Si le point se trouve sur un aéroport, appuyer dessus ouvre l’aéroport ; appuyez sur l’étiquette pour ouvrir la surveillance. Modifier la zone ou la plage d’altitude par la suite, par exemple avec **Modifier** dans la section **Zone** des détails de la surveillance, remet à zéro l’historique de la surveillance.
 
 ## Recevoir des notifications
 {: #notifications }
