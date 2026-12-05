@@ -4,7 +4,7 @@ description: "Beobachte Flugzeuge, Flüge, Squawk-Codes und Bereiche und erhalte
 permalink: /de/watchlist
 translation_key: watchlist
 lang: de
-source_hash: 31d45453891365b4
+source_hash: b6d2bf1f3c82eaa6
 ---
 # Merkliste und Alarme
 {: #watchlist }
@@ -34,7 +34,7 @@ Eine Standortbeobachtung zählt die Flugzeuge innerhalb eines Radius um einen Pu
 
 Um nur Flugzeuge in bestimmten Höhen zu zählen, fülle unter **Höhe** **Min.**, **Max.** oder beides aus. Ein leeres Feld zeigt „Keine Grenze“ und setzt keine. Höhen reichen von 0 bis 60.000 ft und richten sich nach deinen **Flugzeugeinheiten**: Meter bei Metrisch, sonst Fuß.
 
-Du kannst auch lange auf die Karte drücken, um den Bereich um diese Stelle zu beobachten. Ist **Beobachtete hervorheben** eingeschaltet, zeigt die Karte den Bereich jeder Standortbeobachtung mit seiner Bezeichnung: Tippe auf den Punkt in seiner Mitte oder die Bezeichnung, um die Details der Beobachtung zu öffnen, oder drücke lange auf den Punkt, um den Bereich zu ändern. Wenn du den Bereich oder den Höhenbereich später änderst, zum Beispiel mit **Bearbeiten** im Abschnitt **Bereich** der Beobachtungsdetails, beginnt der Verlauf der Beobachtung von vorn.
+Du kannst auch lange auf die Karte drücken, um den Bereich um diese Stelle zu beobachten. Ist **Beobachtete hervorheben** eingeschaltet, zeigt die Karte den Bereich jeder Standortbeobachtung mit seiner Bezeichnung: Tippe auf den Punkt in seiner Mitte oder die Bezeichnung, um die Details der Beobachtung zu öffnen, oder drücke lange auf den Punkt, um den Bereich zu ändern. Liegt der Punkt auf einem Flughafen, öffnet ein Tippen darauf den Flughafen; tippe für die Beobachtung auf die Bezeichnung. Wenn du den Bereich oder den Höhenbereich später änderst, zum Beispiel mit **Bearbeiten** im Abschnitt **Bereich** der Beobachtungsdetails, beginnt der Verlauf der Beobachtung von vorn.
 
 ## Benachrichtigt werden
 {: #notifications }

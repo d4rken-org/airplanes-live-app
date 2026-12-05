@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 23188b126fce81b5
+source_hash: 198005df687aad86
 ---
 # Mapa
 {: #map }
@@ -75,7 +75,7 @@ El historial forma parte del plan Pro. Consulta [Gratis y Pro](/es/getting-start
 ## Seguir un área
 {: #watch-area }
 
-Mantén pulsado el mapa para seguir el área alrededor de ese punto. La app abre **Seguir esta área** con la ubicación ya rellenada. Con **Resaltar seguidas** activado, cada área que sigues muestra su etiqueta bajo el punto de su centro. Toca el punto o la etiqueta para abrir los detalles del seguimiento, o mantén pulsado el punto para cambiar el área. Los seguimientos de ubicación forman parte del plan Pro. Consulta [Lista de seguimiento y alertas](/es/watchlist#location).
+Mantén pulsado el mapa para seguir el área alrededor de ese punto. La app abre **Seguir esta área** con la ubicación ya rellenada. Con **Resaltar seguidas** activado, cada área que sigues muestra su etiqueta junto al punto de su centro, debajo si hay espacio. Toca el punto o la etiqueta para abrir los detalles del seguimiento, o mantén pulsado el punto para cambiar el área. Si el punto está sobre un aeropuerto, al tocarlo se abre el aeropuerto; toca la etiqueta para abrir el seguimiento. Los seguimientos de ubicación forman parte del plan Pro. Consulta [Lista de seguimiento y alertas](/es/watchlist#location).
 
 ## Vista AR
 {: #ar-view }

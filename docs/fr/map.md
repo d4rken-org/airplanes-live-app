@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 23188b126fce81b5
+source_hash: 198005df687aad86
 ---
 # Carte
 {: #map }
@@ -75,7 +75,7 @@ L’historique fait partie du niveau Pro. Voir [Gratuit et Pro](/fr/getting-star
 ## Surveiller une zone
 {: #watch-area }
 
-Appuyez longuement sur la carte pour surveiller la zone autour de ce point. L’application ouvre **Surveiller cette zone** avec la position déjà remplie. Avec **Mettre en évidence les surveillés** activé, chaque zone que vous surveillez affiche son étiquette sous le point en son centre. Appuyez sur le point ou l’étiquette pour ouvrir les détails de la surveillance, ou appuyez longuement sur le point pour modifier la zone. Les surveillances de position font partie du niveau Pro. Voir [Liste de surveillance et alertes](/fr/watchlist#location).
+Appuyez longuement sur la carte pour surveiller la zone autour de ce point. L’application ouvre **Surveiller cette zone** avec la position déjà remplie. Avec **Mettre en évidence les surveillés** activé, chaque zone que vous surveillez affiche son étiquette à côté du point en son centre, en dessous s’il y a la place. Appuyez sur le point ou l’étiquette pour ouvrir les détails de la surveillance, ou appuyez longuement sur le point pour modifier la zone. Si le point se trouve sur un aéroport, appuyer dessus ouvre l’aéroport ; appuyez sur l’étiquette pour ouvrir la surveillance. Les surveillances de position font partie du niveau Pro. Voir [Liste de surveillance et alertes](/fr/watchlist#location).
 
 ## Vue AR
 {: #ar-view }

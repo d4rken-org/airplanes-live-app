@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 23188b126fce81b5
+source_hash: 198005df687aad86
 ---
 # Mappa
 {: #map }
@@ -75,7 +75,7 @@ La cronologia fa parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#
 ## Osservare un’area
 {: #watch-area }
 
-Tieni premuto sulla mappa per osservare l’area intorno a quel punto. L’app apre **Osserva quest’area** con la posizione già inserita. Con **Evidenzia osservati** attivo, ogni area che osservi mostra la sua etichetta sotto il punto al suo centro. Tocca il punto o l’etichetta per aprire i dettagli dell’osservazione, oppure tieni premuto il punto per modificare l’area. Le osservazioni per posizione fanno parte del piano Pro. Vedi [Lista di osservazione e avvisi](/it/watchlist#location).
+Tieni premuto sulla mappa per osservare l’area intorno a quel punto. L’app apre **Osserva quest’area** con la posizione già inserita. Con **Evidenzia osservati** attivo, ogni area che osservi mostra la sua etichetta accanto al punto al suo centro, sotto se c’è spazio. Tocca il punto o l’etichetta per aprire i dettagli dell’osservazione, oppure tieni premuto il punto per modificare l’area. Se il punto si trova su un aeroporto, toccarlo apre l’aeroporto; tocca l’etichetta per aprire l’osservazione. Le osservazioni per posizione fanno parte del piano Pro. Vedi [Lista di osservazione e avvisi](/it/watchlist#location).
 
 ## Vista AR
 {: #ar-view }

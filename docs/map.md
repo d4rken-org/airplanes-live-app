@@ -74,7 +74,7 @@ History is part of the Pro tier. See [Free and Pro](/getting-started#free-and-pr
 ## Watch an area
 {: #watch-area }
 
-Long-press the map to watch the area around that spot. The app opens **Watch this area** with the location filled in. With **Highlight watched** on, each area you watch shows its label under the dot at its center. Tap the dot or the label to open the watch's details, or long-press the dot to change the area. Location watches are part of the Pro tier. See [Watchlist & alerts](/watchlist#location).
+Long-press the map to watch the area around that spot. The app opens **Watch this area** with the location filled in. With **Highlight watched** on, each area you watch shows its label next to the dot at its center, below it where there is room. Tap the dot or the label to open the watch's details, or long-press the dot to change the area. Where the dot sits on an airport, tapping it opens the airport; tap the label for the watch. Location watches are part of the Pro tier. See [Watchlist & alerts](/watchlist#location).
 
 ## AR view
 {: #ar-view }
