@@ -56,12 +56,15 @@ Environment problems seen locally, not code issues:
   `org.gradle.jvmargs` from `gradle.properties` and can be shared with other builds.
   `-Pkotlin.daemon.jvmargs=-Xmx6g` starts a separate daemon with more heap without editing tracked config.
   `--max-workers` alone didn't help.
-- CI dependency downloads failing with HTTP 429: a job resolved an artifact missing from the Gradle cache entry
-  it restored, downloaded it from Maven Central, and got rate-limited. Re-run the failed jobs first
-  (`gh run rerun <id> --failed`). Lint and build jobs use the shared `gradle-caches-` entry from `common-setup`.
-  Unit test jobs use a per-flavor `gradle-unittest-` entry from `.github/actions/gradle-caches`, saved when new
-  dependency files arrived or the restored entry was from an older generation. "Cache restored from key" in
-  the restore step's log shows which entry a job got.
+- CI dependency downloads failing with HTTP 429: re-run the failed jobs first (`gh run rerun <id> --failed`).
+  Every Gradle job sets up through the shared action `d4rken-org/.github/actions/android-setup`. Each job
+  restores its own `gradle/actions/setup-gradle` entry, and only `main` writes them, so a dependency that only
+  a PR adds is fetched on each PR run until `main` has cached it. Release jobs run on tags with a read-only
+  cache: they restore an entry written by a dispatch on `main`, or else the most recent entry for the same OS.
+  Google's Maven Central mirror sits ahead of Maven Central. It's probed at setup and skipped with a warning when
+  unreachable, and the build then goes straight to Central. If the mirror itself answers 429 or 5xx, the build
+  fails rather than falling through to Central. Robolectric downloads its android-all jars from the mirror on
+  every unit test run, uncached, and from Central only when the mirror probe failed.
 
 ## Build Variants
 
