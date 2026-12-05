@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 68bd3ea17ea5a35d
+source_hash: 23188b126fce81b5
 ---
 # Mappa
 {: #map }
@@ -42,12 +42,12 @@ Dai dettagli puoi:
 
 - **Tutte le tracce**: mostra il percorso recente di ogni aeromobile.
 - **Evidenzia militari**: contrassegna gli aeromobili militari con un badge.
-- **Evidenzia osservati**: contrassegna con un badge gli aeromobili che corrispondono alle tue osservazioni e delinea le aree che osservi.
+- **Evidenzia osservati**: contrassegna con un badge gli aeromobili che corrispondono alle tue osservazioni e delinea le aree che osservi con le loro etichette.
 
 **Etichette**
 
 - **Nominativo** (o il codice hex quando l’aeromobile non ne trasmette uno), **Tipo di aeromobile**, **Altitudine** e **Velocità** scelgono cosa mostrano le etichette. Ognuno si attiva o disattiva per conto suo; in una nuova installazione sono tutti disattivati all’inizio.
-- Con tutti disattivati la mappa non mostra etichette, e un aeromobile toccato mostra comunque il suo nominativo.
+- Con tutti disattivati la mappa non mostra etichette degli aeromobili, e un aeromobile toccato mostra comunque il suo nominativo. Le etichette delle aree che osservi seguono **Evidenzia osservati**.
 
 **Selezione**
 
@@ -75,7 +75,7 @@ La cronologia fa parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#
 ## Osservare un’area
 {: #watch-area }
 
-Tieni premuto sulla mappa per osservare l’area intorno a quel punto. L’app apre **Osserva quest’area** con la posizione già inserita. Per modificare un’area che osservi già, attiva **Evidenzia osservati** e tieni premuto il punto al centro dell’area. Le osservazioni per posizione fanno parte del piano Pro. Vedi [Lista di osservazione e avvisi](/it/watchlist#location).
+Tieni premuto sulla mappa per osservare l’area intorno a quel punto. L’app apre **Osserva quest’area** con la posizione già inserita. Con **Evidenzia osservati** attivo, ogni area che osservi mostra la sua etichetta sotto il punto al suo centro. Tocca il punto o l’etichetta per aprire i dettagli dell’osservazione, oppure tieni premuto il punto per modificare l’area. Le osservazioni per posizione fanno parte del piano Pro. Vedi [Lista di osservazione e avvisi](/it/watchlist#location).
 
 ## Vista AR
 {: #ar-view }

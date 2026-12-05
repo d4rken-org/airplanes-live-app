@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 68bd3ea17ea5a35d
+source_hash: 23188b126fce81b5
 ---
 # Mapa
 {: #map }
@@ -42,12 +42,12 @@ Desde los detalles puedes:
 
 - **Todas las trayectorias**: muestra el recorrido reciente de cada aeronave.
 - **Resaltar militares**: marca las aeronaves militares con una insignia.
-- **Resaltar seguidas**: marca con una insignia las aeronaves que coinciden con tus seguimientos y resalta el contorno de las áreas que sigues.
+- **Resaltar seguidas**: marca con una insignia las aeronaves que coinciden con tus seguimientos y resalta el contorno de las áreas que sigues con sus etiquetas.
 
 **Etiquetas**
 
 - **Indicativo** (o el código hex si la aeronave no envía ninguno), **Tipo de aeronave**, **Altitud** y **Velocidad** eligen lo que muestran las etiquetas. Cada una se activa o desactiva por separado; en una instalación nueva todas empiezan desactivadas.
-- Con todas desactivadas, el mapa no muestra etiquetas, y una aeronave que toques sigue mostrando su indicativo.
+- Con todas desactivadas, el mapa no muestra etiquetas de aeronaves, y una aeronave que toques sigue mostrando su indicativo. Las etiquetas de las áreas que sigues dependen de **Resaltar seguidas**.
 
 **Selección**
 
@@ -75,7 +75,7 @@ El historial forma parte del plan Pro. Consulta [Gratis y Pro](/es/getting-start
 ## Seguir un área
 {: #watch-area }
 
-Mantén pulsado el mapa para seguir el área alrededor de ese punto. La app abre **Seguir esta área** con la ubicación ya rellenada. Para cambiar un área que ya sigues, activa **Resaltar seguidas** y mantén pulsado el punto del centro del área. Los seguimientos de ubicación forman parte del plan Pro. Consulta [Lista de seguimiento y alertas](/es/watchlist#location).
+Mantén pulsado el mapa para seguir el área alrededor de ese punto. La app abre **Seguir esta área** con la ubicación ya rellenada. Con **Resaltar seguidas** activado, cada área que sigues muestra su etiqueta bajo el punto de su centro. Toca el punto o la etiqueta para abrir los detalles del seguimiento, o mantén pulsado el punto para cambiar el área. Los seguimientos de ubicación forman parte del plan Pro. Consulta [Lista de seguimiento y alertas](/es/watchlist#location).
 
 ## Vista AR
 {: #ar-view }

@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 68bd3ea17ea5a35d
+source_hash: 23188b126fce81b5
 ---
 # Carte
 {: #map }
@@ -42,12 +42,12 @@ Depuis les détails, vous pouvez :
 
 - **Tous les tracés** : afficher la trajectoire récente de chaque aéronef.
 - **Mettre en évidence les militaires** : marquer les aéronefs militaires d’un badge.
-- **Mettre en évidence les surveillés** : marquer d’un badge les aéronefs qui correspondent à vos surveillances et entourer les zones que vous surveillez.
+- **Mettre en évidence les surveillés** : marquer d’un badge les aéronefs qui correspondent à vos surveillances et entourer les zones que vous surveillez avec leurs étiquettes.
 
 **Étiquettes**
 
 - **Indicatif** (ou le code hex quand l’aéronef n’en émet pas), **Type d’aéronef**, **Altitude** et **Vitesse** choisissent ce qu’affichent les étiquettes. Chacune s’active ou se désactive indépendamment ; sur une nouvelle installation, toutes sont désactivées au départ.
-- Quand toutes sont désactivées, la carte n’affiche aucune étiquette, et un aéronef sur lequel vous appuyez affiche quand même son indicatif.
+- Quand toutes sont désactivées, la carte n’affiche aucune étiquette d’aéronef, et un aéronef sur lequel vous appuyez affiche quand même son indicatif. Les étiquettes des zones que vous surveillez suivent **Mettre en évidence les surveillés**.
 
 **Sélection**
 
@@ -75,7 +75,7 @@ L’historique fait partie du niveau Pro. Voir [Gratuit et Pro](/fr/getting-star
 ## Surveiller une zone
 {: #watch-area }
 
-Appuyez longuement sur la carte pour surveiller la zone autour de ce point. L’application ouvre **Surveiller cette zone** avec la position déjà remplie. Pour modifier une zone que vous surveillez déjà, activez **Mettre en évidence les surveillés** et appuyez longuement sur le point au centre de la zone. Les surveillances de position font partie du niveau Pro. Voir [Liste de surveillance et alertes](/fr/watchlist#location).
+Appuyez longuement sur la carte pour surveiller la zone autour de ce point. L’application ouvre **Surveiller cette zone** avec la position déjà remplie. Avec **Mettre en évidence les surveillés** activé, chaque zone que vous surveillez affiche son étiquette sous le point en son centre. Appuyez sur le point ou l’étiquette pour ouvrir les détails de la surveillance, ou appuyez longuement sur le point pour modifier la zone. Les surveillances de position font partie du niveau Pro. Voir [Liste de surveillance et alertes](/fr/watchlist#location).
 
 ## Vue AR
 {: #ar-view }

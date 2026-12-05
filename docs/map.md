@@ -41,12 +41,12 @@ From the details you can:
 
 - **All tracks**: show the recent path of every aircraft.
 - **Highlight military**: mark military aircraft with a badge.
-- **Highlight watched**: mark aircraft that match your watches with a badge and outline the areas you watch.
+- **Highlight watched**: mark aircraft that match your watches with a badge, and outline the areas you watch with their labels.
 
 **Labels**
 
 - **Callsign** (or the hex code when the aircraft sends none), **Aircraft type**, **Altitude** and **Speed** choose what the labels show. Each switches on or off on its own; new installs start with all of them off.
-- With all of them off the map shows no labels, and a tapped aircraft still shows its callsign.
+- With all of them off the map shows no aircraft labels, and a tapped aircraft still shows its callsign. The labels of the areas you watch follow **Highlight watched**.
 
 **Selection**
 
@@ -74,7 +74,7 @@ History is part of the Pro tier. See [Free and Pro](/getting-started#free-and-pr
 ## Watch an area
 {: #watch-area }
 
-Long-press the map to watch the area around that spot. The app opens **Watch this area** with the location filled in. To change an area you already watch, turn on **Highlight watched** and long-press the dot at the area's center. Location watches are part of the Pro tier. See [Watchlist & alerts](/watchlist#location).
+Long-press the map to watch the area around that spot. The app opens **Watch this area** with the location filled in. With **Highlight watched** on, each area you watch shows its label under the dot at its center. Tap the dot or the label to open the watch's details, or long-press the dot to change the area. Location watches are part of the Pro tier. See [Watchlist & alerts](/watchlist#location).
 
 ## AR view
 {: #ar-view }
