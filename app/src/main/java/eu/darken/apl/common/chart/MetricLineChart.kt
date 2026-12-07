@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
@@ -67,6 +68,7 @@ fun MetricLineChart(
     noDataText: String = stringResource(R.string.feeder_chart_no_data),
 ) {
     val locale = LocalConfiguration.current.locales[0]
+    val fontScale = LocalDensity.current.fontScale
     val plotWindow = window?.takeIf { data.size >= 2 && it.end > it.start }
     val latest = plotWindow
         ?.takeIf { data.last().timestamp == it.end }
@@ -102,10 +104,12 @@ fun MetricLineChart(
                 lineColor = lineColor,
                 startAxisSize = startAxisSize,
                 locale = locale,
+                // The y labels are sp: a fixed 96dp fits four of them only at the default font scale, and with less
+                // room Vico 2.1.2 widens the step and drops the top label.
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 4.dp)
-                    .height(96.dp),
+                    .height(96.dp * fontScale.coerceAtLeast(1f)),
             )
         }
     }
