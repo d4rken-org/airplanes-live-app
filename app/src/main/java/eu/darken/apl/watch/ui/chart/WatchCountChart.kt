@@ -27,8 +27,6 @@ import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.common.component.rememberLineComponent
 import com.patrykandpatrick.vico.compose.common.fill
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
-import com.patrykandpatrick.vico.core.cartesian.CartesianDrawingContext
-import com.patrykandpatrick.vico.core.cartesian.CartesianMeasuringContext
 import com.patrykandpatrick.vico.core.cartesian.Zoom
 import com.patrykandpatrick.vico.core.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.core.cartesian.axis.VerticalAxis
@@ -36,15 +34,16 @@ import com.patrykandpatrick.vico.core.cartesian.data.CartesianChartModel
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianLayerRangeProvider
 import com.patrykandpatrick.vico.core.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.core.cartesian.data.ColumnCartesianLayerModel
-import com.patrykandpatrick.vico.core.cartesian.layer.CartesianLayerDimensions
 import com.patrykandpatrick.vico.core.cartesian.layer.ColumnCartesianLayer
 import com.patrykandpatrick.vico.core.common.component.LineComponent
-import com.patrykandpatrick.vico.core.common.component.TextComponent
 import com.patrykandpatrick.vico.core.common.data.ExtraStore
 import com.patrykandpatrick.vico.core.common.shape.CorneredShape
 import com.patrykandpatrick.vico.core.common.shape.Shape
 import eu.darken.apl.R
 import eu.darken.apl.common.chart.ChartPoint
+import eu.darken.apl.common.chart.DayLabelPlacer
+import eu.darken.apl.common.chart.DayLabelPolicy
+import eu.darken.apl.common.chart.YScale
 import eu.darken.apl.common.compose.Preview2
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.common.time.bestDateTimeFormatter
@@ -54,8 +53,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
-import kotlin.math.ceil
-import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -181,7 +178,12 @@ private fun DailyColumns(peaks: WatchDailyPeaks, modifier: Modifier = Modifier) 
         val mondays = peaks.days.indices
             .filter { it != peaks.todayIndex && peaks.days[it].date.dayOfWeek == DayOfWeek.MONDAY }
             .map { it.toDouble() }
-        DayLabelPlacer(candidates = mondays + todayX, label = bottomLabel, text = dayLabel)
+        DayLabelPlacer(
+            candidates = mondays + todayX,
+            label = bottomLabel,
+            text = dayLabel,
+            policy = DayLabelPolicy.KEEP_LAST,
+        )
     }
     val startPlacer = remember(scale) { VerticalAxis.ItemPlacer.step({ scale.step }) }
     val xStep = remember { { _: CartesianChartModel -> 1.0 } }
@@ -225,109 +227,9 @@ private fun DailyColumns(peaks: WatchDailyPeaks, modifier: Modifier = Modifier) 
     }
 }
 
-/** A y-range from 0 split into at most three round steps, e.g. a peak of 37 gives 0, 20, 40. */
-private data class YScale(val step: Double, val max: Double) {
-    companion object {
-        fun of(maxValue: Double): YScale {
-            val top = max(maxValue, 1.0)
-            var magnitude = 1.0
-            while (true) {
-                for (factor in STEP_FACTORS) {
-                    val step = factor * magnitude
-                    val intervals = ceil(top / step)
-                    if (intervals <= MAX_INTERVALS) return YScale(step = step, max = intervals * step)
-                }
-                magnitude *= 10
-            }
-        }
-
-        private val STEP_FACTORS = doubleArrayOf(1.0, 2.0, 5.0)
-        private const val MAX_INTERVALS = 3
-    }
-}
-
-/**
- * Labels "Today" and every Monday that fits. Vico 2.1.2 (`HorizontalAxis.drawUnderLayers`) truncates each label to
- * the distance to its neighbouring labels, and the first one to twice its distance to the layer's start, so a
- * Monday is only placed where both it and its right neighbour fit.
- */
-private class DayLabelPlacer(
-    private val candidates: List<Double>,
-    private val label: TextComponent,
-    private val text: (Double) -> CharSequence,
-) : HorizontalAxis.ItemPlacer {
-
-    override fun getShiftExtremeLines(context: CartesianDrawingContext): Boolean = false
-
-    override fun getLastLabelValue(context: CartesianMeasuringContext, maxLabelWidth: Float): Double =
-        candidates.last()
-
-    override fun getLabelValues(
-        context: CartesianDrawingContext,
-        visibleXRange: ClosedFloatingPointRange<Double>,
-        fullXRange: ClosedFloatingPointRange<Double>,
-        maxLabelWidth: Float,
-    ): List<Double> = with(context) {
-        val gap = LABEL_GAP_DP * density
-        fun offset(x: Double) = ((x - fullXRange.start) / ranges.xStep).toFloat() * layerDimensions.xSpacing
-        fun width(x: Double) = label.getWidth(context = this, text = text(x), pad = true)
-
-        val kept = ArrayDeque<Double>()
-        var next = candidates.last()
-        var nextWidth = width(next)
-        kept.addFirst(next)
-        for (x in candidates.dropLast(1).asReversed()) {
-            val labelWidth = width(x)
-            val fitsStart = 2 * offset(x) >= labelWidth + gap
-            val fitsNext = offset(next) - offset(x) >= max(labelWidth, nextWidth) + gap
-            if (fitsStart && fitsNext) {
-                kept.addFirst(x)
-                next = x
-                nextWidth = labelWidth
-            }
-        }
-        kept.toList()
-    }
-
-    override fun getLineValues(
-        context: CartesianDrawingContext,
-        visibleXRange: ClosedFloatingPointRange<Double>,
-        fullXRange: ClosedFloatingPointRange<Double>,
-        maxLabelWidth: Float,
-    ): List<Double> = candidates
-
-    override fun getWidthMeasurementLabelValues(
-        context: CartesianMeasuringContext,
-        layerDimensions: CartesianLayerDimensions,
-        fullXRange: ClosedFloatingPointRange<Double>,
-    ): List<Double> = candidates
-
-    override fun getHeightMeasurementLabelValues(
-        context: CartesianMeasuringContext,
-        layerDimensions: CartesianLayerDimensions,
-        fullXRange: ClosedFloatingPointRange<Double>,
-        maxLabelWidth: Float,
-    ): List<Double> = candidates
-
-    override fun getStartLayerMargin(
-        context: CartesianMeasuringContext,
-        layerDimensions: CartesianLayerDimensions,
-        tickThickness: Float,
-        maxLabelWidth: Float,
-    ): Float = (tickThickness / 2 - layerDimensions.unscalableStartPadding).coerceAtLeast(0f)
-
-    override fun getEndLayerMargin(
-        context: CartesianMeasuringContext,
-        layerDimensions: CartesianLayerDimensions,
-        tickThickness: Float,
-        maxLabelWidth: Float,
-    ): Float = (tickThickness / 2 - layerDimensions.unscalableEndPadding).coerceAtLeast(0f)
-}
-
 private val COLUMN_WIDTH = 8.dp
 private val COLUMN_SPACING = 4.dp
 private const val ZERO_STUB_FRACTION = 0.03
-private const val LABEL_GAP_DP = 6f
 
 @Preview2
 @Composable
