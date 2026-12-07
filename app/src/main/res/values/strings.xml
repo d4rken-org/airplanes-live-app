@@ -429,7 +429,7 @@
         <item quantity="other">Checked every %d minutes</item>
     </plurals>
     <!-- Title of a chart with the hourly average number of MLAT peer receivers -->
-    <string name="feeder_chart_mlat_peers_label">MLAT Peers</string>
+    <string name="feeder_chart_mlat_peers_label">MLAT peers</string>
 
     <string name="feeder_settings_title">Receiver</string>
     <string name="feeder_settings_summary">Receiver related settings, e.g. notifications.</string>
@@ -474,10 +474,10 @@
     <!-- Feeder problem this app version does not know yet, shown in a list after the feeder's name -->
     <string name="feeder_problem_other">another problem</string>
     <string name="feeder_stats_charts_label">Statistics</string>
-    <string name="feeder_chart_beast_rate_label">Beast Message Rate</string>
-    <string name="feeder_chart_mlat_outlier_label">MLAT Outlier %</string>
+    <string name="feeder_chart_beast_rate_label">Messages/s</string>
+    <string name="feeder_chart_mlat_outlier_label">MLAT outliers (%)</string>
     <!-- Title of a chart with the share of each hour's checks that found the feeder connected -->
-    <string name="feeder_chart_uptime_label">Uptime %</string>
+    <string name="feeder_chart_uptime_label">Uptime (%)</string>
     <!-- Title of a chart with the hourly average connection round-trip time to airplanes.live, "ms" is milliseconds -->
     <string name="feeder_chart_latency_label">Latency (ms)</string>
     <string name="feeder_chart_no_data">Not enough data yet</string>

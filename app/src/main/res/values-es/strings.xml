@@ -589,7 +589,7 @@
     <string name="backup_progress_restoring_feeders">Importando receptores…</string>
 
     <string name="feeder_stats_charts_label">Estadísticas</string>
-    <string name="feeder_chart_beast_rate_label">Tasa de mensajes Beast</string>
+    <string name="feeder_chart_beast_rate_label">Mensajes/s</string>
     <string name="feeder_chart_mlat_outlier_label">Valores atípicos MLAT (%)</string>
     <string name="feeder_chart_uptime_label">Disponibilidad (%)</string>
     <string name="feeder_chart_latency_label">Latencia (ms)</string>

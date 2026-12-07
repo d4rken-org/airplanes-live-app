@@ -597,9 +597,9 @@
     <string name="backup_progress_restoring_feeders">Importazione ricevitori…</string>
 
     <string name="feeder_stats_charts_label">Statistiche</string>
-    <string name="feeder_chart_beast_rate_label">Tasso messaggi Beast</string>
-    <string name="feeder_chart_mlat_outlier_label">% valori anomali MLAT</string>
-    <string name="feeder_chart_uptime_label">Disponibilità %</string>
+    <string name="feeder_chart_beast_rate_label">Messaggi/s</string>
+    <string name="feeder_chart_mlat_outlier_label">Valori anomali MLAT (%)</string>
+    <string name="feeder_chart_uptime_label">Disponibilità (%)</string>
     <string name="feeder_chart_latency_label">Latenza (ms)</string>
     <string name="feeder_chart_no_data">Dati ancora insufficienti</string>
     <string name="watch_sort_mode_by_note">Per nota</string>

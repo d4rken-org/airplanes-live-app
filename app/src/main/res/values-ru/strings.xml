@@ -640,9 +640,9 @@
     <string name="backup_progress_restoring_feeders">Импорт приёмников…</string>
 
     <string name="feeder_stats_charts_label">Статистика</string>
-    <string name="feeder_chart_beast_rate_label">Частота сообщений Beast</string>
-    <string name="feeder_chart_mlat_outlier_label">% выбросов MLAT</string>
-    <string name="feeder_chart_uptime_label">% времени в сети</string>
+    <string name="feeder_chart_beast_rate_label">Сообщений/с</string>
+    <string name="feeder_chart_mlat_outlier_label">Выбросы MLAT (%)</string>
+    <string name="feeder_chart_uptime_label">Время в сети (%)</string>
     <string name="feeder_chart_latency_label">Задержка (мс)</string>
     <string name="feeder_chart_no_data">Ещё недостаточно данных</string>
     <string name="watch_sort_mode_by_note">По заметке</string>
