@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
+import eu.darken.apl.main.ui.MainActivity
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -132,6 +133,59 @@ class FeederMonitorServerNotificationsTest {
         notifications.notifyServerRecovered(ID_1, "Roof", 60_000L)
 
         (offline().actions?.size ?: 0) shouldBe 0
+    }
+
+    private fun Notification.openIntent() = shadowOf(contentIntent).savedIntent
+
+    private fun Notification.shouldOpenFeeder(feederId: String, tag: String) {
+        val intent = openIntent()
+        intent.component?.className shouldBe MainActivity::class.java.name
+        intent.action shouldBe FeederMonitorNotifications.FEEDER_SHOW_ACTION
+        intent.getStringExtra(FeederMonitorNotifications.ARG_FEEDER_ID) shouldBe feederId
+        intent.data?.lastPathSegment shouldBe tag
+    }
+
+    @Test
+    fun `tapping an offline notification opens its feeder`() {
+        notifications.notifyServerOffline(ID_1, "Roof", null)
+
+        offline().shouldOpenFeeder(ID_1, FeederMonitorNotifications.offlineTag(ID_1))
+    }
+
+    @Test
+    fun `tapping a recovery notification opens its feeder`() {
+        notifications.notifyServerRecovered(ID_1, "Roof", 60_000L)
+
+        offline().shouldOpenFeeder(ID_1, FeederMonitorNotifications.offlineTag(ID_1))
+    }
+
+    @Test
+    fun `tapping a problems notification opens its feeder`() {
+        notifications.notifyServerProblems(ID_1, "Roof", listOf("deaf"))
+
+        problems().shouldOpenFeeder(ID_1, FeederMonitorNotifications.problemsTag(ID_1))
+    }
+
+    @Test
+    fun `each notification keeps its own open intent`() {
+        notifications.notifyServerOffline(ID_1, "Roof", null)
+        notifications.notifyServerProblems(ID_1, "Roof", listOf("deaf"))
+        notifications.notifyServerOffline(ID_2, "Garden", null)
+
+        offline(ID_1).shouldOpenFeeder(ID_1, FeederMonitorNotifications.offlineTag(ID_1))
+        problems(ID_1).shouldOpenFeeder(ID_1, FeederMonitorNotifications.problemsTag(ID_1))
+        offline(ID_2).shouldOpenFeeder(ID_2, FeederMonitorNotifications.offlineTag(ID_2))
+    }
+
+    @Test
+    fun `tapping dismisses every kind of notification`() {
+        notifications.notifyServerOffline(ID_1, "Roof", null)
+        notifications.notifyServerProblems(ID_1, "Roof", listOf("deaf"))
+        notifications.notifyServerRecovered(ID_2, "Garden", null)
+
+        listOf(offline(ID_1), problems(ID_1), offline(ID_2)).forEach {
+            (it.flags and Notification.FLAG_AUTO_CANCEL) shouldNotBe 0
+        }
     }
 
     @Test

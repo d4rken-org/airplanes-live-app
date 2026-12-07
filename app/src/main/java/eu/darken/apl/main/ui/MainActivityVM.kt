@@ -12,6 +12,9 @@ import eu.darken.apl.common.uix.ViewModel4
 import eu.darken.apl.common.units.AircraftUnits
 import eu.darken.apl.common.units.DistanceUnitSetting
 import eu.darken.apl.feeder.core.config.FeederSettings
+import eu.darken.apl.feeder.core.server.effectiveByFeederMonitorId
+import eu.darken.apl.feeder.ui.DestinationFeederAction
+import eu.darken.apl.feeder.ui.DestinationFeederList
 import eu.darken.apl.main.core.GeneralSettings
 import eu.darken.apl.main.core.ThemeState
 import eu.darken.apl.main.core.aircraft.AircraftHex
@@ -36,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -47,7 +51,7 @@ class MainActivityVM @Inject constructor(
     private val watchRepo: WatchRepo,
     private val updateChecker: UpdateChecker,
     private val generalSettings: GeneralSettings,
-    feederSettings: FeederSettings,
+    private val feederSettings: FeederSettings,
     appCompatibility: AppCompatibility,
     private val installationDeletion: InstallationDeletion,
     serverStatusTracker: ServerStatusTracker,
@@ -133,6 +137,19 @@ class MainActivityVM @Inject constructor(
             status.server?.isHeld == true -> navTo(DestinationWatchDetails(watchId))
 
             else -> log(TAG) { "No aircraft: $status" }
+        }
+    }
+
+    /** [feederId] is the canonical feeder monitor id a feeder notification was posted for. */
+    fun showFeeder(feederId: String) = launch {
+        // First, so a failing feeder read still lands on the Feeder tab
+        navTo(DestinationFeederList)
+        val match = feederSettings.feederGroup.flow.first().configs.effectiveByFeederMonitorId()[feederId]
+        if (match != null) {
+            // The stored id, not the canonical [feederId]: they can differ in case and whitespace
+            navTo(DestinationFeederAction(receiverId = match.receiverId))
+        } else {
+            log(TAG, WARN) { "showFeeder($feederId): no local feeder matches" }
         }
     }
 
