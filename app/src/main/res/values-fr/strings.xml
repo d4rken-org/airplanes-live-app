@@ -1098,7 +1098,7 @@
     <string name="server_status_planned_msg_x">Maintenance du serveur prévue le %1$s de %2$s à %3$s. Les aéronefs en direct et les alertes sont indisponibles pendant ce temps.</string>
 
     <string name="feeder_stats_charts_label">Statistiques</string>
-    <string name="feeder_chart_beast_rate_label">Taux de messages Beast</string>
+    <string name="feeder_chart_beast_rate_label">Messages/s</string>
     <string name="feeder_chart_mlat_outlier_label">Valeurs aberrantes MLAT (%)</string>
     <string name="feeder_chart_no_data">Pas encore assez de données</string>
     <string name="watch_sort_mode_by_note">Par note</string>

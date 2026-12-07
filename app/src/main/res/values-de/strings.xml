@@ -599,9 +599,9 @@
     <string name="backup_progress_restoring_feeders">Empfänger importieren…</string>
 
     <string name="feeder_stats_charts_label">Statistiken</string>
-    <string name="feeder_chart_beast_rate_label">Beast-Nachrichtenrate</string>
-    <string name="feeder_chart_mlat_outlier_label">MLAT-Ausreißer %</string>
-    <string name="feeder_chart_uptime_label">Verfügbarkeit %</string>
+    <string name="feeder_chart_beast_rate_label">Nachrichten/s</string>
+    <string name="feeder_chart_mlat_outlier_label">MLAT-Ausreißer (%)</string>
+    <string name="feeder_chart_uptime_label">Verfügbarkeit (%)</string>
     <string name="feeder_chart_latency_label">Latenz (ms)</string>
     <string name="feeder_chart_no_data">Noch nicht genug Daten</string>
     <string name="watch_sort_mode_by_note">Nach Notiz</string>
