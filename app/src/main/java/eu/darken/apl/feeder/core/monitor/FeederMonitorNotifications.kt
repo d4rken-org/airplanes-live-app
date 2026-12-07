@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.text.format.DateUtils
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationCompat.BigTextStyle
@@ -27,22 +28,12 @@ class FeederMonitorNotifications @Inject constructor(
     private val notificationManager: NotificationManager,
 ) {
 
-    private val openPi: PendingIntent
-
     init {
         NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.feeder_notification_channel_title),
             NotificationManager.IMPORTANCE_DEFAULT
         ).run { notificationManager.createNotificationChannel(this) }
-
-        val openIntent = Intent(context, MainActivity::class.java)
-        openPi = PendingIntent.getActivity(
-            context,
-            0,
-            openIntent,
-            PendingIntentFlagCompat.FLAG_IMMUTABLE
-        )
     }
 
     fun areEnabled(): Boolean = notificationManager.areNotificationsEnabled()
@@ -63,12 +54,14 @@ class FeederMonitorNotifications @Inject constructor(
         } else {
             context.getString(R.string.feeder_monitor_server_offline_message_no_time, label)
         }
+        val tag = offlineTag(feederId)
         val notification = serverBuilder(
             title = context.getString(R.string.feeder_monitor_server_offline_title),
             message = message,
+            open = openIntent(feederId, tag),
             snooze = snoozeIntent(feederId, KIND_OFFLINE),
         ).build()
-        notificationManager.notify(offlineTag(feederId), SERVER_OFFLINE_ID, notification)
+        notificationManager.notify(tag, SERVER_OFFLINE_ID, notification)
     }
 
     fun notifyServerRecovered(feederId: String, label: String, offlineForMillis: Long?) {
@@ -79,12 +72,14 @@ class FeederMonitorNotifications @Inject constructor(
         } else {
             context.getString(R.string.feeder_monitor_server_recovered_message_no_time, label)
         }
+        val tag = offlineTag(feederId)
         val notification = serverBuilder(
             title = context.getString(R.string.feeder_monitor_server_recovered_title),
             message = message,
+            open = openIntent(feederId, tag),
             snooze = null,
         ).build()
-        notificationManager.notify(offlineTag(feederId), SERVER_OFFLINE_ID, notification)
+        notificationManager.notify(tag, SERVER_OFFLINE_ID, notification)
     }
 
     /**
@@ -102,6 +97,7 @@ class FeederMonitorNotifications @Inject constructor(
         val notification = serverBuilder(
             title = context.getString(R.string.feeder_monitor_server_problems_title),
             message = context.getString(R.string.feeder_monitor_server_problems_message, label, names),
+            open = openIntent(feederId, tag),
             snooze = snoozeIntent(feederId, KIND_PROBLEMS),
         ).setOnlyAlertOnce(update).build()
         notificationManager.notify(tag, SERVER_PROBLEMS_ID, notification)
@@ -140,10 +136,11 @@ class FeederMonitorNotifications @Inject constructor(
         return DateUtils.formatDateTime(context, at, flags)
     }
 
-    private fun serverBuilder(title: String, message: String, snooze: PendingIntent?) =
+    private fun serverBuilder(title: String, message: String, open: PendingIntent, snooze: PendingIntent?) =
         NotificationCompat.Builder(context, CHANNEL_ID).apply {
             setChannelId(CHANNEL_ID)
-            setContentIntent(openPi)
+            setContentIntent(open)
+            setAutoCancel(true)
             priority = NotificationCompat.PRIORITY_DEFAULT
             setSmallIcon(R.drawable.ic_chili_alert_24)
             setContentTitle(title)
@@ -158,6 +155,22 @@ class FeederMonitorNotifications @Inject constructor(
             }
         }
 
+    // Extras don't count for PendingIntent identity and request codes can collide,
+    // the tag in the data keeps one intent per notification
+    private fun openIntent(feederId: String, tag: String): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = FEEDER_SHOW_ACTION
+            putExtra(ARG_FEEDER_ID, feederId)
+            data = Uri.Builder().scheme("apl").authority("feeder-notification").appendPath(tag).build()
+        }
+        return PendingIntent.getActivity(
+            context,
+            tag.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntentFlagCompat.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun snoozeIntent(feederId: String, kind: String): PendingIntent = PendingIntent.getBroadcast(
         context,
         "$feederId:$kind".hashCode(),
@@ -168,6 +181,8 @@ class FeederMonitorNotifications @Inject constructor(
     companion object {
         val TAG = logTag("Feeder", "Monitor", "Notifications")
         private val CHANNEL_ID = "${BuildConfigWrap.APPLICATION_ID}.notification.channel.feeder.monitor"
+        val FEEDER_SHOW_ACTION = "${BuildConfigWrap.APPLICATION_ID}.feeder.show"
+        val ARG_FEEDER_ID = "${BuildConfigWrap.APPLICATION_ID}.feeder.show.feederid"
         internal const val BASE_NOTIFICATION_ID = 1000
         internal const val MAX_NOTIFICATION_OFFSET = 50
 

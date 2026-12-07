@@ -8,7 +8,11 @@ import eu.darken.apl.common.theming.ThemePalette
 import eu.darken.apl.common.theming.ThemeStyle
 import eu.darken.apl.common.units.AircraftUnits
 import eu.darken.apl.common.units.DistanceUnitSetting
+import eu.darken.apl.feeder.core.config.FeederConfig
+import eu.darken.apl.feeder.core.config.FeederGroup
 import eu.darken.apl.feeder.core.config.FeederSettings
+import eu.darken.apl.feeder.ui.DestinationFeederAction
+import eu.darken.apl.feeder.ui.DestinationFeederList
 import eu.darken.apl.main.core.GeneralSettings
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.update.UpdateChecker
@@ -40,7 +44,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -55,6 +61,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import java.io.IOException
 import java.time.Instant
 import java.time.OffsetDateTime
 
@@ -87,8 +94,11 @@ class MainActivityVMTest : BaseTest() {
         every { distanceUnit } returns mockk { every { flow } returns flowOf(DistanceUnitSetting.AUTOMATIC) }
     }
 
+    private var feederGroupFlow: Flow<FeederGroup> = flowOf(FeederGroup())
+
     private val feederSettings = mockk<FeederSettings> {
         every { isNavTabVisible } returns mockk { every { flow } returns flowOf(true) }
+        every { feederGroup } returns mockk { every { flow } answers { feederGroupFlow } }
     }
 
     private val compatibility = mockk<AppCompatibility> {
@@ -331,7 +341,66 @@ class MainActivityVMTest : BaseTest() {
         )
     }
 
+    private fun TestScope.feederEvents(vm: MainActivityVM, feederId: String): List<NavEvent> {
+        val events = mutableListOf<NavEvent>()
+        backgroundScope.launch { vm.navEvents.toList(events) }
+        vm.showFeeder(feederId)
+        runCurrent()
+        return events
+    }
+
+    private fun feeders(vararg configs: FeederConfig) {
+        feederGroupFlow = flowOf(FeederGroup(configs.toSet()))
+    }
+
+    @Test
+    fun `a feeder notification opens the stored receiver of its feeder`() = runTest {
+        val stored = "  0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D "
+        feeders(
+            FeederConfig(receiverId = stored, addedAt = Instant.parse("2026-01-01T00:00:00Z")),
+            FeederConfig(receiverId = FEEDER_ID_2, addedAt = Instant.parse("2026-01-02T00:00:00Z")),
+        )
+        val vm = createViewModel()
+
+        feederEvents(vm, FEEDER_ID_1) shouldBe listOf(
+            NavEvent.GoTo(DestinationFeederList),
+            NavEvent.GoTo(DestinationFeederAction(receiverId = stored)),
+        )
+    }
+
+    @Test
+    fun `a feeder notification without a local feeder opens the feeder list`() = runTest {
+        feeders(FeederConfig(receiverId = FEEDER_ID_2, addedAt = Instant.parse("2026-01-01T00:00:00Z")))
+        val vm = createViewModel()
+
+        feederEvents(vm, FEEDER_ID_1) shouldBe listOf(NavEvent.GoTo(DestinationFeederList))
+    }
+
+    @Test
+    fun `a feeder notification opens the earliest added of local variants`() = runTest {
+        feeders(
+            FeederConfig(receiverId = FEEDER_ID_1.uppercase(), addedAt = Instant.parse("2026-01-02T00:00:00Z")),
+            FeederConfig(receiverId = " $FEEDER_ID_1", addedAt = Instant.parse("2026-01-01T00:00:00Z")),
+        )
+        val vm = createViewModel()
+
+        feederEvents(vm, FEEDER_ID_1) shouldBe listOf(
+            NavEvent.GoTo(DestinationFeederList),
+            NavEvent.GoTo(DestinationFeederAction(receiverId = " $FEEDER_ID_1")),
+        )
+    }
+
+    @Test
+    fun `a failing feeder read still opens the feeder list`() = runTest {
+        feederGroupFlow = flow { throw IOException("datastore broken") }
+        val vm = createViewModel()
+
+        feederEvents(vm, FEEDER_ID_1) shouldBe listOf(NavEvent.GoTo(DestinationFeederList))
+    }
+
     companion object {
+        private const val FEEDER_ID_1 = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+        private const val FEEDER_ID_2 = "11111111-2222-4333-8444-555555555555"
         private val notice = PlannedMaintenance(
             id = "notice-1",
             startsAt = Instant.parse("2026-12-01T02:00:00Z"),

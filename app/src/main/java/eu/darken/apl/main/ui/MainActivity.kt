@@ -66,6 +66,7 @@ import eu.darken.apl.main.ui.navigation.LocalStatusSlotState
 import eu.darken.apl.main.ui.navigation.StatusSlotActions
 import eu.darken.apl.common.uix.Activity2
 import eu.darken.apl.server.ServerClock
+import eu.darken.apl.feeder.core.monitor.FeederMonitorNotifications
 import eu.darken.apl.feeder.ui.add.NewFeederQR
 import eu.darken.apl.upgrade.subscription.SubscriptionBilling
 import eu.darken.apl.upgrade.subscription.showInAppMessagesWhileOwned
@@ -90,6 +91,7 @@ class MainActivity : Activity2("MainActivity") {
     private var showSplashScreen = true
     private var isFeederTabVisibilityApplied = false
     private var pendingIntent: Intent? = null
+    private var isInitialIntentHandled = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -154,6 +156,7 @@ class MainActivity : Activity2("MainActivity") {
                             pendingIntent = null
                             handleIntent(it)
                         }
+                        isInitialIntentHandled = true
                     }
 
                     CompositionLocalProvider(
@@ -209,6 +212,12 @@ class MainActivity : Activity2("MainActivity") {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // After process death the recreated activity can get this before its first composition set up navigation
+        if (!isInitialIntentHandled) {
+            log(TAG) { "Navigation not ready, keeping intent for first composition: $intent" }
+            pendingIntent = intent
+            return
+        }
         handleIntent(intent)
     }
 
@@ -251,6 +260,15 @@ class MainActivity : Activity2("MainActivity") {
             }
 
             WatchAlertNotifications.WATCH_LIST_SHOW_ACTION -> vm.showWatchList()
+
+            FeederMonitorNotifications.FEEDER_SHOW_ACTION -> {
+                val feederId = intent.getStringExtra(FeederMonitorNotifications.ARG_FEEDER_ID)
+                if (feederId == null) {
+                    log(TAG, ERROR) { "feederId was null" }
+                } else {
+                    vm.showFeeder(feederId)
+                }
+            }
 
             else -> log(TAG, WARN) { "Unknown intent type: ${intent.action}" }
         }
