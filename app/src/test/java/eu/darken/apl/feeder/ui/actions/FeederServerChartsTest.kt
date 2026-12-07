@@ -2,6 +2,7 @@ package eu.darken.apl.feeder.ui.actions
 
 import eu.darken.apl.common.chart.ChartPoint
 import eu.darken.apl.common.chart.ChartState
+import eu.darken.apl.common.chart.ChartWindow
 import eu.darken.apl.server.api.FeederHistoryHour
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
@@ -155,6 +156,41 @@ class FeederServerChartsTest : BaseTest() {
     @Test
     fun `no history has no data`() {
         FeederServerCharts.from(emptyList()) shouldBe FeederServerCharts.NO_DATA
+    }
+
+    @Test
+    fun `the window spans the oldest to the newest hour`() {
+        val charts = FeederServerCharts.from(
+            listOf(
+                hour(5, rate = 10.0, samples = 12, connected = 12),
+                hour(6, rate = 11.0, samples = 12, connected = 12),
+                hour(7, samples = 12, connected = 0),
+                hour(8, samples = 12, connected = 0),
+            )
+        )
+
+        charts.window shouldBe ChartWindow(Instant.ofEpochMilli(HOUR_MS * 5), Instant.ofEpochMilli(HOUR_MS * 8))
+        charts.messageRate shouldBe ChartState.Ready(listOf(point(5, 10.0), point(6, 11.0)))
+    }
+
+    @Test
+    fun `the window includes trailing hours without any metric`() {
+        val charts = FeederServerCharts.from(
+            listOf(
+                hour(0, rate = 10.0, samples = 12, connected = 12),
+                hour(1, rate = 11.0, samples = 12, connected = 12),
+                hour(2),
+                hour(3),
+            )
+        )
+
+        charts.window shouldBe ChartWindow(Instant.ofEpochMilli(0), Instant.ofEpochMilli(HOUR_MS * 3))
+    }
+
+    @Test
+    fun `loading and no data have no window`() {
+        FeederServerCharts.LOADING.window shouldBe null
+        FeederServerCharts.NO_DATA.window shouldBe null
     }
 
     companion object {

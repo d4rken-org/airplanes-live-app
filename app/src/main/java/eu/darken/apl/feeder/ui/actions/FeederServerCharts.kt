@@ -2,16 +2,21 @@ package eu.darken.apl.feeder.ui.actions
 
 import eu.darken.apl.common.chart.ChartPoint
 import eu.darken.apl.common.chart.ChartState
+import eu.darken.apl.common.chart.ChartWindow
 import eu.darken.apl.server.api.FeederHistoryHour
 import java.time.Instant
 
-/** The sheet's charts in server mode, from the server's hourly history. */
+/**
+ * The sheet's charts in server mode, from the server's hourly history. [window] spans the oldest to the newest history
+ * hour, shared by all charts so a metric that stopped early ends short.
+ */
 data class FeederServerCharts(
     val messageRate: ChartState<List<ChartPoint>>,
     val mlatPeers: ChartState<List<ChartPoint>>,
     val mlatOutlierPercent: ChartState<List<ChartPoint>>,
     val uptimePercent: ChartState<List<ChartPoint>>,
     val latencyMs: ChartState<List<ChartPoint>>,
+    val window: ChartWindow? = null,
 ) {
     companion object {
         val LOADING = FeederServerCharts(
@@ -40,6 +45,10 @@ data class FeederServerCharts(
                 .map { it.copy(value = it.value.coerceIn(0.0, 100.0)) }
                 .toChartState(),
             latencyMs = hours.points { it.rttAvgMs }.toChartState(),
+            window = if (hours.isEmpty()) null else ChartWindow(
+                start = Instant.ofEpochMilli(hours.minOf { it.hour }),
+                end = Instant.ofEpochMilli(hours.maxOf { it.hour }),
+            ),
         )
 
         private fun FeederHistoryHour.uptimePercent(): Double? {
