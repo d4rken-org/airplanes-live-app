@@ -9,14 +9,12 @@ platform :android do
   # APL is in closed testing, so -rc tags upload to 'alpha'. No rollout percentage: a staged
   # rollout on a test track would leave most testers on the previous build.
   #
-  # release_status 'draft' is required until eu.darken.apl has a published release on Play.
-  # Remove it once it has one, so uploads go out as completed releases.
+  # eu.darken.apl has a published release, so supply's default "completed" status applies.
   lane :production do
     gradle(task: 'clean bundleGplayRelease')
     sh "bash ./remove_unsupported_languages.sh"
     supply(
         track: 'alpha',
-        release_status: 'draft',
         package_name: 'eu.darken.apl',
         skip_upload_changelogs: false,
         skip_upload_apk: true,
