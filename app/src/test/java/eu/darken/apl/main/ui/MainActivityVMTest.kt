@@ -29,20 +29,26 @@ import eu.darken.apl.server.status.PlannedMaintenanceRepo
 import eu.darken.apl.server.status.ServerStatus
 import eu.darken.apl.server.status.ServerStatusTracker
 import eu.darken.apl.watch.core.WatchRepo
+import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
 import eu.darken.apl.watch.core.db.types.BaseWatchEntity
+import eu.darken.apl.watch.core.db.types.FlightWatchEntity
 import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.server.WatchServerStatus
+import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
 import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.DestinationWatchDetails
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -265,10 +271,32 @@ class MainActivityVMTest : BaseTest() {
         server = server,
     )
 
-    private fun squawkStatus(server: WatchServerStatus? = null) = SquawkWatch.Status(
+    private fun squawkStatus(
+        tracked: Set<Aircraft> = emptySet(),
+        server: WatchServerStatus? = null,
+    ) = SquawkWatch.Status(
         watch = SquawkWatch(
             BaseWatchEntity(id = SQUAWK_ID, watchType = SquawkWatchEntity.TYPE_KEY),
             SquawkWatchEntity(id = SQUAWK_ID, code = "7700"),
+        ),
+        lastHit = null,
+        tracked = tracked,
+        server = server,
+    )
+
+    private fun aircraftStatus(server: WatchServerStatus? = null) = AircraftWatch.Status(
+        watch = AircraftWatch(
+            BaseWatchEntity(id = AIRCRAFT_ID, watchType = AircraftWatchEntity.TYPE_KEY),
+            AircraftWatchEntity(id = AIRCRAFT_ID, hexCode = "4B1814"),
+        ),
+        lastHit = null,
+        server = server,
+    )
+
+    private fun flightStatus(server: WatchServerStatus? = null) = FlightWatch.Status(
+        watch = FlightWatch(
+            BaseWatchEntity(id = FLIGHT_ID, watchType = FlightWatchEntity.TYPE_KEY),
+            FlightWatchEntity(id = FLIGHT_ID, callsign = "DLH4AB"),
         ),
         lastHit = null,
         server = server,
@@ -332,11 +360,67 @@ class MainActivityVMTest : BaseTest() {
     }
 
     @Test
-    fun `other alerts ignore an aircraft hex`() = runTest {
+    fun `an alert of any watch type with an aircraft opens it at the time it was seen`() = runTest {
+        val expected = listOf(
+            NavEvent.GoTo(
+                DestinationMap(
+                    mapOptions = MapOptions.focus("3C65A3").copy(follow = true, replayAt = 1_700_000_000_000L)
+                )
+            )
+        )
+        listOf(
+            aircraftStatus(server = held()),
+            flightStatus(server = held()),
+            squawkStatus(server = held()),
+        ).forEach { status ->
+            watchStatus.value = listOf(status)
+            val vm = createViewModel()
+
+            alertEvents(vm, status.id, hex = "3C65A3", observedAt = 1_700_000_000_000L) shouldBe expected
+        }
+    }
+
+    @Test
+    fun `an alert with an aircraft still opens it after its watch was deleted`() = runTest {
+        watchStatus.value = emptyList()
+        val vm = createViewModel()
+        clearMocks(watchRepo, answers = false)
+
+        alertEvents(vm, SQUAWK_ID, hex = "3C65A3", observedAt = 1_700_000_000_000L) shouldBe listOf(
+            NavEvent.GoTo(
+                DestinationMap(
+                    mapOptions = MapOptions.focus("3C65A3").copy(follow = true, replayAt = 1_700_000_000_000L)
+                )
+            )
+        )
+        verify(exactly = 0) { watchRepo.status }
+    }
+
+    @Test
+    fun `an alert without an aircraft or watch goes nowhere`() = runTest {
+        watchStatus.value = emptyList()
+        val vm = createViewModel()
+
+        alertEvents(vm, SQUAWK_ID, hex = null, observedAt = null) shouldBe emptyList()
+    }
+
+    @Test
+    fun `a squawk alert without an aircraft keeps the tracked aircraft routing`() = runTest {
+        val tracked = mockk<Aircraft> { every { hex } returns "4B1814" }
+        watchStatus.value = listOf(squawkStatus(tracked = setOf(tracked), server = held()))
+        val vm = createViewModel()
+
+        alertEvents(vm, SQUAWK_ID, hex = null, observedAt = null) shouldBe listOf(
+            NavEvent.GoTo(DestinationMap(mapOptions = MapOptions.focus(listOf("4B1814"))))
+        )
+    }
+
+    @Test
+    fun `a squawk alert without an aircraft opens the details of a held watch`() = runTest {
         watchStatus.value = listOf(squawkStatus(server = held()))
         val vm = createViewModel()
 
-        alertEvents(vm, SQUAWK_ID, hex = "3C65A3", observedAt = 1_700_000_000_000L) shouldBe listOf(
+        alertEvents(vm, SQUAWK_ID, hex = null, observedAt = null) shouldBe listOf(
             NavEvent.GoTo(DestinationWatchDetails(SQUAWK_ID))
         )
     }
@@ -408,5 +492,7 @@ class MainActivityVMTest : BaseTest() {
         )
         private const val LOCATION_ID = "location-watch"
         private const val SQUAWK_ID = "squawk-watch"
+        private const val AIRCRAFT_ID = "aircraft-watch"
+        private const val FLIGHT_ID = "flight-watch"
     }
 }

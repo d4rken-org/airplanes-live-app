@@ -1,6 +1,7 @@
 package eu.darken.apl.feeder.core.monitor
 
 import android.app.NotificationChannel
+import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -29,11 +30,17 @@ class FeederMonitorNotifications @Inject constructor(
 ) {
 
     init {
+        NotificationChannelGroup(
+            GROUP_ID,
+            context.getString(R.string.feeder_notification_group_title),
+        ).run { notificationManager.createNotificationChannelGroup(this) }
         NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.feeder_notification_channel_title),
             NotificationManager.IMPORTANCE_DEFAULT
-        ).run { notificationManager.createNotificationChannel(this) }
+        ).apply {
+            group = GROUP_ID
+        }.run { notificationManager.createNotificationChannel(this) }
     }
 
     fun areEnabled(): Boolean = notificationManager.areNotificationsEnabled()
@@ -180,7 +187,8 @@ class FeederMonitorNotifications @Inject constructor(
 
     companion object {
         val TAG = logTag("Feeder", "Monitor", "Notifications")
-        private val CHANNEL_ID = "${BuildConfigWrap.APPLICATION_ID}.notification.channel.feeder.monitor"
+        internal val CHANNEL_ID = "${BuildConfigWrap.APPLICATION_ID}.notification.channel.feeder.monitor"
+        internal val GROUP_ID = "${BuildConfigWrap.APPLICATION_ID}.notification.group.receivers"
         val FEEDER_SHOW_ACTION = "${BuildConfigWrap.APPLICATION_ID}.feeder.show"
         val ARG_FEEDER_ID = "${BuildConfigWrap.APPLICATION_ID}.feeder.show.feederid"
         internal const val BASE_NOTIFICATION_ID = 1000

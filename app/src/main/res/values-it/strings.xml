@@ -229,6 +229,7 @@
     <string name="feeder_remove_confirmation_title">Conferma</string>
     <string name="feeder_remove_confirmation_message">Rimuovere questo ricevitore dall\'app?</string>
     <string name="feeder_notification_channel_title">Monitor ricevitore</string>
+    <string name="feeder_notification_group_title">Ricevitori</string>
     <string name="feeder_options_label">Opzioni</string>
     <string name="feeder_startfeeding_msg">Non stai ancora alimentando airplanes.live?\nInizia ora, non è scienza missilistica 🚀.</string>
     <string name="feeder_status_header_all_online">Tutti i ricevitori online</string>
@@ -433,25 +434,36 @@
     <string name="watch_item_x_added">%s aggiunto alla lista di osservazione</string>
     <string name="watch_details_enable_notifications_label">Notifica quando avvistato</string>
     <string name="watch_notification_channel_title">Avvisi lista di osservazione</string>
-    <string name="watch_notification_alert_aircraft_title">Avviso aeromobile</string>
-    <string name="watch_notification_alert_aircraft_msg">L\'aeromobile %s è stato avvistato</string>
-    <string name="watch_notification_alert_flight_title">Avviso nominativo</string>
     <string name="watch_notification_alert_flight_msg">%s è in volo</string>
-    <string name="watch_notification_alert_squawk_title">Avviso transponder</string>
-    <plurals name="watch_notification_alert_squawk_msg">
-        <item quantity="one">Il codice %1$s è trasmesso da %2$d aeromobile.</item>
-        <item quantity="other">Il codice %1$s è trasmesso da %2$d aeromobili.</item>
-    </plurals>
-    <string name="watch_notification_alert_location_title">Avviso posizione</string>
     <plurals name="watch_notification_alert_location_msg">
-        <item quantity="one">%1$d aeromobile avvistato vicino a %2$s</item>
-        <item quantity="other">%1$d aeromobili avvistati vicino a %2$s</item>
+        <item quantity="one">%1$d aeromobile vicino a %2$s</item>
+        <item quantity="other">%1$d aeromobili vicino a %2$s</item>
     </plurals>
     <string name="watch_notification_alert_location_single_msg">%1$s vicino a %2$s</string>
     <plurals name="watch_notification_alert_location_more_msg">
         <item quantity="one">%1$s e %2$d altro vicino a %3$s</item>
         <item quantity="other">%1$s e altri %2$d vicino a %3$s</item>
     </plurals>
+    <string name="watch_notification_channel_aircraft_title">Avvisi aeromobile</string>
+    <string name="watch_notification_channel_flight_title">Avvisi nominativo</string>
+    <string name="watch_notification_channel_location_title">Avvisi posizione</string>
+    <string name="watch_notification_channel_squawk_title">Avvisi squawk</string>
+    <string name="watch_notification_channel_missed_title">Avvisi persi</string>
+    <string name="watch_notification_alert_aircraft_spotted_msg">%s avvistato</string>
+    <string name="watch_notification_alert_squawk_single_msg">Squawk %1$s: %2$s</string>
+    <plurals name="watch_notification_alert_squawk_more_msg">
+        <item quantity="one">Squawk %1$s: %2$s e %3$d altro</item>
+        <item quantity="other">Squawk %1$s: %2$s e altri %3$d</item>
+    </plurals>
+    <plurals name="watch_notification_alert_squawk_count_msg">
+        <item quantity="one">Squawk %1$s: %2$d aeromobile</item>
+        <item quantity="other">Squawk %1$s: %2$d aeromobili</item>
+    </plurals>
+    <string name="watch_notification_alert_climbing_msg">in salita %s</string>
+    <string name="watch_notification_alert_descending_msg">in discesa %s</string>
+    <string name="watch_notification_alert_track_msg">traccia %s</string>
+    <string name="watch_notification_alert_squawk_detail_msg">Squawk %s</string>
+    <string name="watch_notification_alert_photo_credit_msg">Foto: %s</string>
     <string name="watch_list_add_watch_type_label_location">Posizione (raggio)</string>
     <string name="watch_list_add_location_title">Nuova osservazione posizione</string>
     <string name="watch_list_add_location_msg">Osserva aeromobili vicino a una posizione.</string>

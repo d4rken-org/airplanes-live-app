@@ -32,7 +32,6 @@ import eu.darken.apl.server.status.ServerStatusTracker
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.getStatus
-import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.ui.DestinationWatchDetails
 import eu.darken.apl.watch.ui.DestinationWatchList
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,19 +114,20 @@ class MainActivityVM @Inject constructor(
         // Ready
     }
 
-    /** [hex] and [observedAt] (server epoch ms) name the aircraft a location watch's alert was about. */
+    /** [hex] and [observedAt] (server epoch ms) name the aircraft a watch's alert was about. */
     fun showWatchAlert(watchId: WatchId, hex: AircraftHex? = null, observedAt: Long? = null) = launch {
+        // Before the status lookup, so the aircraft still opens after its watch was deleted
+        if (hex != null) {
+            val mapOptions = MapOptions.focus(hex).copy(follow = true, replayAt = observedAt)
+            navTo(DestinationMap(mapOptions = mapOptions))
+            return@launch
+        }
         val status = watchRepo.getStatus(watchId)
         if (status == null) {
             log(TAG, WARN) { "Watch with id $watchId no longer exists" }
             return@launch
         }
         when {
-            status is LocationWatch.Status && hex != null -> {
-                val mapOptions = MapOptions.focus(hex).copy(follow = true, replayAt = observedAt)
-                navTo(DestinationMap(mapOptions = mapOptions))
-            }
-
             status.tracked.isNotEmpty() -> {
                 val mapOptions = MapOptions.focus(status.tracked.map { it.hex })
                 navTo(DestinationMap(mapOptions = mapOptions))

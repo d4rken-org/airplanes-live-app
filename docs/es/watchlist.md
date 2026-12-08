@@ -4,7 +4,7 @@ description: "Sigue aeronaves, vuelos, códigos squawk y áreas, y recibe una no
 permalink: /es/watchlist
 translation_key: watchlist
 lang: es
-source_hash: b6d2bf1f3c82eaa6
+source_hash: 633654381b442165
 ---
 # Lista de seguimiento y alertas
 {: #watchlist }
@@ -43,9 +43,11 @@ Las notificaciones están desactivadas en un seguimiento nuevo. Abre el seguimie
 
 Recibes una notificación cuando un seguimiento pasa de no encontrar nada a encontrar algo: se detecta una aeronave, un indicativo está en el aire, se transmite un código squawk o aparecen aeronaves en tu área. La notificación solo se repite si el seguimiento no ha visto nada entre medias. Si algo ya coincide la primera vez que se comprueba el seguimiento, esa primera coincidencia no genera aviso.
 
-Cuando llegan muchas alertas a la vez, la app muestra unas cuantas y resume el resto como "Alertas de seguimiento perdidas". Toca una notificación para abrir su seguimiento.
+Una alerta muestra el tipo, la matrícula, la altitud y la velocidad de la aeronave cuando se conocen, y una foto con el nombre de su fotógrafo cuando la hay. Si la alerta identifica una aeronave, toca la alerta para abrir el mapa en esa aeronave.
 
-Las alertas usan el canal de notificaciones "Alertas de lista de seguimiento". Android debe permitir las notificaciones de la app. Consulta [No recibo alertas](/es/faq#no-alerts).
+Cuando llegan muchas alertas a la vez, la app muestra unas cuantas y resume el resto como "Alertas de seguimiento perdidas". Toca el resumen para abrir la Lista de seguimiento.
+
+Las alertas usan el grupo de canales de notificaciones "Alertas de lista de seguimiento", con un canal por tipo de seguimiento: "Alertas de aeronave", "Alertas de indicativo", "Alertas de ubicación" y "Alertas de squawk". El resumen usa el canal "Alertas perdidas". Android debe permitir las notificaciones de la app. Consulta [No recibo alertas](/es/faq#no-alerts).
 
 ## Con qué frecuencia se sincroniza la app
 {: #interval }

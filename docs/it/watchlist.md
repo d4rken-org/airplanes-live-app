@@ -4,7 +4,7 @@ description: "Osserva aeromobili, voli, codici squawk e aree, e ricevi una notif
 permalink: /it/watchlist
 translation_key: watchlist
 lang: it
-source_hash: b6d2bf1f3c82eaa6
+source_hash: 633654381b442165
 ---
 # Lista di osservazione e avvisi
 {: #watchlist }
@@ -43,9 +43,11 @@ Le notifiche sono disattivate per una nuova osservazione. Apri l’osservazione 
 
 Ricevi una notifica quando un’osservazione passa da niente a qualcosa: viene avvistato un aeromobile, un nominativo è in volo, viene trasmesso un codice squawk o compaiono aeromobili nella tua area. La notifica si ripete solo se nel frattempo l’osservazione non ha visto nulla. Se qualcosa corrisponde già al primissimo controllo dell’osservazione, quella prima corrispondenza resta silenziosa.
 
-Quando arrivano molti avvisi insieme, l’app ne mostra alcuni e riassume gli altri come "Avvisi di osservazione persi". Tocca una notifica per aprire la sua osservazione.
+Un avviso mostra tipo, registrazione, altitudine e velocità dell’aeromobile quando sono noti, e una foto con il nome del fotografo quando c’è. Se l’avviso identifica un aeromobile, tocca l’avviso per visualizzare quell’aeromobile sulla mappa.
 
-Gli avvisi usano il canale di notifica "Avvisi lista di osservazione". Android deve consentire le notifiche dell’app. Vedi [Non ricevo avvisi](/it/faq#no-alerts).
+Quando arrivano molti avvisi insieme, l’app ne mostra alcuni e riassume gli altri come "Avvisi di osservazione persi". Tocca il riepilogo per aprire la Lista di osservazione.
+
+Gli avvisi usano il gruppo di canali di notifica "Avvisi lista di osservazione", con un canale per tipo di osservazione: "Avvisi aeromobile", "Avvisi nominativo", "Avvisi posizione" e "Avvisi squawk". Il riepilogo usa il canale "Avvisi persi". Android deve consentire le notifiche dell’app. Vedi [Non ricevo avvisi](/it/faq#no-alerts).
 
 ## Ogni quanto si sincronizza l’app
 {: #interval }

@@ -25,6 +25,8 @@ data class WatchNotificationOutboxEntity(
     /** Comma separated. */
     @ColumnInfo(name = "summary_watch_ids") val summaryWatchIds: String? = null,
     @ColumnInfo(name = "created_at") val createdAt: Instant,
+    /** JSON of a WatchAlertAircraft, for [KIND_INDIVIDUAL] only. */
+    @ColumnInfo(name = "aircraft") val aircraft: String? = null,
 ) {
     companion object {
         const val KIND_INDIVIDUAL = "individual"
