@@ -28,7 +28,6 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import io.mockk.verify
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -83,7 +82,7 @@ class WatchMonitorTest {
         every { watchRepo.watches } returns watches
         every { aircraftRepo.cache } returns flowOf(emptyMap())
         coEvery { serverMode.current() } returns WatchServerMode.State.OFF
-        coEvery { watchListSync.run(any(), any()) } returns WatchListSync.Result.Done(moreWork = false)
+        coEvery { watchListSync.run(any(), any(), any()) } returns WatchListSync.Result.Done(moreWork = false)
 
         monitor = WatchMonitor(
             settings = settings,
@@ -121,8 +120,8 @@ class WatchMonitorTest {
         runTest {
             monitor.check(WatchMonitor.Trigger.PERIODIC)
 
-            coVerify(exactly = 0) { watchListSync.run(any(), any()) }
-            verify(exactly = 0) { syncScheduler.afterRun(any()) }
+            coVerify(exactly = 0) { watchListSync.run(any(), any(), any()) }
+            coVerify(exactly = 0) { syncScheduler.afterRun(any()) }
             coVerify(exactly = 0) { lastCheck.update(any()) }
         }
     }
@@ -133,13 +132,13 @@ class WatchMonitorTest {
             serverModeActive()
 
             monitor.check(WatchMonitor.Trigger.PERIODIC)
-            coVerify(exactly = 1) { watchListSync.run(any(), periodic = true) }
+            coVerify(exactly = 1) { watchListSync.run(any(), periodic = true, onResult = any()) }
 
             WatchMonitor.Trigger.entries.filter { it != WatchMonitor.Trigger.PERIODIC }.forEach {
                 monitor.check(it)
             }
-            coVerify(exactly = 1) { watchListSync.run(any(), periodic = true) }
-            coVerify(exactly = WatchMonitor.Trigger.entries.size - 1) { watchListSync.run(any(), periodic = false) }
+            coVerify(exactly = 1) { watchListSync.run(any(), periodic = true, onResult = any()) }
+            coVerify(exactly = WatchMonitor.Trigger.entries.size - 1) { watchListSync.run(any(), periodic = false, onResult = any()) }
         }
     }
 
@@ -148,11 +147,14 @@ class WatchMonitorTest {
         runTest {
             serverModeActive()
             val result = WatchListSync.Result.Done(moreWork = true)
-            coEvery { watchListSync.run(any(), any()) } returns result
+            coEvery { watchListSync.run(any(), any(), any()) } coAnswers {
+                thirdArg<suspend (WatchListSync.Result) -> Unit>().invoke(result)
+                result
+            }
 
             monitor.check(WatchMonitor.Trigger.PERIODIC)
 
-            verify(exactly = 1) { syncScheduler.afterRun(result) }
+            coVerify(exactly = 1) { syncScheduler.afterRun(result) }
         }
     }
 
@@ -160,11 +162,11 @@ class WatchMonitorTest {
     fun `a network failure of the sync is thrown`() {
         runTest {
             serverModeActive()
-            coEvery { watchListSync.run(any(), any()) } throws IOException("offline")
+            coEvery { watchListSync.run(any(), any(), any()) } throws IOException("offline")
 
             shouldThrow<IOException> { monitor.check(WatchMonitor.Trigger.PERIODIC) }
 
-            verify(exactly = 0) { syncScheduler.afterRun(any()) }
+            coVerify(exactly = 0) { syncScheduler.afterRun(any()) }
         }
     }
 
@@ -173,7 +175,7 @@ class WatchMonitorTest {
         runTest {
             serverModeActive()
             val error = ServerApiException(code = "operation_in_progress", status = 409, retryAfterSeconds = 1)
-            coEvery { watchListSync.run(any(), any()) } throws error
+            coEvery { watchListSync.run(any(), any(), any()) } throws error
 
             shouldThrow<ServerApiException> { monitor.check(WatchMonitor.Trigger.PERIODIC) } shouldBe error
         }
@@ -183,7 +185,7 @@ class WatchMonitorTest {
     fun `a revoked installation is thrown`() {
         runTest {
             serverModeActive()
-            coEvery { watchListSync.run(any(), any()) } throws SessionRevokedException()
+            coEvery { watchListSync.run(any(), any(), any()) } throws SessionRevokedException()
 
             shouldThrow<SessionRevokedException> { monitor.check(WatchMonitor.Trigger.PERIODIC) }
         }
@@ -193,7 +195,7 @@ class WatchMonitorTest {
     fun `cancellation of the sync propagates`() {
         runTest {
             serverModeActive()
-            coEvery { watchListSync.run(any(), any()) } throws CancellationException("stopped")
+            coEvery { watchListSync.run(any(), any(), any()) } throws CancellationException("stopped")
 
             shouldThrow<CancellationException> { monitor.check(WatchMonitor.Trigger.PERIODIC) }
         }
@@ -216,10 +218,10 @@ class WatchMonitorTest {
     fun `the last check is not recorded when the sync fails or does not run`() {
         runTest {
             serverModeActive()
-            coEvery { watchListSync.run(any(), any()) } throws IOException("offline")
+            coEvery { watchListSync.run(any(), any(), any()) } throws IOException("offline")
             shouldThrow<IOException> { monitor.check(WatchMonitor.Trigger.MANUAL) }
 
-            coEvery { watchListSync.run(any(), any()) } returns WatchListSync.Result.Inactive
+            coEvery { watchListSync.run(any(), any(), any()) } returns WatchListSync.Result.Inactive
             monitor.check(WatchMonitor.Trigger.MANUAL)
 
             coEvery { serverMode.current() } returns WatchServerMode.State.OFF
@@ -268,7 +270,7 @@ class WatchMonitorTest {
         runTest {
             cleanupDue()
             serverModeActive()
-            coEvery { watchListSync.run(any(), any()) } throws IOException("offline")
+            coEvery { watchListSync.run(any(), any(), any()) } throws IOException("offline")
 
             shouldThrow<IOException> { monitor.check(WatchMonitor.Trigger.PERIODIC) }
 
