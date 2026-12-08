@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 198005df687aad86
+source_hash: 59a8d787ef72696a
 ---
 # Karte
 {: #map }
@@ -37,6 +37,8 @@ In den Details kannst du:
 {: #map-controls }
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Die Kartensteuerung mit Optionen für Anzeige und Beschriftung"></a>
+
+**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest.
 
 **Anzeige**
 

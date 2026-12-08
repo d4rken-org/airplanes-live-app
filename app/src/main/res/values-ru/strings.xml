@@ -850,6 +850,23 @@
         <item quantity="other">Показаны первые %1$d из %2$d воздушных судов</item>
     </plurals>
     <string name="map_open_website_action">Открыть на airplanes.live</string>
+    <string name="map_legend_title">Легенда карты</string>
+    <string name="map_legend_summary">Что означают цвета и символы</string>
+    <string name="map_legend_altitude_title">Цвета высоты</string>
+    <string name="map_legend_altitude_text">Воздушные суда и их пути окрашены по высоте.</string>
+    <string name="map_legend_altitude_and_above_x">%1$s и выше</string>
+    <string name="map_legend_altitude_ground">На земле или без высоты</string>
+    <string name="map_legend_military_title">Военные</string>
+    <string name="map_legend_military_text">Военное воздушное судно.</string>
+    <string name="map_legend_watched_title">Наблюдаемые</string>
+    <string name="map_legend_watched_text">Подходит под одно из твоих наблюдений за воздушным судном, рейсом или сквоком.</string>
+    <string name="map_legend_flown_path_title">Пройденный путь</string>
+    <string name="map_legend_flown_path_text">Где пролетело выбранное воздушное судно, цвет зависит от его высоты.</string>
+    <string name="map_legend_no_reception_title">Нет приёма</string>
+    <string name="map_legend_no_reception_text">Соединяет последнюю и следующую известные позиции. Маршрут между ними неизвестен.</string>
+    <string name="map_legend_watched_area_title">Область наблюдения</string>
+    <string name="map_legend_watched_area_text">Область, за которой ты наблюдаешь, с её меткой.</string>
+    <string name="map_legend_switch_off_x">%1$s: выключено</string>
     <string name="map_options_section_display">Отображение</string>
     <string name="map_options_section_selection">Выбор</string>
     <string name="map_options_section_overlays">Слои</string>

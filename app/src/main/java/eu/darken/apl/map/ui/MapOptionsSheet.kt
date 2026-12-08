@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.twotone.OpenInNew
 import androidx.compose.material.icons.twotone.Block
 import androidx.compose.material.icons.twotone.Flight
 import androidx.compose.material.icons.twotone.Height
 import androidx.compose.material.icons.twotone.Hexagon
+import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.Layers
 import androidx.compose.material.icons.twotone.LibraryAddCheck
 import androidx.compose.material.icons.twotone.RestartAlt
@@ -33,12 +35,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
+import eu.darken.apl.common.settings.SettingsBaseItem
 import eu.darken.apl.common.settings.SettingsSwitchItem
 import eu.darken.apl.map.core.MapLabelField
 import eu.darken.apl.map.ui.NativeMapViewModel.OverlayOption
@@ -60,6 +67,7 @@ internal fun MapOptionsSheet(
     onResetMap: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var showLegend by rememberSaveable { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -70,6 +78,20 @@ internal fun MapOptionsSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 16.dp),
         ) {
+            SettingsBaseItem(
+                title = stringResource(R.string.map_legend_title),
+                summary = stringResource(R.string.map_legend_summary),
+                icon = Icons.TwoTone.Info,
+                onClick = { showLegend = true },
+                trailing = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.TwoTone.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            )
+
             Section(R.string.map_options_section_display)
             Option(Icons.TwoTone.Timeline, R.string.map_control_all_tracks, R.string.map_control_all_tracks_summary, toggles.allTracks, onToggle = onToggleAllTracks)
             Option(
@@ -123,6 +145,14 @@ internal fun MapOptionsSheet(
                 FooterAction(Icons.AutoMirrored.TwoTone.OpenInNew, R.string.map_open_website_action, onOpenWebsite)
                 FooterAction(Icons.TwoTone.RestartAlt, R.string.map_reset_action, onResetMap)
             }
+        }
+
+        if (showLegend) {
+            MapLegendDialog(
+                militaryHighlight = toggles.militaryHighlight,
+                watchHighlight = toggles.watchHighlight,
+                onDismiss = { showLegend = false },
+            )
         }
     }
 }

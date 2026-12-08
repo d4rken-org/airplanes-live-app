@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 198005df687aad86
+source_hash: 59a8d787ef72696a
 ---
 # Mapa
 {: #map }
@@ -37,6 +37,8 @@ Desde los detalles puedes:
 {: #map-controls }
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Los controles del mapa con opciones de visualización y de etiquetas"></a>
+
+**Leyenda del mapa**, arriba del todo, explica los colores y símbolos del mapa: los colores de altitud, las insignias de militares y seguidas, la trayectoria recorrida, la línea discontinua sobre un tramo sin recepción y las áreas que sigues.
 
 **Pantalla**
 

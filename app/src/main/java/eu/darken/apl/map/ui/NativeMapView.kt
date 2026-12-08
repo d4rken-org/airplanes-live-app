@@ -1230,17 +1230,17 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     style.addLayer(
         LineLayer(LAYER_WATCH_ZONE_OUTLINE, SOURCE_WATCH_ZONES).withProperties(
             PropertyFactory.lineColor(WATCH_ZONE_COLOR),
-            PropertyFactory.lineWidth(1.5f),
-            PropertyFactory.lineDasharray(arrayOf(3f, 2f)),
+            PropertyFactory.lineWidth(WATCH_ZONE_OUTLINE_WIDTH),
+            PropertyFactory.lineDasharray(WATCH_ZONE_DASH.toTypedArray()),
         )
     )
     // Where a long-press edits the watch and a tap opens it
     style.addLayer(
         CircleLayer(LAYER_WATCH_ZONE_CENTER, SOURCE_WATCH_ZONE_CENTERS).withProperties(
-            PropertyFactory.circleRadius(3.5f),
+            PropertyFactory.circleRadius(WATCH_ZONE_CENTER_RADIUS),
             PropertyFactory.circleColor(WATCH_ZONE_COLOR),
             PropertyFactory.circleStrokeColor(Color.WHITE),
-            PropertyFactory.circleStrokeWidth(1.5f),
+            PropertyFactory.circleStrokeWidth(WATCH_ZONE_CENTER_STROKE_WIDTH),
         )
     )
     // MapLibre places symbols from the top layer down: the app's later symbol layers go first, aircraft labels win.
@@ -1318,7 +1318,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             .withFilter(Expression.literal(false))
             .withProperties(
                 PropertyFactory.lineColor(altitudeColor()),
-                PropertyFactory.lineWidth(3f),
+                PropertyFactory.lineWidth(TRAIL_LINE_WIDTH),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             )
     )
@@ -1342,7 +1342,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     style.addLayer(
         LineLayer(LAYER_TRAIL, SOURCE_TRAIL).withProperties(
             PropertyFactory.lineColor(altitudeColor()),
-            PropertyFactory.lineWidth(3f),
+            PropertyFactory.lineWidth(TRAIL_LINE_WIDTH),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
         )
@@ -1350,7 +1350,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     style.addLayer(
         LineLayer(LAYER_TRAIL_HEAD, SOURCE_TRAIL_HEAD).withProperties(
             PropertyFactory.lineColor(altitudeColor()),
-            PropertyFactory.lineWidth(3f),
+            PropertyFactory.lineWidth(TRAIL_LINE_WIDTH),
             PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
         )
     )
@@ -2015,9 +2015,9 @@ private fun altitudeColor(): Expression = Expression.interpolate(
 /** Grey like an unknown altitude, which is what it is in a gap. */
 private fun gapLayer(id: String, source: String): LineLayer = LineLayer(id, source).withProperties(
     PropertyFactory.lineColor(altitudeColor(GROUND_ALTITUDE)),
-    PropertyFactory.lineWidth(2f),
+    PropertyFactory.lineWidth(GAP_LINE_WIDTH),
     PropertyFactory.lineOpacity(GAP_OPACITY),
-    PropertyFactory.lineDasharray(arrayOf(3f, 2f)),
+    PropertyFactory.lineDasharray(GAP_DASH.toTypedArray()),
     PropertyFactory.lineCap(Property.LINE_CAP_BUTT),
     PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
 )
@@ -2189,7 +2189,7 @@ private fun Style.showHistoryCursor(progress: HistoryProgress, day: HistoryTimel
             lineOf(listOf(piece.from.latitude, piece.to.latitude), listOf(piece.from.longitude, piece.to.longitude))
         ).apply {
             piece.bandFeet?.let { addNumberProperty(PROP_ALTITUDE, it) }
-            addNumberProperty(PROP_WIDTH, if (piece.done) 3f else 2f)
+            addNumberProperty(PROP_WIDTH, if (piece.done) TRAIL_LINE_WIDTH else 2f)
             addNumberProperty(PROP_OPACITY, if (piece.done) 1f else HISTORY_FUTURE_OPACITY)
         }
     }
@@ -2379,14 +2379,9 @@ private const val PROP_WIDTH = "width"
 private const val PROP_CODE = "code"
 private const val PROP_NAME = "name"
 private const val HISTORY_FUTURE_OPACITY = 0.35f
-private const val GAP_OPACITY = 0.8f
 private const val LAST_SEEN_OPACITY = 0.5f
 private val AREA_COLOR = Color.parseColor("#FB8C00")
 private const val AREA_FILL_OPACITY = 0.15f
-
-// counterpart: the disc of ic_map_watch_badge
-private val WATCH_ZONE_COLOR = Color.parseColor("#1565C0")
-private const val WATCH_ZONE_FILL_OPACITY = 0.06f
 
 // Ems from the center, clear of the airport icon of a zone centered on an airport, so a tap on the icon isn't
 // taken by the label

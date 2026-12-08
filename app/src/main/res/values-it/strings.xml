@@ -789,6 +789,23 @@
         <item quantity="other">Mostrati i primi %1$d di %2$d aeromobili</item>
     </plurals>
     <string name="map_open_website_action">Apri su airplanes.live</string>
+    <string name="map_legend_title">Legenda della mappa</string>
+    <string name="map_legend_summary">Cosa significano i colori e i simboli</string>
+    <string name="map_legend_altitude_title">Colori dell’altitudine</string>
+    <string name="map_legend_altitude_text">Gli aeromobili e i loro percorsi sono colorati in base all’altitudine.</string>
+    <string name="map_legend_altitude_and_above_x">%1$s e oltre</string>
+    <string name="map_legend_altitude_ground">A terra o senza altitudine</string>
+    <string name="map_legend_military_title">Militare</string>
+    <string name="map_legend_military_text">Un aeromobile militare.</string>
+    <string name="map_legend_watched_title">Osservato</string>
+    <string name="map_legend_watched_text">Corrisponde a una delle tue osservazioni di aeromobili, voli o squawk.</string>
+    <string name="map_legend_flown_path_title">Percorso volato</string>
+    <string name="map_legend_flown_path_text">Dove ha volato l’aeromobile selezionato, colorato in base alla sua altitudine.</string>
+    <string name="map_legend_no_reception_title">Nessuna ricezione</string>
+    <string name="map_legend_no_reception_text">Collega l’ultima e la successiva posizione note. Il percorso seguito tra le due è sconosciuto.</string>
+    <string name="map_legend_watched_area_title">Area osservata</string>
+    <string name="map_legend_watched_area_text">Un’area che osservi, con la sua etichetta.</string>
+    <string name="map_legend_switch_off_x">%1$s è disattivato</string>
     <string name="map_options_section_display">Visualizzazione</string>
     <string name="map_options_section_selection">Selezione</string>
     <string name="map_options_section_overlays">Sovrapposizioni</string>

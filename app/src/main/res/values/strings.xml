@@ -590,6 +590,32 @@
         <item quantity="other">Showing the first %1$d of %2$d aircraft</item>
     </plurals>
     <string name="map_open_website_action">Open on airplanes.live</string>
+    <!-- Map options row and dialog title, explains what the map's colours and symbols mean -->
+    <string name="map_legend_title">Map legend</string>
+    <string name="map_legend_summary">What the colours and symbols mean</string>
+    <string name="map_legend_altitude_title">Altitude colours</string>
+    <string name="map_legend_altitude_text">Aircraft and their paths are coloured by altitude.</string>
+    <!-- Label at the top of the altitude colour scale, %1$s is an altitude with its unit, e.g. "40,000 ft" -->
+    <string name="map_legend_altitude_and_above_x">%1$s and above</string>
+    <!-- Label of the grey altitude colour -->
+    <string name="map_legend_altitude_ground">On the ground or no altitude</string>
+    <!-- Legend entry for the badge on military aircraft -->
+    <string name="map_legend_military_title">Military</string>
+    <string name="map_legend_military_text">A military aircraft.</string>
+    <!-- Legend entry for the badge on aircraft that match a watch -->
+    <string name="map_legend_watched_title">Watched</string>
+    <string name="map_legend_watched_text">Matches one of your aircraft, flight or squawk watches.</string>
+    <!-- Legend entry for the line behind the selected aircraft -->
+    <string name="map_legend_flown_path_title">Flown path</string>
+    <string name="map_legend_flown_path_text">Where the selected aircraft flew, coloured by its altitude.</string>
+    <!-- Legend entry for the dashed grey line across a stretch where no positions were received -->
+    <string name="map_legend_no_reception_title">No reception</string>
+    <string name="map_legend_no_reception_text">Joins the last and next known positions. The route flown between them is unknown.</string>
+    <!-- Legend entry for the dashed blue outline of a location watch's area -->
+    <string name="map_legend_watched_area_title">Watched area</string>
+    <string name="map_legend_watched_area_text">An area you watch, with its label.</string>
+    <!-- Note under a legend entry whose map option is switched off, %1$s is the option's name, e.g. "Highlight military" -->
+    <string name="map_legend_switch_off_x">%1$s is off</string>
     <string name="map_options_section_display">Display</string>
     <string name="map_options_section_selection">Selection</string>
     <!-- Map options section header, the switches below it draw weather and airspace information over the map -->
