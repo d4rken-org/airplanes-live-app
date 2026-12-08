@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.abs
@@ -49,6 +50,7 @@ class DeviceOrientationProvider @Inject constructor(
             System.currentTimeMillis()
         )
         declinationRad = Math.toRadians(field.declination.toDouble()).toFloat()
+        log(TAG) { "Magnetic declination: ${"%.1f".format(Locale.ROOT, field.declination)}°" }
     }
 
     fun updateDisplayRotation(rotation: Int) {
@@ -75,11 +77,35 @@ class DeviceOrientationProvider @Inject constructor(
         } else {
             log(TAG) { "Fallback: ROTATION_VECTOR only (no gyro)" }
         }
+        gameSensor?.let { log(TAG) { "GAME_ROTATION_VECTOR: ${it.name} (${it.vendor}, v${it.version})" } }
+        rotSensor?.let { log(TAG) { "ROTATION_VECTOR: ${it.name} (${it.vendor}, v${it.version})" } }
 
         val headingFusion = HeadingFusion()
         var latestGameAzimuth = 0f
+        var latestMagAzimuth = Float.NaN
         var hasGameSample = false
         var magAccuracy = SensorManager.SENSOR_STATUS_ACCURACY_HIGH
+        var correctionBlocker: String? = null
+        var correctionStateLogged = false
+        var lastStatusLogNs = 0L
+
+        fun logStatus(timestampNs: Long, headingRad: Float) {
+            if (timestampNs - lastStatusLogNs < STATUS_LOG_INTERVAL_NS) return
+            lastStatusLogNs = timestampNs
+            log(TAG) {
+                when {
+                    useFusion -> "Heading ${deg(headingRad)} (gyro ${deg(latestGameAzimuth)}, " +
+                        "compass ${deg(latestMagAzimuth)}, north offset ${deg(headingFusion.smoothedOffsetRad)}, " +
+                        "declination ${deg(declinationRad)}, compass accuracy ${accuracyName(magAccuracy)}, " +
+                        "north correction ${correctionBlocker ?: "running"})"
+
+                    gameSensor != null -> "Heading ${deg(headingRad)} (gyro only, declination ${deg(declinationRad)})"
+
+                    else -> "Heading ${deg(headingRad)} (compass only, declination ${deg(declinationRad)}, " +
+                        "compass accuracy ${accuracyName(magAccuracy)})"
+                }
+            }
+        }
 
         // Low-pass state for rotation-only fallback
         var prevFallbackAzimuth = Float.NaN
@@ -133,15 +159,17 @@ class DeviceOrientationProvider @Inject constructor(
                         applyZRotation(remappedGame, headingFusion.smoothedOffsetRad)
                         applyZRotation(remappedGame, declinationRad)
 
+                        val heading = headingFromMatrix(remappedGame)
                         trySend(
                             DeviceOrientation(
-                                azimuthRad = headingFromMatrix(remappedGame),
+                                azimuthRad = heading,
                                 pitchRad = pitchFromMatrix(remappedGame),
                                 rollRad = rollFromMatrix(remappedGame),
                                 rotationMatrix = remappedGame.copyOf(),
                                 displayRotation = rotation,
                             )
                         )
+                        logStatus(event.timestamp, heading)
                     }
 
                     Sensor.TYPE_ROTATION_VECTOR -> {
@@ -150,13 +178,17 @@ class DeviceOrientationProvider @Inject constructor(
                         val (axisX, axisY) = axesForRotation(rotation)
                         SensorManager.remapCoordinateSystem(magMatrix, axisX, axisY, remappedMag)
                         val magAzimuth = headingFromMatrix(remappedMag)
+                        latestMagAzimuth = magAzimuth
 
                         if (useFusion) {
-                            if (hasGameSample
-                                && magAccuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM
-                                && abs(remappedMag[10]) < VERTICAL_THRESHOLD
-                            ) {
+                            val blocker = northCorrectionBlocker(hasGameSample, magAccuracy, remappedMag[10])
+                            if (blocker == null) {
                                 headingFusion.update(latestGameAzimuth, magAzimuth, event.timestamp)
+                            }
+                            if (!correctionStateLogged || blocker != correctionBlocker) {
+                                log(TAG) { "North correction ${blocker?.let { "paused: $it" } ?: "running"}" }
+                                correctionBlocker = blocker
+                                correctionStateLogged = true
                             }
                         } else {
                             val rawAzimuth = headingFromMatrix(remappedMag)
@@ -171,21 +203,24 @@ class DeviceOrientationProvider @Inject constructor(
                             applyZRotation(remappedMag, filtered - rawAzimuth)
                             applyZRotation(remappedMag, declinationRad)
 
+                            val heading = headingFromMatrix(remappedMag)
                             trySend(
                                 DeviceOrientation(
-                                    azimuthRad = headingFromMatrix(remappedMag),
+                                    azimuthRad = heading,
                                     pitchRad = pitchFromMatrix(remappedMag),
                                     rollRad = rollFromMatrix(remappedMag),
                                     rotationMatrix = remappedMag.copyOf(),
                                     displayRotation = rotation,
                                 )
                             )
+                            logStatus(event.timestamp, heading)
                         }
                     }
                 }
             }
 
             override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {
+                log(TAG) { "Accuracy of ${sensor.name} (type ${sensor.type}): ${accuracyName(accuracy)}" }
                 if (sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
                     magAccuracy = accuracy
                 }
@@ -212,6 +247,27 @@ class DeviceOrientationProvider @Inject constructor(
         private val TAG = logTag("AR", "DeviceOrientationProvider")
         private const val FALLBACK_ALPHA = 0.15f
         private val VERTICAL_THRESHOLD = cos(Math.toRadians(15.0)).toFloat()
+        private const val STATUS_LOG_INTERVAL_NS = 5_000_000_000L
+
+        internal fun northCorrectionBlocker(hasGameSample: Boolean, magAccuracy: Int, verticalComponent: Float): String? =
+            when {
+                !hasGameSample -> "no gyro sample yet"
+                magAccuracy < SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "compass accuracy ${accuracyName(magAccuracy)}"
+                abs(verticalComponent) >= VERTICAL_THRESHOLD -> "phone lying flat"
+                else -> null
+            }
+
+        internal fun accuracyName(accuracy: Int): String = when (accuracy) {
+            SensorManager.SENSOR_STATUS_NO_CONTACT -> "NO_CONTACT"
+            SensorManager.SENSOR_STATUS_UNRELIABLE -> "UNRELIABLE"
+            SensorManager.SENSOR_STATUS_ACCURACY_LOW -> "LOW"
+            SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "MEDIUM"
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "HIGH"
+            else -> "unknown ($accuracy)"
+        }
+
+        private fun deg(rad: Float): String =
+            if (rad.isNaN()) "n/a" else "%.0f°".format(Locale.ROOT, Math.toDegrees(rad.toDouble()))
 
         internal fun axesForRotation(rotation: Int): Pair<Int, Int> = when (rotation) {
             Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
