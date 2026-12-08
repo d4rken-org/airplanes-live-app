@@ -233,6 +233,7 @@
     <string name="feeder_remove_confirmation_title">Bestätigung</string>
     <string name="feeder_remove_confirmation_message">Diesen Empfänger aus der App entfernen?</string>
     <string name="feeder_notification_channel_title">Empfänger-Monitor</string>
+    <string name="feeder_notification_group_title">Empfänger</string>
     <string name="feeder_options_label">Optionen</string>
     <string name="feeder_startfeeding_msg">Lieferst du noch keine Daten an airplanes.live?\nStarte jetzt, es ist keine Raketenwissenschaft 🚀.</string>
     <string name="feeder_status_header_all_online">Alle Empfänger online</string>
@@ -434,25 +435,36 @@
     <string name="watch_item_x_added">%s zur Merkliste hinzugefügt</string>
     <string name="watch_details_enable_notifications_label">Benachrichtigen, wenn gesichtet</string>
     <string name="watch_notification_channel_title">Merkliste-Alarme</string>
-    <string name="watch_notification_alert_aircraft_title">Flugzeug-Alarm</string>
-    <string name="watch_notification_alert_aircraft_msg">Flugzeug %s wurde gesichtet</string>
-    <string name="watch_notification_alert_flight_title">Rufzeichen-Alarm</string>
     <string name="watch_notification_alert_flight_msg">%s ist in der Luft</string>
-    <string name="watch_notification_alert_squawk_title">Transponder-Alarm</string>
-    <plurals name="watch_notification_alert_squawk_msg">
-        <item quantity="one">Code %1$s wird von %2$d Flugzeug übertragen.</item>
-        <item quantity="other">Code %1$s wird von %2$d Flugzeugen übertragen.</item>
-    </plurals>
-    <string name="watch_notification_alert_location_title">Standort-Alarm</string>
     <plurals name="watch_notification_alert_location_msg">
-        <item quantity="one">%1$d Flugzeug in der Nähe von %2$s gesichtet</item>
-        <item quantity="other">%1$d Flugzeuge in der Nähe von %2$s gesichtet</item>
+        <item quantity="one">%1$d Flugzeug in der Nähe von %2$s</item>
+        <item quantity="other">%1$d Flugzeuge in der Nähe von %2$s</item>
     </plurals>
     <string name="watch_notification_alert_location_single_msg">%1$s in der Nähe von %2$s</string>
     <plurals name="watch_notification_alert_location_more_msg">
         <item quantity="one">%1$s und %2$d weiteres in der Nähe von %3$s</item>
         <item quantity="other">%1$s und %2$d weitere in der Nähe von %3$s</item>
     </plurals>
+    <string name="watch_notification_channel_aircraft_title">Flugzeug-Alarme</string>
+    <string name="watch_notification_channel_flight_title">Rufzeichen-Alarme</string>
+    <string name="watch_notification_channel_location_title">Standort-Alarme</string>
+    <string name="watch_notification_channel_squawk_title">Squawk-Alarme</string>
+    <string name="watch_notification_channel_missed_title">Verpasste Alarme</string>
+    <string name="watch_notification_alert_aircraft_spotted_msg">%s gesichtet</string>
+    <string name="watch_notification_alert_squawk_single_msg">Squawk %1$s: %2$s</string>
+    <plurals name="watch_notification_alert_squawk_more_msg">
+        <item quantity="one">Squawk %1$s: %2$s und %3$d weiteres</item>
+        <item quantity="other">Squawk %1$s: %2$s und %3$d weitere</item>
+    </plurals>
+    <plurals name="watch_notification_alert_squawk_count_msg">
+        <item quantity="one">Squawk %1$s: %2$d Flugzeug</item>
+        <item quantity="other">Squawk %1$s: %2$d Flugzeuge</item>
+    </plurals>
+    <string name="watch_notification_alert_climbing_msg">steigt %s</string>
+    <string name="watch_notification_alert_descending_msg">sinkt %s</string>
+    <string name="watch_notification_alert_track_msg">Kurs %s</string>
+    <string name="watch_notification_alert_squawk_detail_msg">Squawk %s</string>
+    <string name="watch_notification_alert_photo_credit_msg">Foto: %s</string>
     <string name="watch_list_add_watch_type_label_location">Standort (Radius)</string>
     <string name="watch_list_add_location_title">Neue Standortüberwachung</string>
     <string name="watch_list_add_location_msg">Auf Flugzeuge in der Nähe eines Standorts achten.</string>

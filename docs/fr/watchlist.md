@@ -4,7 +4,7 @@ description: "Surveillez des aéronefs, des vols, des codes squawk et des zones,
 permalink: /fr/watchlist
 translation_key: watchlist
 lang: fr
-source_hash: b6d2bf1f3c82eaa6
+source_hash: 633654381b442165
 ---
 # Liste de surveillance et alertes
 {: #watchlist }
@@ -43,9 +43,11 @@ Les notifications sont désactivées pour une nouvelle surveillance. Ouvrez la s
 
 Vous recevez une notification quand une surveillance passe de rien à quelque chose : un aéronef est repéré, un indicatif est en vol, un code squawk est émis ou des aéronefs apparaissent dans votre zone. La notification ne se répète que si la surveillance n’a rien vu entre-temps. Si quelque chose correspond déjà lors de la toute première vérification de la surveillance, cette première correspondance ne déclenche pas de notification.
 
-Quand de nombreuses alertes arrivent en même temps, l’application en affiche quelques-unes et résume les autres sous « Alertes de liste de surveillance manquées ». Appuyez sur une notification pour ouvrir sa surveillance.
+Une alerte affiche le type, l’immatriculation, l’altitude et la vitesse de l’aéronef quand ils sont connus, ainsi qu’une photo avec le nom de son photographe quand il y en a une. Si l’alerte identifie un aéronef, appuyez dessus pour afficher cet aéronef sur la carte.
 
-Les alertes utilisent le canal de notification « Alertes de liste de surveillance ». Android doit autoriser les notifications de l’application. Voir [Je ne reçois pas d’alertes](/fr/faq#no-alerts).
+Quand de nombreuses alertes arrivent en même temps, l’application en affiche quelques-unes et résume les autres sous « Alertes de liste de surveillance manquées ». Appuyez sur ce résumé pour ouvrir la liste de surveillance.
+
+Les alertes utilisent le groupe de canaux de notification « Alertes de liste de surveillance », avec un canal par type de surveillance : « Alertes d’aéronef », « Alertes d’indicatif », « Alertes de position » et « Alertes squawk ». Le résumé utilise le canal « Alertes manquées ». Android doit autoriser les notifications de l’application. Voir [Je ne reçois pas d’alertes](/fr/faq#no-alerts).
 
 ## Fréquence de synchronisation
 {: #interval }

@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class WatchRoomDbMigrationTest {
 
     @Test
-    fun `migrate 3 to 10`() {
+    fun `migrate 3 to 11`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.deleteDatabase(TEST_DB)
 
@@ -63,6 +63,7 @@ class WatchRoomDbMigrationTest {
                 WatchDatabase.MIGRATION_7_8,
                 WatchDatabase.MIGRATION_8_9,
                 WatchDatabase.MIGRATION_9_10,
+                WatchDatabase.MIGRATION_10_11,
             )
             .build()
 
@@ -98,7 +99,7 @@ class WatchRoomDbMigrationTest {
     }
 
     @Test
-    fun `migrate 6 to 10`() {
+    fun `migrate 6 to 11`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.deleteDatabase(TEST_DB)
 
@@ -143,6 +144,7 @@ class WatchRoomDbMigrationTest {
                 WatchDatabase.MIGRATION_7_8,
                 WatchDatabase.MIGRATION_8_9,
                 WatchDatabase.MIGRATION_9_10,
+                WatchDatabase.MIGRATION_10_11,
             )
             .build()
 
@@ -192,7 +194,7 @@ class WatchRoomDbMigrationTest {
     }
 
     @Test
-    fun `migrate 8 to 10 drops the app's own history and keeps every watch`() {
+    fun `migrate 8 to 11 drops the app's own history and keeps every watch`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.deleteDatabase(TEST_DB)
 
@@ -255,7 +257,7 @@ class WatchRoomDbMigrationTest {
         }
 
         val roomDb = Room.databaseBuilder(context, WatchRoomDb::class.java, TEST_DB)
-            .addMigrations(WatchDatabase.MIGRATION_8_9, WatchDatabase.MIGRATION_9_10)
+            .addMigrations(WatchDatabase.MIGRATION_8_9, WatchDatabase.MIGRATION_9_10, WatchDatabase.MIGRATION_10_11)
             .build()
         val db = roomDb.openHelper.writableDatabase
 
@@ -272,7 +274,7 @@ class WatchRoomDbMigrationTest {
                 val kept = row - DROPPED_CHECK_COLUMNS.toSet()
                 // No watch had an altitude band before
                 val banded = if (table == "watch_base") kept + NO_ALTITUDE_BAND else kept
-                banded + NO_CALLSIGNS[table].orEmpty()
+                banded + NO_CALLSIGNS[table].orEmpty() + NO_AIRCRAFT[table].orEmpty()
             }
             db.query("SELECT * FROM `$table` ORDER BY 1").use { it.rows() } shouldBe expected
         }
@@ -317,7 +319,7 @@ class WatchRoomDbMigrationTest {
     }
 
     @Test
-    fun `migrate 9 to 10 keeps every row and knows no callsign yet`() {
+    fun `migrate 9 to 11 keeps every row and knows no callsign yet`() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         context.deleteDatabase(TEST_DB)
 
@@ -360,7 +362,7 @@ class WatchRoomDbMigrationTest {
         }
 
         val roomDb = Room.databaseBuilder(context, WatchRoomDb::class.java, TEST_DB)
-            .addMigrations(WatchDatabase.MIGRATION_9_10)
+            .addMigrations(WatchDatabase.MIGRATION_9_10, WatchDatabase.MIGRATION_10_11)
             .build()
         val db = roomDb.openHelper.writableDatabase
 
@@ -369,9 +371,79 @@ class WatchRoomDbMigrationTest {
         }
         V9_TABLES.forEach { table ->
             before.getValue(table).size shouldBe 1
-            val expected = before.getValue(table).map { it + NO_CALLSIGNS[table].orEmpty() }
+            val expected = before.getValue(table).map {
+                it + NO_CALLSIGNS[table].orEmpty() + NO_AIRCRAFT[table].orEmpty()
+            }
             db.query("SELECT * FROM `$table` ORDER BY 1").use { it.rows() } shouldBe expected
         }
+
+        roomDb.close()
+    }
+
+    @Test
+    fun `migrate 10 to 11 keeps every row and knows no aircraft snapshot yet`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.deleteDatabase(TEST_DB)
+
+        val dbPath = context.getDatabasePath(TEST_DB)
+        dbPath.parentFile?.mkdirs()
+
+        val before = SQLiteDatabase.openOrCreateDatabase(dbPath, null).use { db ->
+            V10_SCHEMA.forEach { db.execSQL(it) }
+            db.execSQL(CREATE_ROOM_MASTER)
+            db.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '$V10_IDENTITY_HASH')")
+            db.execSQL(
+                "INSERT INTO watch_base (id, created_at, type, notification_enabled, user_note, location_latitude, " +
+                        "location_longitude, location_radius, location_min_altitude_ft, location_max_altitude_ft, " +
+                        "definition_revision, local_generation) " +
+                        "VALUES ('watch-l', 4000, 'location', 1, 'home', 50.11, 8.68, 2500.5, 1000, NULL, 4, 7)"
+            )
+            db.execSQL("INSERT INTO watch_location (id, label) VALUES ('watch-l', 'Frankfurt')")
+            db.execSQL(
+                "INSERT INTO watch_server_state (watch_id, installation_id, server_watch_id, server_revision, upload_state, " +
+                        "sent_generation, acked_definition_revision, status, presence, event_seq, last_seen_at, " +
+                        "last_seen_aircraft_id, last_seen_callsign, last_match_seq, last_match_at, " +
+                        "last_match_aircraft_ids, last_match_total, updated_at) " +
+                        "VALUES ('watch-l', 'installation-a', 'server-l', 3, 'synced', 7, 4, 'active', 'present', 9, " +
+                        "4400, '3c65a3', 'DLH4AB', 9, 4300, '3c65a3', 1, 4600)"
+            )
+            db.execSQL(
+                "INSERT INTO watch_notification_outbox (id, installation_id, kind, watch_id, event_seq, aircraft_ids, " +
+                        "total_matching, observed_at, callsign, created_at) " +
+                        "VALUES ('event:9', 'installation-a', 'individual', 'watch-l', 9, '3c65a3,4b1805', 2, 4300, " +
+                        "'DLH4AB', 4600)"
+            )
+            db.execSQL(
+                "INSERT INTO watch_notification_outbox (id, installation_id, kind, observed_at, summary_count, " +
+                        "summary_watch_ids, created_at) " +
+                        "VALUES ('summary:run-1', 'installation-a', 'summary', 4200, 3, 'watch-l', 4500)"
+            )
+            db.execSQL(
+                "INSERT INTO watch_server_rollups (server_watch_id, revision, hour, source, watch_id, installation_id, seq, " +
+                        "evaluation_basis, aircraft_count, coverage, covered_minutes, is_final, last_seen_at, " +
+                        "last_seen_aircraft_id, last_seen_callsign) " +
+                        "VALUES ('server-l', 3, 3600000, 'live', 'watch-l', 'installation-a', 2, 'recent_messages', 1, " +
+                        "'partial', 30, 0, 4400, '3c65a3', 'DLH4AB')"
+            )
+            db.version = 10
+            V9_TABLES.associateWith { table -> db.rawQuery("SELECT * FROM `$table` ORDER BY 1", null).use { it.rows() } }
+        }
+
+        val roomDb = Room.databaseBuilder(context, WatchRoomDb::class.java, TEST_DB)
+            .addMigrations(WatchDatabase.MIGRATION_10_11)
+            .build()
+        val db = roomDb.openHelper.writableDatabase
+
+        db.columnsOf("watch_notification_outbox") shouldContain "aircraft"
+        before.getValue("watch_notification_outbox").size shouldBe 2
+        V9_TABLES.forEach { table ->
+            before.getValue(table).isNotEmpty() shouldBe true
+            val expected = before.getValue(table).map { it + NO_AIRCRAFT[table].orEmpty() }
+            db.query("SELECT * FROM `$table` ORDER BY 1").use { it.rows() } shouldBe expected
+        }
+        db.query("SELECT aircraft FROM watch_notification_outbox").use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.isNull(0)) }
+        } shouldBe listOf(true, true)
 
         roomDb.close()
     }
@@ -405,6 +477,7 @@ class WatchRoomDbMigrationTest {
         private const val V6_IDENTITY_HASH = "ee67f457dbf58f9800697d7194c0186f"
         private const val V8_IDENTITY_HASH = "f087fd37c6800d077203e4dc6a2cf3b2"
         private const val V9_IDENTITY_HASH = "93292f23f7372e952431ddcee1487061"
+        private const val V10_IDENTITY_HASH = "a961cb432ad4a89777f17de67f08601f"
 
         private val DROPPED_BASE_COLUMNS = listOf("priority", "enabled", "paused_over_limit")
         private val NO_ALTITUDE_BAND = mapOf("location_min_altitude_ft" to null, "location_max_altitude_ft" to null)
@@ -413,6 +486,7 @@ class WatchRoomDbMigrationTest {
             "watch_server_rollups" to mapOf("last_seen_callsign" to null),
             "watch_notification_outbox" to mapOf("callsign" to null),
         )
+        private val NO_AIRCRAFT = mapOf("watch_notification_outbox" to mapOf("aircraft" to null))
         private val V9_TABLES = listOf(
             "watch_base",
             "watch_location",
@@ -494,6 +568,25 @@ class WatchRoomDbMigrationTest {
             "CREATE INDEX IF NOT EXISTS `index_watch_server_events_server_watch_id_revision` ON `watch_server_events` (`server_watch_id`, `revision`)",
             "CREATE TABLE IF NOT EXISTS `watch_notification_outbox` (`id` TEXT NOT NULL, `installation_id` TEXT NOT NULL, `kind` TEXT NOT NULL, `watch_id` TEXT, `event_seq` INTEGER, `aircraft_ids` TEXT, `total_matching` INTEGER, `observed_at` INTEGER, `summary_count` INTEGER NOT NULL DEFAULT 0, `summary_watch_ids` TEXT, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
             "CREATE TABLE IF NOT EXISTS `watch_server_rollups` (`server_watch_id` TEXT NOT NULL, `revision` INTEGER NOT NULL, `hour` INTEGER NOT NULL, `source` TEXT NOT NULL, `watch_id` TEXT NOT NULL, `installation_id` TEXT NOT NULL, `seq` INTEGER NOT NULL, `evaluation_basis` TEXT NOT NULL, `aircraft_count` INTEGER NOT NULL, `coverage` TEXT NOT NULL, `covered_minutes` INTEGER, `is_final` INTEGER NOT NULL, `last_seen_at` INTEGER, `last_seen_aircraft_id` TEXT, PRIMARY KEY(`server_watch_id`, `revision`, `hour`, `source`))",
+            "CREATE INDEX IF NOT EXISTS `index_watch_server_rollups_watch_id_hour` ON `watch_server_rollups` (`watch_id`, `hour`)",
+            "CREATE INDEX IF NOT EXISTS `index_watch_server_rollups_hour` ON `watch_server_rollups` (`hour`)",
+        )
+
+        /** As Room created it, copied from schemas/.../WatchRoomDb/10.json. */
+        private val V10_SCHEMA = listOf(
+            "CREATE TABLE IF NOT EXISTS `watch_base` (`id` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `type` TEXT NOT NULL, `notification_enabled` INTEGER NOT NULL, `user_note` TEXT NOT NULL, `location_latitude` REAL, `location_longitude` REAL, `location_radius` REAL, `location_min_altitude_ft` INTEGER, `location_max_altitude_ft` INTEGER, `definition_revision` INTEGER NOT NULL DEFAULT 0, `local_generation` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `watch_flight` (`id` TEXT NOT NULL, `callsign` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`id`) REFERENCES `watch_base`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE TABLE IF NOT EXISTS `watch_squawk` (`id` TEXT NOT NULL, `code` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`id`) REFERENCES `watch_base`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE TABLE IF NOT EXISTS `watch_aircraft` (`id` TEXT NOT NULL, `hex_code` TEXT NOT NULL, `last_registration` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`id`) REFERENCES `watch_base`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE TABLE IF NOT EXISTS `watch_location` (`id` TEXT NOT NULL, `label` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`id`) REFERENCES `watch_base`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE TABLE IF NOT EXISTS `watch_server_state` (`watch_id` TEXT NOT NULL, `installation_id` TEXT NOT NULL, `server_watch_id` TEXT, `server_revision` INTEGER, `upload_state` TEXT NOT NULL, `sent_generation` INTEGER, `acked_definition_revision` INTEGER, `status` TEXT, `pause_reason` TEXT, `presence` TEXT, `event_seq` INTEGER NOT NULL DEFAULT 0, `last_seen_at` INTEGER, `last_seen_aircraft_id` TEXT, `last_seen_callsign` TEXT, `backfill` TEXT, `last_match_seq` INTEGER, `last_match_at` INTEGER, `last_match_aircraft_ids` TEXT, `last_match_total` INTEGER, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`watch_id`))",
+            "CREATE TABLE IF NOT EXISTS `watch_server_tombstones` (`watch_id` TEXT NOT NULL, `installation_id` TEXT NOT NULL, `deleted_at` INTEGER NOT NULL, PRIMARY KEY(`watch_id`))",
+            "CREATE TABLE IF NOT EXISTS `watch_server_sync` (`installation_id` TEXT NOT NULL, `list_revision` INTEGER, `list_state` TEXT, `event_cursor` INTEGER, `rollup_cursor` INTEGER, `phase` TEXT NOT NULL, `last_poll_at` INTEGER, `uploads_not_before` INTEGER, `events_not_before` INTEGER, `rollups_not_before` INTEGER, `poll_run_id` TEXT, `poll_run_individual` INTEGER NOT NULL DEFAULT 0, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`installation_id`))",
+            "CREATE TABLE IF NOT EXISTS `watch_server_events` (`seq` INTEGER NOT NULL, `installation_id` TEXT NOT NULL, `kind` TEXT NOT NULL, `observed_at` INTEGER NOT NULL, `server_watch_id` TEXT, `watch_id` TEXT, `revision` INTEGER, `aircraft_ids` TEXT, `total_matching` INTEGER, `gap_from` INTEGER, `gap_until` INTEGER, `received_at` INTEGER NOT NULL, PRIMARY KEY(`seq`))",
+            "CREATE INDEX IF NOT EXISTS `index_watch_server_events_observed_at` ON `watch_server_events` (`observed_at`)",
+            "CREATE INDEX IF NOT EXISTS `index_watch_server_events_server_watch_id_revision` ON `watch_server_events` (`server_watch_id`, `revision`)",
+            "CREATE TABLE IF NOT EXISTS `watch_notification_outbox` (`id` TEXT NOT NULL, `installation_id` TEXT NOT NULL, `kind` TEXT NOT NULL, `watch_id` TEXT, `event_seq` INTEGER, `aircraft_ids` TEXT, `total_matching` INTEGER, `observed_at` INTEGER, `callsign` TEXT, `summary_count` INTEGER NOT NULL DEFAULT 0, `summary_watch_ids` TEXT, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `watch_server_rollups` (`server_watch_id` TEXT NOT NULL, `revision` INTEGER NOT NULL, `hour` INTEGER NOT NULL, `source` TEXT NOT NULL, `watch_id` TEXT NOT NULL, `installation_id` TEXT NOT NULL, `seq` INTEGER NOT NULL, `evaluation_basis` TEXT NOT NULL, `aircraft_count` INTEGER NOT NULL, `coverage` TEXT NOT NULL, `covered_minutes` INTEGER, `is_final` INTEGER NOT NULL, `last_seen_at` INTEGER, `last_seen_aircraft_id` TEXT, `last_seen_callsign` TEXT, PRIMARY KEY(`server_watch_id`, `revision`, `hour`, `source`))",
             "CREATE INDEX IF NOT EXISTS `index_watch_server_rollups_watch_id_hour` ON `watch_server_rollups` (`watch_id`, `hour`)",
             "CREATE INDEX IF NOT EXISTS `index_watch_server_rollups_hour` ON `watch_server_rollups` (`hour`)",
         )

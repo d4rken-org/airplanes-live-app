@@ -24,6 +24,8 @@ import eu.darken.apl.server.api.WatchUpsertRequest
 import eu.darken.apl.server.api.retryAfter
 import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.watch.core.WatchId
+import eu.darken.apl.watch.core.alerts.WatchAlertAircraft
+import eu.darken.apl.watch.core.alerts.toAlertAircraft
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity
 import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity.Companion.KIND_INDIVIDUAL
@@ -320,6 +322,7 @@ class WatchListSync @Inject constructor(
                         row.totalMatching ?: aircraftIds.size,
                         row.observedAt,
                         row.callsign,
+                        row.aircraft?.let { WatchAlertAircraft.decodeOrNull(it) },
                     )
                 }
 
@@ -513,6 +516,7 @@ class WatchListSync @Inject constructor(
                     observedAt = candidate.observedAt,
                     callsign = event.callsign,
                     createdAt = now,
+                    aircraft = event.aircraft?.toAlertAircraft()?.encode(),
                 )
             }.toMutableList()
             if (classification.summarized.isNotEmpty()) {

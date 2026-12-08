@@ -58,14 +58,15 @@ class UnitFormatter(
         AircraftUnits.IMPERIAL -> Quantity(format(knots * MPH_PER_KNOT), UnitSymbol.MILES_PER_HOUR)
     }
 
-    fun verticalRate(feetPerMinute: Int): Quantity = when (aircraftUnits) {
+    /** Without [signed], a climb has no plus, for text that words the direction itself. */
+    fun verticalRate(feetPerMinute: Int, signed: Boolean = true): Quantity = when (aircraftUnits) {
         AircraftUnits.METRIC -> Quantity(
-            format(feetPerMinute * METERS_PER_SECOND_PER_FPM, fractionDigits = 1, signed = true),
+            format(feetPerMinute * METERS_PER_SECOND_PER_FPM, fractionDigits = 1, signed = signed),
             UnitSymbol.METERS_PER_SECOND,
         )
 
         AircraftUnits.AVIATION, AircraftUnits.IMPERIAL -> Quantity(
-            format(feetPerMinute.toDouble(), signed = true),
+            format(feetPerMinute.toDouble(), signed = signed),
             UnitSymbol.FEET_PER_MINUTE,
         )
     }

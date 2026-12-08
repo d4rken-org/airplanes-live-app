@@ -4,7 +4,7 @@ description: "Beobachte Flugzeuge, Flüge, Squawk-Codes und Bereiche und erhalte
 permalink: /de/watchlist
 translation_key: watchlist
 lang: de
-source_hash: b6d2bf1f3c82eaa6
+source_hash: 633654381b442165
 ---
 # Merkliste und Alarme
 {: #watchlist }
@@ -43,9 +43,11 @@ Bei einer neuen Beobachtung sind Benachrichtigungen aus. Öffne die Beobachtung 
 
 Du bekommst eine Benachrichtigung, wenn es für eine Beobachtung nach einer Phase ohne Treffer wieder einen Treffer gibt: Ein Flugzeug wird entdeckt, ein Rufzeichen ist in der Luft, ein Squawk-Code wird gesendet oder Flugzeuge tauchen in deinem Bereich auf. Die Benachrichtigung wiederholt sich erst, wenn die Beobachtung zwischendurch nichts gesehen hat. Passt bei der allerersten Prüfung einer Beobachtung schon etwas, bleibt dieser erste Treffer stumm.
 
-Wenn viele Alarme auf einmal eintreffen, zeigt die App ein paar davon und fasst den Rest als „Verpasste Beobachtungs-Alarme“ zusammen. Tippe auf eine Benachrichtigung, um ihre Beobachtung zu öffnen.
+Ein Alarm zeigt Typ, Registrierung, Höhe und Geschwindigkeit des Flugzeugs, sofern bekannt, und ein Foto mit dem Namen des Fotografen, falls es eines gibt. Wenn der Alarm ein bestimmtes Flugzeug nennt, tippe darauf, um es auf der Karte zu öffnen.
 
-Alarme nutzen den Benachrichtigungskanal „Merkliste-Alarme“. Android muss Benachrichtigungen für die App erlauben. Siehe [Ich bekomme keine Alarme](/de/faq#no-alerts).
+Wenn viele Alarme auf einmal eintreffen, zeigt die App ein paar davon und fasst den Rest als „Verpasste Beobachtungs-Alarme“ zusammen. Tippe auf die Zusammenfassung, um die Merkliste zu öffnen.
+
+Alarme nutzen die Benachrichtigungskanal-Gruppe „Merkliste-Alarme“ mit einem Kanal pro Beobachtungstyp: „Flugzeug-Alarme“, „Rufzeichen-Alarme“, „Standort-Alarme“ und „Squawk-Alarme“. Die Zusammenfassung nutzt den Kanal „Verpasste Alarme“. Android muss Benachrichtigungen für die App erlauben. Siehe [Ich bekomme keine Alarme](/de/faq#no-alerts).
 
 ## Wie oft die App synchronisiert
 {: #interval }

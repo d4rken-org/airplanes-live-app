@@ -42,9 +42,11 @@ Notifications are off for a new watch. Open the watch and tap **Notify: off** to
 
 You get a notification when a watch goes from nothing to something: an aircraft is spotted, a callsign is airborne, a squawk code is being transmitted, or aircraft show up in your area. The notification repeats only after the watch has seen nothing in between. If something already matches when the watch is checked for the very first time, that first match stays quiet.
 
-When many alerts come in at once, the app shows a few and sums up the rest as "Missed watchlist alerts". Tap a notification to open its watch.
+An alert shows the aircraft's type, registration, altitude and speed when they are known, and a photo with its photographer when there is one. If the alert identifies an aircraft, tap it to open the map on that aircraft.
 
-Alerts use the "Watchlist alerts" notification channel. Android must allow notifications for the app. See [I don't get alerts](/faq#no-alerts).
+When many alerts come in at once, the app shows a few and sums up the rest as "Missed watchlist alerts". Tap the summary to open the Watchlist.
+
+Alerts use the "Watchlist alerts" notification channel group, with one channel per watch type: "Aircraft alerts", "Callsign alerts", "Location alerts" and "Squawk alerts". The summary uses the "Missed alerts" channel. Android must allow notifications for the app. See [I don't get alerts](/faq#no-alerts).
 
 ## How often the app syncs
 {: #interval }

@@ -4,7 +4,7 @@ description: "Risposte su avvisi mancanti, quote giornaliere, accesso a posizion
 permalink: /it/faq
 translation_key: faq
 lang: it
-source_hash: 326a154b09cc6cfc
+source_hash: 09314398100be027
 ---
 # FAQ e risoluzione dei problemi
 {: #faq }
@@ -15,7 +15,7 @@ source_hash: 326a154b09cc6cfc
 Controlla questi punti nell’ordine:
 
 1. **La notifica è attiva.** Le nuove osservazioni partono con le notifiche disattivate. Apri l’osservazione e passa da **Notifica: disattiva** a **Notifica: attiva**.
-2. **Android consente le notifiche dell’app.** Apri le impostazioni di Android › **App** › **airplanes.live** › **Notifiche**, consentile e controlla che il canale "Avvisi lista di osservazione" sia attivo.
+2. **Android consente le notifiche dell’app.** Apri le impostazioni di Android › **App** › **airplanes.live** › **Notifiche**, consentile e controlla che il canale del tipo di osservazione sia attivo. Nel gruppo "Avvisi lista di osservazione" sono "Avvisi aeromobile", "Avvisi nominativo", "Avvisi posizione" e "Avvisi squawk".
 3. **L’osservazione viene controllata.** Nella Lista di osservazione, un’osservazione contrassegnata come "Non controllata, oltre il limite" supera il limite del piano gratuito. Vedi [Limiti](/it/watchlist#limits). Un’osservazione contrassegnata come "In attesa del server", o una lista che mostra "Le osservazioni non sono monitorate al momento", non viene controllata finché l’app non raggiunge il server.
 4. **È comparso qualcosa di nuovo.** Un avviso arriva quando un’osservazione passa da niente a qualcosa. Se un aeromobile corrispondeva già la prima volta che l’osservazione è stata controllata, quella corrispondenza resta silenziosa. L’avviso successivo arriva dopo che è scomparso ed è ricomparso.
 5. **Android lascia girare l’app in background.** L’app scarica gli avvisi quando si sincronizza con il server. La frequenza dipende da **Impostazioni** › **Generale** › **Sincronizzazione in background**, da circa ogni 15 minuti a circa ogni 6 ore. Le funzioni di risparmio energetico possono ritardare ulteriormente la sincronizzazione. Se gli avvisi arrivano in ritardo, imposta l’utilizzo della batteria dell’app su **Senza restrizioni** nelle impostazioni dell’app di Android.

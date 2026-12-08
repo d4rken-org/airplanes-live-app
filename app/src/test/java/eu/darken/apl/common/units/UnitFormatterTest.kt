@@ -140,6 +140,13 @@ class UnitFormatterTest : BaseTest() {
         }
 
         @Test
+        fun `unsigned climb has no plus sign`() {
+            formatter().verticalRate(1_200, signed = false) shouldBe Quantity("1,200", UnitSymbol.FEET_PER_MINUTE)
+            formatter(AircraftUnits.METRIC).verticalRate(1_200, signed = false) shouldBe
+                    Quantity("6.1", UnitSymbol.METERS_PER_SECOND)
+        }
+
+        @Test
         fun `a rate that rounds to zero shows no sign`() {
             // 5 ft/min is 0.025 m/s
             formatter(AircraftUnits.METRIC).verticalRate(-5).number shouldBe "0.0"

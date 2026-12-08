@@ -89,6 +89,22 @@ data class WatchEvent(
     val callsign: String? = null,
     val gapFrom: Long? = null,
     val gapUntil: Long? = null,
+    val aircraft: WatchEventAircraft? = null,
+)
+
+/** Describes the first of [WatchEvent.aircraftIds] at the moment of the match. */
+@Serializable
+data class WatchEventAircraft(
+    val registration: String? = null,
+    val aircraftType: String? = null,
+    val operator: String? = null,
+    val squawk: String? = null,
+    val emergency: String? = null,
+    val altitudeFeet: Double? = null,
+    val onGround: Boolean? = null,
+    val groundSpeedKnots: Double? = null,
+    val verticalRateFeetPerMinute: Double? = null,
+    val trackDegrees: Double? = null,
 )
 
 @Serializable

@@ -18,6 +18,7 @@ import eu.darken.apl.server.api.ServerEndpoint
 import eu.darken.apl.server.api.TierPolicy
 import eu.darken.apl.server.api.Usage
 import eu.darken.apl.server.api.WatchEvent
+import eu.darken.apl.server.api.WatchEventAircraft
 import eu.darken.apl.server.api.WatchEventsResponse
 import eu.darken.apl.server.api.WatchListLimits
 import eu.darken.apl.server.api.WatchListResponse
@@ -27,6 +28,7 @@ import eu.darken.apl.server.api.WatchRollup
 import eu.darken.apl.server.api.WatchRollupsResponse
 import eu.darken.apl.server.api.WatchUpsertRequest
 import eu.darken.apl.server.session.SessionManager
+import eu.darken.apl.watch.core.alerts.WatchAlertAircraft
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity
 import eu.darken.apl.watch.core.db.server.WatchServerRollupEntity
@@ -938,7 +940,9 @@ class WatchListSyncTest {
             lastMatchTotal shouldBe 1
         }
         coVerify(exactly = 1) {
-            alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, NOW.minus(Duration.ofMinutes(1)), null)
+            alerts.postAlert(
+                match { it.id == watch.id }, listOf("3C65A3"), 1, NOW.minus(Duration.ofMinutes(1)), null, any(),
+            )
         }
         coVerify(exactly = 0) { alerts.postSummary(any(), any()) }
         db.server.getOutbox().shouldBeEmpty()
@@ -979,7 +983,7 @@ class WatchListSyncTest {
             listRevision shouldBe fake.revision
             eventCursor shouldBe matched.seq
         }
-        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any()) }
+        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), any()) }
     }
 
     @Test
@@ -996,7 +1000,7 @@ class WatchListSyncTest {
             lastMatchSeq shouldBe null
         }
         syncState().eventCursor shouldBe stale.seq
-        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -1020,7 +1024,7 @@ class WatchListSyncTest {
             eventSeq shouldBe 0L
             lastMatchSeq shouldBe null
         }
-        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -1036,7 +1040,7 @@ class WatchListSyncTest {
             lastMatchSeq shouldBe matched.seq
         }
         db.server.getOutbox().shouldBeEmpty()
-        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { alerts.postSummary(any(), any()) }
     }
 
@@ -1044,7 +1048,7 @@ class WatchListSyncTest {
     fun `an alert that failed to post after its commit is posted by the next run`() = runBlocking<Unit> {
         val (watch) = synced("3C65A3")
         var posts = 0
-        coEvery { alerts.postAlert(any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any()) } coAnswers {
             if (++posts == 1) throw IllegalStateException("killed while posting")
         }
         val matched = fake.event("matched", remoteOf(watch))
@@ -1057,14 +1061,14 @@ class WatchListSyncTest {
         sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
 
         db.server.getOutbox().shouldBeEmpty()
-        coVerify(exactly = 2) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any()) }
+        coVerify(exactly = 2) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), any()) }
     }
 
     @Test
     fun `a match's callsign is kept in the outbox and handed to the alert`() = runBlocking<Unit> {
         val (watch) = synced("3C65A3")
         var posts = 0
-        coEvery { alerts.postAlert(any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any()) } coAnswers {
             if (++posts == 1) throw IllegalStateException("killed while posting")
         }
         val matched = fake.event("matched", remoteOf(watch), aircraftIds = listOf("3C65A3", "4B1805"), callsign = "DLH4AB")
@@ -1081,7 +1085,7 @@ class WatchListSyncTest {
 
         db.server.getOutbox().shouldBeEmpty()
         coVerify(exactly = 2) {
-            alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3", "4B1805"), 2, any(), "DLH4AB")
+            alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3", "4B1805"), 2, any(), "DLH4AB", any())
         }
     }
 
@@ -1092,7 +1096,96 @@ class WatchListSyncTest {
 
         sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
 
-        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), null) }
+        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), null, any()) }
+    }
+
+    @Test
+    fun `a match's aircraft snapshot is kept in the outbox and handed to the alert`() = runBlocking<Unit> {
+        val (watch) = synced("3C65A3")
+        var posts = 0
+        coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any()) } coAnswers {
+            if (++posts == 1) throw IllegalStateException("killed while posting")
+        }
+        fake.event(
+            "matched",
+            remoteOf(watch),
+            aircraft = WatchEventAircraft(
+                registration = "D-AIBL",
+                aircraftType = "A319",
+                operator = "",
+                squawk = "7700",
+                emergency = "general",
+                altitudeFeet = 35_012.6,
+                onGround = false,
+                groundSpeedKnots = 451.5,
+                verticalRateFeetPerMinute = -640.4,
+                trackDegrees = 271.3,
+            ),
+        )
+        val expected = WatchAlertAircraft(
+            registration = "D-AIBL",
+            aircraftType = "A319",
+            operator = null,
+            squawk = "7700",
+            emergency = "general",
+            altitudeFt = 35_013,
+            onGround = false,
+            groundSpeedKt = 451.5,
+            verticalRateFpm = -640,
+            trackDeg = 271.3,
+        )
+
+        sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        db.server.getOutbox().single().aircraft.shouldNotBeNull()
+
+        sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        db.server.getOutbox().shouldBeEmpty()
+        coVerify(exactly = 2) {
+            alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), expected)
+        }
+    }
+
+    @Test
+    fun `a match without an aircraft snapshot alerts without one`() = runBlocking<Unit> {
+        val (watch) = synced("3C65A3")
+        fake.event("matched", remoteOf(watch))
+
+        sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), null) }
+    }
+
+    @Test
+    fun `an outbox row with an undecodable aircraft snapshot alerts without it and is removed`() = runBlocking<Unit> {
+        val (watch) = synced("3C65A3")
+        val snapshot = WatchAlertAircraft(registration = "D-AIBL", altitudeFt = 35_000)
+        fun row(seq: Long, aircraft: String, observedAt: Instant) = WatchNotificationOutboxEntity(
+            id = WatchNotificationOutboxEntity.individualId(seq),
+            installationId = INSTALLATION_A,
+            kind = WatchNotificationOutboxEntity.KIND_INDIVIDUAL,
+            watchId = watch.id,
+            eventSeq = seq,
+            aircraftIds = "3C65A3",
+            totalMatching = 1,
+            observedAt = observedAt,
+            createdAt = NOW,
+            aircraft = aircraft,
+        )
+        val garbageAt = NOW.minusSeconds(60)
+        db.server.upsertOutbox(listOf(row(101, "{not json", garbageAt), row(102, snapshot.encode(), NOW)))
+
+        sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        coVerify(exactly = 2) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), any()) }
+        coVerify(exactly = 1) {
+            alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, garbageAt, any(), null)
+        }
+        coVerify(exactly = 1) {
+            alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, NOW, any(), snapshot)
+        }
+        db.server.getOutbox().shouldBeEmpty()
     }
 
     @Test
@@ -1108,7 +1201,7 @@ class WatchListSyncTest {
         sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
 
         coVerify(exactly = 1) { alerts.postSummary(sightings = 1, watches = 1) }
-        coVerify(exactly = 1) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         db.server.getState(watch.id)!!.apply {
             presence shouldBe "present"
             lastMatchSeq shouldBe recent.seq
@@ -1134,9 +1227,9 @@ class WatchListSyncTest {
 
         sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
 
-        coVerify(exactly = 3) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 3) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         watches.forEach { watch ->
-            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any()) }
+            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any(), any()) }
         }
         coVerify(exactly = 0) { alerts.postSummary(any(), any()) }
         db.server.getOutbox().shouldBeEmpty()
@@ -1148,7 +1241,7 @@ class WatchListSyncTest {
 
         sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
 
-        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { alerts.postSummary(sightings = 3, watches = 3) }
         db.server.getOutbox().shouldBeEmpty()
     }
@@ -1163,9 +1256,9 @@ class WatchListSyncTest {
         sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
 
         eventPolls(before) shouldBe listOf(0L, matches[3].seq)
-        coVerify(exactly = 5) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 5) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         watches.take(5).forEach { watch ->
-            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any()) }
+            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any(), any()) }
         }
         coVerify(exactly = 1) { alerts.postSummary(sightings = 2, watches = 2) }
         syncState().apply {
@@ -1200,9 +1293,9 @@ class WatchListSyncTest {
 
         sync.run("resume") shouldBe WatchListSync.Result.Done(moreWork = false)
 
-        coVerify(exactly = 5) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 5) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         watches.take(5).forEach { watch ->
-            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any()) }
+            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any(), any()) }
         }
         coVerify(exactly = 1) { alerts.postSummary(sightings = 2, watches = 2) }
         db.server.getOutbox().single().apply {
@@ -1226,7 +1319,7 @@ class WatchListSyncTest {
 
         sync.run("capped") shouldBe WatchListSync.Result.Done(moreWork = true)
 
-        coVerify(exactly = 4) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 4) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         val runId = syncState().run {
             eventCursor shouldBe matches[3].seq
             pollRunIndividual shouldBe 4
@@ -1237,7 +1330,7 @@ class WatchListSyncTest {
 
         sync.run("resume") shouldBe WatchListSync.Result.Done(moreWork = false)
 
-        coVerify(exactly = 5) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 5) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { alerts.postSummary(sightings = 2, watches = 2) }
         db.server.getOutbox().single().apply {
             id shouldBe WatchNotificationOutboxEntity.summaryId(runId)
@@ -1300,7 +1393,7 @@ class WatchListSyncTest {
         sync.run("resume") shouldBe WatchListSync.Result.Done(moreWork = false)
 
         syncState().pollRunId shouldBe null
-        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { alerts.postSummary(any(), any()) }
         coVerify(exactly = 1) { alerts.postSummary(sightings = 4, watches = 1) }
     }
@@ -1321,7 +1414,7 @@ class WatchListSyncTest {
 
         sync.run("second") shouldBe WatchListSync.Result.Done(moreWork = false)
 
-        coVerify(exactly = 10) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 10) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         val summaries = db.server.getOutbox()
         summaries.map { it.summaryCount } shouldBe listOf(2, 2)
         summaries.map { it.id }.toSet().size shouldBe 2
@@ -1356,7 +1449,7 @@ class WatchListSyncTest {
         }
         syncState().eventCursor shouldBe 2L
         db.server.getEvents().shouldBeEmpty()
-        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { alerts.postSummary(any(), any()) }
     }
 
@@ -1435,7 +1528,7 @@ class WatchListSyncTest {
     fun `alerts are posted right after the events phase`() = runBlocking<Unit> {
         val (watch) = synced("3C65A3")
         var callsAtPost = -1
-        coEvery { alerts.postAlert(any(), any(), any(), any(), any()) } coAnswers { callsAtPost = fake.calls.size }
+        coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any()) } coAnswers { callsAtPost = fake.calls.size }
         fake.event("matched", remoteOf(watch))
 
         sync.run("poll") shouldBe WatchListSync.Result.Done(moreWork = false)
@@ -1686,7 +1779,7 @@ class WatchListSyncTest {
             presence shouldBe "present"
             lastMatchSeq shouldBe matched.seq
         }
-        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any()) }
+        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), any()) }
         db.server.getOutbox().shouldBeEmpty()
         syncState().apply {
             eventCursor shouldBe matched.seq
@@ -2301,6 +2394,7 @@ class WatchListSyncTest {
             revision: Int = remote.revision,
             aircraftIds: List<String> = listOf(remote.value ?: "3C65A3"),
             callsign: String? = null,
+            aircraft: WatchEventAircraft? = null,
         ): WatchEvent {
             val event = WatchEvent(
                 seq = cursor + 1,
@@ -2312,6 +2406,7 @@ class WatchListSyncTest {
                 aircraftIds = if (kind == "matched") aircraftIds else null,
                 totalMatching = if (kind == "matched") aircraftIds.size else null,
                 callsign = if (kind == "matched") callsign else null,
+                aircraft = if (kind == "matched") aircraft else null,
             )
             events += event
             cursor = event.seq
