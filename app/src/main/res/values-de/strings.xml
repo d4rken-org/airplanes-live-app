@@ -785,6 +785,23 @@
         <item quantity="other">Die ersten %1$d von %2$d Flugzeugen werden angezeigt</item>
     </plurals>
     <string name="map_open_website_action">Auf airplanes.live öffnen</string>
+    <string name="map_legend_title">Kartenlegende</string>
+    <string name="map_legend_summary">Was die Farben und Symbole bedeuten</string>
+    <string name="map_legend_altitude_title">Höhenfarben</string>
+    <string name="map_legend_altitude_text">Flugzeuge und ihre Pfade sind nach Höhe eingefärbt.</string>
+    <string name="map_legend_altitude_and_above_x">%1$s und darüber</string>
+    <string name="map_legend_altitude_ground">Am Boden oder ohne Höhe</string>
+    <string name="map_legend_military_title">Militär</string>
+    <string name="map_legend_military_text">Ein Militärflugzeug.</string>
+    <string name="map_legend_watched_title">Beobachtet</string>
+    <string name="map_legend_watched_text">Passt zu einer deiner Flugzeug-, Flug- oder Squawk-Beobachtungen.</string>
+    <string name="map_legend_flown_path_title">Geflogener Weg</string>
+    <string name="map_legend_flown_path_text">Wo das ausgewählte Flugzeug geflogen ist, nach seiner Höhe eingefärbt.</string>
+    <string name="map_legend_no_reception_title">Kein Empfang</string>
+    <string name="map_legend_no_reception_text">Verbindet die letzte und die nächste bekannte Position. Die dazwischen geflogene Route ist unbekannt.</string>
+    <string name="map_legend_watched_area_title">Beobachteter Bereich</string>
+    <string name="map_legend_watched_area_text">Ein Bereich, den du beobachtest, mit seiner Bezeichnung.</string>
+    <string name="map_legend_switch_off_x">%1$s ist aus</string>
     <string name="map_options_section_display">Anzeige</string>
     <string name="map_options_section_selection">Auswahl</string>
     <string name="map_options_section_overlays">Ebenen</string>

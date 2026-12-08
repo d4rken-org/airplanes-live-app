@@ -37,6 +37,8 @@ From the details you can:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="The map controls with display and label options"></a>
 
+**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the dashed line across a stretch without reception, and the areas you watch.
+
 **Display**
 
 - **All tracks**: show the recent path of every aircraft.

@@ -4,7 +4,7 @@ description: "Карта в реальном времени: сведения о
 permalink: /ru/map
 translation_key: map
 lang: ru
-source_hash: 198005df687aad86
+source_hash: 59a8d787ef72696a
 ---
 # Карта
 {: #map }
@@ -37,6 +37,8 @@ source_hash: 198005df687aad86
 {: #map-controls }
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Управление картой с настройками отображения и меток"></a>
+
+**Легенда карты** в самом верху объясняет цвета и символы карты: цвета высоты, значки военных и наблюдаемых, пройденный путь, пунктирную линию на участке без приёма и области, за которыми вы наблюдаете.
 
 **Отображение**
 

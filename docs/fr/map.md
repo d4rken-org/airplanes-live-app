@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 198005df687aad86
+source_hash: 59a8d787ef72696a
 ---
 # Carte
 {: #map }
@@ -37,6 +37,8 @@ Depuis les détails, vous pouvez :
 {: #map-controls }
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Les contrôles de la carte avec les options d’affichage et d’étiquettes"></a>
+
+**Légende de la carte**, tout en haut, explique les couleurs et les symboles de la carte : les couleurs d’altitude, les badges des militaires et des surveillés, la trajectoire parcourue, la ligne en pointillés sur un tronçon sans réception et les zones que vous surveillez.
 
 **Affichage**
 

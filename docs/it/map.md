@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 198005df687aad86
+source_hash: 59a8d787ef72696a
 ---
 # Mappa
 {: #map }
@@ -37,6 +37,8 @@ Dai dettagli puoi:
 {: #map-controls }
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="I controlli della mappa con le opzioni di visualizzazione e delle etichette"></a>
+
+**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, la linea tratteggiata su un tratto senza ricezione e le aree che osservi.
 
 **Visualizzazione**
 

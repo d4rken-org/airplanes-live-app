@@ -27,6 +27,7 @@ class MapOptionsSheetTest : BaseComposeTest() {
     private val toggled = mutableListOf<MapLabelField>()
     private val toggledOverlays = mutableListOf<String>()
     private var upgradeClicks = 0
+    private var dismissals = 0
 
     private fun setSheet(
         toggles: NativeMapViewModel.Toggles,
@@ -45,7 +46,7 @@ class MapOptionsSheetTest : BaseComposeTest() {
                 onToggleMultiSelect = {},
                 onOpenWebsite = {},
                 onResetMap = {},
-                onDismiss = {},
+                onDismiss = { dismissals++ },
             )
         }
     }
@@ -97,6 +98,42 @@ class MapOptionsSheetTest : BaseComposeTest() {
         composeRule.onNodeWithText("Military").assertDoesNotExist()
         composeRule.onNodeWithText("Category").assertDoesNotExist()
         composeRule.onNodeWithText("Selected & pinned").assertDoesNotExist()
+    }
+
+    private fun openLegend() =
+        composeRule.onNodeWithText("Map legend").performSemanticsAction(SemanticsActions.OnClick)
+
+    @Test
+    fun `the legend row opens the legend`() {
+        setSheet(NativeMapViewModel.Toggles())
+
+        composeRule.onNodeWithText("What the colours and symbols mean").assertExists()
+        composeRule.onNodeWithText("Altitude colours").assertDoesNotExist()
+
+        openLegend()
+
+        composeRule.onNodeWithText("Altitude colours").assertExists()
+    }
+
+    @Test
+    fun `closing the legend returns to the sheet`() {
+        setSheet(NativeMapViewModel.Toggles())
+        openLegend()
+
+        composeRule.onNodeWithText("Close").performSemanticsAction(SemanticsActions.OnClick)
+
+        composeRule.onNodeWithText("Altitude colours").assertDoesNotExist()
+        composeRule.onNodeWithText("Map legend").assertExists()
+        dismissals shouldBe 0
+    }
+
+    @Test
+    fun `the legend follows the highlight switches`() {
+        setSheet(NativeMapViewModel.Toggles(militaryHighlight = false, watchHighlight = true))
+        openLegend()
+
+        composeRule.onNodeWithText("Highlight military is off").assertExists()
+        composeRule.onNodeWithText("Highlight watched is off").assertDoesNotExist()
     }
 
     private fun overlay(
