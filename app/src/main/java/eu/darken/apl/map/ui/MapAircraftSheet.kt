@@ -80,8 +80,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -110,6 +112,7 @@ import eu.darken.apl.common.compose.TermExplanationDialog
 import eu.darken.apl.common.compose.rememberSheetOpeningDrag
 import eu.darken.apl.common.compose.sheetGlanceMediaStage
 import eu.darken.apl.common.compose.squawkExplanationLines
+import eu.darken.apl.common.flagEmoji
 import eu.darken.apl.common.flight.Airport
 import eu.darken.apl.common.flight.FlightRoute
 import eu.darken.apl.common.flight.HeightAboveAirport
@@ -127,6 +130,7 @@ import eu.darken.apl.common.units.speedText
 import eu.darken.apl.common.units.text
 import eu.darken.apl.main.core.aircraft.AircraftSourceType
 import eu.darken.apl.main.core.aircraft.Airline
+import eu.darken.apl.main.core.aircraft.IcaoCountries
 import eu.darken.apl.main.core.aircraft.SquawkEmergency
 import eu.darken.apl.main.core.aircraft.aircraftSourceMeaning
 import eu.darken.apl.map.core.MapAircraftDetails
@@ -192,6 +196,7 @@ internal fun AircraftDetailsSheetContent(
         null -> false
     }
     if (explainedGone) LaunchedEffect(Unit) { explained = null }
+    val flag = remember(details.hex) { flagEmoji(IcaoCountries.countryCode(details.hex)) }
 
     LazyColumn(
         state = listState,
@@ -209,6 +214,7 @@ internal fun AircraftDetailsSheetContent(
         item(key = "glance") {
             AircraftGlance(
                 details = details,
+                flag = flag,
                 loading = loading,
                 note = note,
                 route = route,
@@ -344,7 +350,7 @@ internal fun AircraftDetailsSheetContent(
                                 )
                             },
                             details.operator?.let { DetailPair(stringResource(R.string.map_aircraft_details_operator_label), it) },
-                            details.country?.let { DetailPair(stringResource(R.string.map_aircraft_details_country_label), it) },
+                            details.country?.let { DetailPair(stringResource(R.string.map_aircraft_details_country_label), it, flag = flag) },
                             listOfNotNull(
                                 stringResource(R.string.map_aircraft_details_flag_military).takeIf { details.military },
                                 stringResource(R.string.map_aircraft_details_flag_ladd).takeIf { details.ladd },
@@ -606,6 +612,7 @@ private fun watchActionLabel(watched: Boolean) =
 @Composable
 private fun AircraftGlance(
     details: MapAircraftDetails,
+    flag: String?,
     loading: Boolean,
     note: String?,
     route: FlightRoute?,
@@ -686,9 +693,8 @@ private fun AircraftGlance(
         },
         secondary = {
             details.operator?.let { GlanceOwnerLine(it) }
-            listOfNotNull(details.registration.takeIf { it != headline }, details.country)
-                .takeIf { it.isNotEmpty() }
-                ?.let { GlanceOwnerLine(it.joinToString(" \u00b7 ")) }
+            glanceRegistrationCountry(details.registration.takeIf { it != headline }, details.country, flag)
+                ?.let { GlanceOwnerLine(it.visible, spoken = it.spoken) }
         },
         status = {
             GlanceStatus(
@@ -888,14 +894,29 @@ private fun GlanceWatchAction(
     }
 }
 
+internal data class GlanceLineText(val visible: String, val spoken: String)
+
+/** The flag goes before the country, it's decorative and left out of [GlanceLineText.spoken]. */
+internal fun glanceRegistrationCountry(registration: String?, country: String?, flag: String?): GlanceLineText? {
+    val flagged = country?.let { name -> flag?.let { "$it $name" } ?: name }
+    val visible = listOfNotNull(registration, flagged).takeIf { it.isNotEmpty() } ?: return null
+    return GlanceLineText(
+        visible = visible.joinToString(GLANCE_LINE_SEPARATOR),
+        spoken = listOfNotNull(registration, country).joinToString(GLANCE_LINE_SEPARATOR),
+    )
+}
+
+private const val GLANCE_LINE_SEPARATOR = " \u00b7 "
+
 @Composable
-private fun GlanceOwnerLine(text: String) {
+private fun GlanceOwnerLine(text: String, spoken: String = text) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = if (spoken != text) Modifier.clearAndSetSemantics { contentDescription = spoken } else Modifier,
     )
 }
 
@@ -1276,6 +1297,8 @@ private data class DetailPair(
     val link: DetailLink? = null,
     /** Description of a copy button after the value, which has none without it. */
     val copyLabel: String? = null,
+    /** Shown before a plain value, neither copied nor read out. */
+    val flag: String? = null,
 )
 
 private data class DetailLink(val clickLabel: String, val onClick: () -> Unit)
@@ -1370,6 +1393,7 @@ private fun DetailCell(pair: DetailPair, onCopy: ((String) -> Unit)?, modifier: 
         )
         val valueActions = detailValueActions(pair, onCopy)
         val copyLabel = pair.copyLabel
+        val flag = pair.flag
         when {
             pair.alert -> Surface(
                 modifier = valueModifier.then(valueActions),
@@ -1392,6 +1416,21 @@ private fun DetailCell(pair: DetailPair, onCopy: ((String) -> Unit)?, modifier: 
             ) {
                 DetailValue(pair = pair, style = valueStyle, modifier = Modifier.weight(1f, fill = false).then(valueActions))
                 CopyButton(description = copyLabel, onClick = { onCopy(pair.value) })
+            }
+
+            flag != null -> Row(
+                modifier = valueModifier,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = flag,
+                    style = valueStyle,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .padding(end = 4.dp)
+                        .semantics { hideFromAccessibility() },
+                )
+                DetailValue(pair = pair, style = valueStyle, modifier = Modifier.weight(1f, fill = false).then(valueActions))
             }
 
             else -> DetailValue(
@@ -1507,12 +1546,14 @@ private fun previewDetails(squawk: String = "1234") = MapAircraftDetails(
     source = "adsb_icao",
 )
 
+private val PREVIEW_FLAG = flagEmoji("ie")
+
 @Preview2
 @Composable
 private fun AircraftGlanceCollapsedPreview() {
     PreviewWrapper {
         AircraftGlance(
-            details = previewDetails(), loading = false, note = null, route = null, progress = { 0f },
+            details = previewDetails(), flag = PREVIEW_FLAG, loading = false, note = null, route = null, progress = { 0f },
             onCollapsedHeight = {}, onPhotoClick = {}, seen = NativeMapViewModel.Seen.Live,
         )
     }
@@ -1523,7 +1564,7 @@ private fun AircraftGlanceCollapsedPreview() {
 private fun AircraftGlanceNotLivePreview() {
     PreviewWrapper {
         AircraftGlance(
-            details = previewDetails(), loading = false, note = null, route = null, progress = { 0f },
+            details = previewDetails(), flag = PREVIEW_FLAG, loading = false, note = null, route = null, progress = { 0f },
             onCollapsedHeight = {}, onPhotoClick = {},
             seen = NativeMapViewModel.Seen.At(millis = 1_700_000_000_000L), serverNow = { 1_700_000_420_000L },
         )
@@ -1535,7 +1576,7 @@ private fun AircraftGlanceNotLivePreview() {
 private fun AircraftGlanceSeenUnknownPreview() {
     PreviewWrapper {
         AircraftGlance(
-            details = previewDetails(), loading = false, note = null, route = null, progress = { 0f },
+            details = previewDetails(), flag = PREVIEW_FLAG, loading = false, note = null, route = null, progress = { 0f },
             onCollapsedHeight = {}, onPhotoClick = {}, seen = NativeMapViewModel.Seen.Unknown,
         )
     }
@@ -1546,7 +1587,7 @@ private fun AircraftGlanceSeenUnknownPreview() {
 private fun AircraftGlanceExpandedPreview() {
     PreviewWrapper {
         AircraftGlance(
-            details = previewDetails(), loading = false, note = null, route = null, progress = { 1f },
+            details = previewDetails(), flag = PREVIEW_FLAG, loading = false, note = null, route = null, progress = { 1f },
             onCollapsedHeight = {}, onPhotoClick = {},
         )
     }
@@ -1558,7 +1599,7 @@ private fun AircraftGlanceLoadingPreview() {
     PreviewWrapper {
         AircraftGlance(
             details = MapAircraftDetails(hex = "4CA2B1", isPartial = true, callsign = "RYR1234", icaoType = "B738"),
-            loading = true, note = null, route = null, progress = { 0f },
+            flag = null, loading = true, note = null, route = null, progress = { 0f },
             onCollapsedHeight = {}, onPhotoClick = {},
         )
     }
@@ -1569,7 +1610,7 @@ private fun AircraftGlanceLoadingPreview() {
 private fun AircraftGlanceEmergencyPreview() {
     PreviewWrapper {
         AircraftGlance(
-            details = previewDetails(squawk = "7700"), loading = false, note = null, route = null, progress = { 0f },
+            details = previewDetails(squawk = "7700"), flag = PREVIEW_FLAG, loading = false, note = null, route = null, progress = { 0f },
             onCollapsedHeight = {}, onPhotoClick = {},
         )
     }
