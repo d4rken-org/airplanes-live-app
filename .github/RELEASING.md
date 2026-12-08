@@ -30,7 +30,7 @@ Files updated by every release:
 
 | Tag | FOSS build | GitHub release | Gplay lane | Play track | Play release status |
 |---|---|---|---|---|---|
-| `v<M.m.p>-rc<n>` | `assembleFossRelease` | release | `lane :production` | `alpha` | draft |
+| `v<M.m.p>-rc<n>` | `assembleFossRelease` | release | `lane :production` | `alpha` | completed |
 
 Play's API track names do not match the Console labels: `internal` is Internal testing, `alpha` is Closed testing, `beta` is Open testing. APL is in closed testing, so `lane :production` uploads to **`alpha`**, not to production. Release notes come from `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`, or `default.txt` when that file does not exist.
 
@@ -42,9 +42,9 @@ The `foss-production` and `gplay-production-upload` environments both require a 
 
 A rejected deployment never executes a step, so nothing reaches Play. Cancelling the run instead would kill the FOSS build with it.
 
-## Play uploads are drafts
+## Play uploads are completed releases
 
-`lane :production` uploads with `release_status: 'draft'`. Play requires that until `eu.darken.apl` has a published release, so every upload lands as a draft on Closed testing and is rolled out by hand in the Play Console. Once the app has a published release, remove `release_status` from the lane in `fastlane/Fastfile`.
+`lane :production` sets no `release_status`, so supply uploads with its default, `completed`. Once the Play job is approved, the build goes out to Closed testing testers without a roll-out step in the Play Console. Play accepts that because `eu.darken.apl` has a published release; an app without one only takes drafts.
 
 ### First Play upload
 
