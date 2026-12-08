@@ -29,6 +29,7 @@ class WatchListSyncScheduler @Inject constructor(
     private val workManager: WorkManager,
     private val serverClock: ServerClock,
     private val accessRepo: AccessRepo,
+    private val backfillFollowUp: WatchBackfillFollowUp,
 ) {
 
     private var isInit = false
@@ -77,12 +78,35 @@ class WatchListSyncScheduler @Inject constructor(
         )
     }
 
-    /** Queues what a finished run left to do. */
-    fun afterRun(result: WatchListSync.Result) {
+    /**
+     * Queues what a finished run left to do. Without more work, one deadline wakes up for the earlier
+     * of the held back work and the next backfill check.
+     */
+    suspend fun afterRun(result: WatchListSync.Result) {
         when (result) {
-            is WatchListSync.Result.Done -> {
+            is WatchListSync.Result.Done -> if (result.moreWork) {
+                // The following run decides about the backfill wake-up
                 result.resumeAt?.let { deadline("held-back", it) }
-                if (result.moreWork) followUp("more-work", serverClock.now().plus(MORE_WORK_DELAY))
+                followUp("more-work", serverClock.now().plus(MORE_WORK_DELAY))
+            } else {
+                val backfillAt = backfillFollowUp.wakeAt(
+                    result.pendingBackfills,
+                    result.backfillNotBefore,
+                    serverClock.now(),
+                    result.rollupsOwed,
+                )
+                val resumeAt = result.resumeAt
+                when {
+                    resumeAt != null && (backfillAt == null || !backfillAt.isBefore(resumeAt)) ->
+                        deadline("held-back", resumeAt)
+
+                    backfillAt != null -> deadline("backfill", backfillAt)
+
+                    else -> {
+                        log(TAG) { "afterRun(): nothing held back, withdrawing the deadline" }
+                        workManager.cancelUniqueWork(DEADLINE_WORK_NAME)
+                    }
+                }
             }
 
             // The new installation starts its migration from scratch

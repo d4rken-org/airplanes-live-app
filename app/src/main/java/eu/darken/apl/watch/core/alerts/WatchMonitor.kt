@@ -54,8 +54,11 @@ class WatchMonitor @Inject constructor(
             log(TAG) { "check($trigger): no server watch list, nothing to sync" }
             return
         }
-        val result = watchListSync.run("monitor-${trigger.name.lowercase()}", periodic = trigger == Trigger.PERIODIC)
-        syncScheduler.afterRun(result)
+        val result = watchListSync.run(
+            "monitor-${trigger.name.lowercase()}",
+            periodic = trigger == Trigger.PERIODIC,
+            onResult = syncScheduler::afterRun,
+        )
         if (result is WatchListSync.Result.Done) settings.lastCheck.value(serverClock.now())
     }
 

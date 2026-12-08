@@ -34,9 +34,10 @@ class WatchListSyncWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = try {
         val reason = inputData.getString(KEY_REASON) ?: "worker"
-        val result = withContext(dispatcherProvider.IO) { withTimeout(TIMEOUT_MS) { sync.run(reason) } }
+        val result = withContext(dispatcherProvider.IO) {
+            withTimeout(TIMEOUT_MS) { sync.run(reason, onResult = scheduler::afterRun) }
+        }
         log(TAG) { "Finished: $result" }
-        scheduler.afterRun(result)
         Result.success()
     } catch (e: TimeoutCancellationException) {
         log(TAG, WARN) { "Ran into the timeout" }

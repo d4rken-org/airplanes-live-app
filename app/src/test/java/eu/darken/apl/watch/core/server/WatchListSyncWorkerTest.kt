@@ -10,9 +10,8 @@ import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
-import io.mockk.every
+import io.mockk.coVerify
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,7 +25,7 @@ class WatchListSyncWorkerTest {
 
     private val sync = mockk<WatchListSync>()
     private val scheduler = mockk<WatchListSyncScheduler>().also {
-        every { it.afterRun(any()) } returns Unit
+        coEvery { it.afterRun(any()) } returns Unit
     }
 
     private fun worker(): WatchListSyncWorker {
@@ -51,14 +50,14 @@ class WatchListSyncWorkerTest {
     @Test
     fun `a refusal for an outdated app succeeds so appended work is not failed with it`() {
         runBlocking {
-            coEvery { sync.run(any(), any()) } throws ServerApiException(
+            coEvery { sync.run(any(), any(), any()) } throws ServerApiException(
                 code = ServerCodes.APP_UPDATE_REQUIRED,
                 status = 403,
             )
 
             worker().doWork() shouldBe ListenableWorker.Result.success()
 
-            verify(exactly = 0) { scheduler.afterRun(any()) }
+            coVerify(exactly = 0) { scheduler.afterRun(any()) }
         }
     }
 
@@ -69,12 +68,12 @@ class WatchListSyncWorkerTest {
                 ServerApiException(code = ServerCodes.SERVER_MAINTENANCE, status = 503),
                 ServerApiException(code = "http_503", status = 503),
             ).forEach { error ->
-                coEvery { sync.run(any(), any()) } throws error
+                coEvery { sync.run(any(), any(), any()) } throws error
 
                 worker().doWork() shouldBe ListenableWorker.Result.retry()
             }
 
-            verify(exactly = 0) { scheduler.afterRun(any()) }
+            coVerify(exactly = 0) { scheduler.afterRun(any()) }
         }
     }
 }

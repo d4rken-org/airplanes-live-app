@@ -47,6 +47,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -72,6 +74,7 @@ class WatchListSync @Inject constructor(
     private val serverClock: ServerClock,
     private val alerts: WatchServerAlerts,
     private val backgroundSync: BackgroundSync,
+    private val backfillFollowUp: WatchBackfillFollowUp,
 ) {
 
     sealed interface Result {
@@ -80,13 +83,29 @@ class WatchListSync @Inject constructor(
 
         /**
          * [moreWork] means another run should follow right away, [resumeAt] that uploads or a
-         * requested re-read are held back until then.
+         * requested re-read are held back until then. [pendingBackfills] still wait for the server to
+         * fill their history and last seen, [backfillNotBefore] holds back the reads for them.
+         * [rollupsOwed] means the run could not read every rollup while a backfill follow-up was open.
          */
-        data class Done(val moreWork: Boolean, val resumeAt: Instant? = null) : Result
+        data class Done(
+            val moreWork: Boolean,
+            val resumeAt: Instant? = null,
+            val pendingBackfills: Set<PendingBackfill> = emptySet(),
+            val backfillNotBefore: Instant? = null,
+            val rollupsOwed: Boolean = false,
+        ) : Result
 
         /** The session changed to another installation during the run, the server state was dropped. */
         data object Aborted : Result
     }
+
+    /** One held watch revision whose server-side backfill is still pending. */
+    @Serializable
+    data class PendingBackfill(
+        @SerialName("watchId") val watchId: WatchId,
+        @SerialName("serverWatchId") val serverWatchId: String,
+        @SerialName("revision") val revision: Long,
+    )
 
     private class IdentityChangedException(val scope: String, val actual: String) :
         Exception("Run for $scope, the session is now $actual")
@@ -104,8 +123,15 @@ class WatchListSync @Inject constructor(
         rereadRequested.set(true)
     }
 
-    /** A [periodic] run also refreshes the last sightings from the list. */
-    suspend fun run(reason: String, periodic: Boolean = false): Result = runLock.withLock {
+    /**
+     * A [periodic] run also refreshes the last sightings from the list. [onResult] gets the result
+     * before the next run can start, so scheduling from an older result cannot follow a newer one.
+     */
+    suspend fun run(
+        reason: String,
+        periodic: Boolean = false,
+        onResult: suspend (Result) -> Unit = {},
+    ): Result = runLock.withLock {
         log(TAG) { "run($reason, periodic=$periodic)" }
         val result = try {
             execute(periodic)
@@ -115,6 +141,7 @@ class WatchListSync @Inject constructor(
             Result.Aborted
         }
         log(TAG) { "run($reason): $result" }
+        onResult(result)
         result
     }
 
@@ -189,6 +216,8 @@ class WatchListSync @Inject constructor(
         private var listLimits: WatchListLimits? = null
         private var eventsListRead: WatchListResponse? = null
         private var listApplied = false
+        private var rereadRetryAt: Instant? = null
+        private var rollupsComplete = false
 
         private val maxStored: Int?
             get() = access.limits.maxStoredWatches ?: listLimits?.maxStoredWatches
@@ -235,7 +264,9 @@ class WatchListSync @Inject constructor(
                 rereadRequested.set(true)
                 if (e !is ServerApiException) throw e
                 val wait = e.readDeferral() ?: throw e
-                resumeBy(now().plus(wait))
+                val retryAt = now().plus(wait)
+                rereadRetryAt = retryAt
+                resumeBy(retryAt)
                 log(TAG, WARN) { "requestedReread(): ${e.code}, left to a later run" }
             }
         }
@@ -396,10 +427,21 @@ class WatchListSync @Inject constructor(
             eventsListRead = list
         }
 
-        /** Reuses a list read by this events phase, a periodic run reads one otherwise. */
+        /**
+         * Reuses a list read by this events phase. A periodic run reads one otherwise, as does a run
+         * while held watches wait for their backfill, unless the server throttled this run's reads.
+         */
         private suspend fun refreshQuietState() {
-            val list = eventsListRead ?: if (periodic) request { endpoint.watchList(it) } else return
-            log(TAG) { "refreshQuietState()" }
+            val reason = when {
+                eventsListRead != null -> "list of this events phase"
+                periodic -> "periodic"
+                rereadRetryAt == null && pendingBackfills().isNotEmpty() && backfillFollowUp.isOpen(now()) ->
+                    "pending backfill"
+
+                else -> return
+            }
+            val list = eventsListRead ?: request { endpoint.watchList(it) }
+            log(TAG) { "refreshQuietState(): $reason" }
             applyList(list, ListMode.REFRESH)
         }
 
@@ -579,7 +621,10 @@ class WatchListSync @Inject constructor(
                     continue
                 }
                 applyRollupPage(page)
-                if (!page.hasMore) return fromStart
+                if (!page.hasMore) {
+                    rollupsComplete = true
+                    return fromStart
+                }
             }
         }
 
@@ -633,8 +678,40 @@ class WatchListSync @Inject constructor(
 
         suspend fun result(): Result.Done {
             if (resumeAt == null && !moreWork) moreWork = hasRemainingWork()
-            return Result.Done(moreWork = moreWork, resumeAt = resumeAt)
+            // A backfill's history rows may carry its sighting, also once the list shows it finished
+            val rollupsOwed = !rollupsComplete && backfillFollowUp.isOpen(now())
+            val pending = pendingBackfills()
+            val backfillNotBefore = if (pending.isNotEmpty() || rollupsOwed) {
+                val sync = watchDb.server.getSync(scope)
+                val eventsHold = sync?.eventsNotBefore?.takeIf { it.isAfter(now()) }
+                // A rollup hold never delays the list read of a pending backfill
+                val rollupsHold = sync?.rollupsNotBefore?.takeIf { pending.isEmpty() && it.isAfter(now()) }
+                listOfNotNull(eventsHold, rereadRetryAt, rollupsHold).maxOrNull()
+            } else {
+                null
+            }
+            return Result.Done(
+                moreWork = moreWork,
+                resumeAt = resumeAt,
+                pendingBackfills = pending,
+                backfillNotBefore = backfillNotBefore,
+                rollupsOwed = rollupsOwed,
+            )
         }
+
+        /** Held watches whose backfill is pending for the definition the server has. */
+        private suspend fun pendingBackfills(): Set<PendingBackfill> =
+            watchDb.serverTransaction {
+                val states = server.getAllStates().associateBy { it.watchId }
+                watches().mapNotNull { watch ->
+                    val state = states[watch.id] ?: return@mapNotNull null
+                    val serverWatchId = state.serverWatchId ?: return@mapNotNull null
+                    val revision = state.serverRevision ?: return@mapNotNull null
+                    if (isDirty(watch, state)) return@mapNotNull null
+                    if (state.backfill != BACKFILL_PENDING) return@mapNotNull null
+                    PendingBackfill(watch.id, serverWatchId, revision)
+                }.toSet()
+            }
 
         private suspend fun hasRemainingWork(): Boolean = watchDb.serverTransaction {
             if (server.getTombstones(scope).isNotEmpty()) return@serverTransaction true
@@ -689,7 +766,10 @@ class WatchListSync @Inject constructor(
                         ListMode.REFRESH -> !sameRevision || listBehindCursor && remote.eventSeq >= existing!!.eventSeq
                         ListMode.REPLACE -> true
                     }
-                    val takeLastSeen = takePresence || mode == ListMode.REFRESH
+                    // In any mode: a reread would store the finished backfill with the last seen from before it
+                    val backfillFinished = sameRevision && existing!!.backfill == BACKFILL_PENDING &&
+                            remote.backfill != BACKFILL_PENDING
+                    val takeLastSeen = takePresence || mode == ListMode.REFRESH || backfillFinished
                     val observed = (existing ?: pendingState(local.id, now))
                         .observed(remote, takePresence = takePresence, takeLastSeen = takeLastSeen, now = now)
                     server.upsertState(
@@ -981,6 +1061,7 @@ class WatchListSync @Inject constructor(
         private const val PRESENCE_ABSENT = "absent"
         private const val EVENT_MATCHED = "matched"
         private const val EVENT_CLEARED = "cleared"
+        private const val BACKFILL_PENDING = "pending"
         private val CONCLUSIVE_PRESENCE = setOf(PRESENCE_PRESENT, PRESENCE_ABSENT)
 
         private val CREATION_ORDER = compareBy<Watch>({ it.addedAt }, { it.id })

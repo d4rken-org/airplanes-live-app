@@ -37,6 +37,7 @@ import eu.darken.apl.watch.core.types.Watch
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -45,6 +46,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -90,6 +94,10 @@ class WatchListSyncTest {
     private val syncLevel = MutableStateFlow(BackgroundSyncLevel.BALANCED)
     private val backgroundSync = mockk<BackgroundSync>()
 
+    /** Whether the follow-up period for pending backfills is still open. */
+    private var periodOpen = false
+    private val backfillFollowUp = mockk<WatchBackfillFollowUp>()
+
     private var authCalls = 0
 
     /** The installation the session yields on the n-th authed call of a run, counting from 1. */
@@ -122,6 +130,7 @@ class WatchListSyncTest {
             firstArg<suspend (String, String) -> Any?>().invoke(identity(authCalls), "token")
         }
         every { backgroundSync.level } returns syncLevel
+        coEvery { backfillFollowUp.isOpen(any()) } answers { periodOpen }
 
         sync = WatchListSync(
             sessionManager = sessionManager,
@@ -131,6 +140,7 @@ class WatchListSyncTest {
             serverClock = serverClock,
             alerts = alerts,
             backgroundSync = backgroundSync,
+            backfillFollowUp = backfillFollowUp,
         )
     }
 
@@ -1804,6 +1814,404 @@ class WatchListSyncTest {
         result.resumeAt shouldBe NOW.plus(Duration.ofSeconds(30))
     }
 
+    /** Creates an aircraft watch the server answers with a pending backfill and brings it onto the server. */
+    private suspend fun backfilling(hex: String = "3C65A3"): Watch {
+        fake.newBackfill = "pending"
+        val id = created { db.createAircraft(hex, "") }.id
+        sync.run("setup").shouldBeInstanceOf<WatchListSync.Result.Done>()
+        fake.newBackfill = "done"
+        db.server.getState(id)!!.backfill shouldBe "pending"
+        return localWatches().getValue(id)
+    }
+
+    private fun pendingKey(watch: Watch) = remoteOf(watch).let {
+        WatchListSync.PendingBackfill(watch.id, it.watchId, it.revision.toLong())
+    }
+
+    /** The server finished the backfill of [watch]'s revision and found the watch's aircraft two hours ago. */
+    private fun finishBackfill(watch: Watch) {
+        val remote = remoteOf(watch)
+        fake.watches[fake.watches.indexOf(remote)] = remote.copy(
+            backfill = "done",
+            lastSeenAt = NOW.minus(Duration.ofHours(2)).toEpochMilli(),
+            lastSeenAircraftId = remote.value,
+        )
+    }
+
+    @Test
+    fun `a create answered with a pending backfill reports the watch at its revision`() = runBlocking<Unit> {
+        periodOpen = true
+        fake.newBackfill = "pending"
+        val watch = created { db.createAircraft("3C65A3", "") }
+
+        val result = sync.run("create").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        result.pendingBackfills shouldBe setOf(WatchListSync.PendingBackfill(watch.id, remoteOf(watch).watchId, 1L))
+        result.backfillNotBefore shouldBe null
+        result.moreWork shouldBe false
+    }
+
+    @Test
+    fun `an edit answered with a pending backfill reports the watch at its new revision`() = runBlocking<Unit> {
+        periodOpen = true
+        val area = created { db.createLocation(50.0, 8.5, 5_000f, null, null, "Home", "") }
+        sync.run("setup") shouldBe WatchListSync.Result.Done(moreWork = false)
+        fake.newBackfill = "pending"
+
+        db.updateLocation(area.id, 51.0, 9.0, 5_000f, null, null, "Home")
+        val result = sync.run("edit").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        result.pendingBackfills shouldBe setOf(WatchListSync.PendingBackfill(area.id, remoteOf(area).watchId, 2L))
+    }
+
+    @Test
+    fun `a pending backfill of a definition not uploaded yet is not reported and reads no list`() = runBlocking<Unit> {
+        periodOpen = true
+        fake.newBackfill = "pending"
+        val area = created { db.createLocation(50.0, 8.5, 5_000f, null, null, "Home", "") }
+        sync.run("setup").shouldBeInstanceOf<WatchListSync.Result.Done>().pendingBackfills.map { it.watchId } shouldBe
+                listOf(area.id)
+        // The edit stays local, its upload is held back
+        fake.intercept = { call ->
+            if (call.method == "PUT") problem(503, "watchlist_unavailable", retryAfterHeader = "3600") else null
+        }
+        db.updateLocation(area.id, 51.0, 9.0, 5_000f, null, null, "Home")
+        val before = fake.calls.size
+
+        sync.run("edit") shouldBe WatchListSync.Result.Done(moreWork = false, resumeAt = NOW.plus(Duration.ofHours(1)))
+
+        requests(before) shouldBe listOf("PUT" to WATCHES_PATH + area.id)
+        db.server.getState(area.id)!!.backfill shouldBe "pending"
+    }
+
+    @Test
+    fun `a finished or skipped backfill is not reported and reads no list`() = runBlocking<Unit> {
+        periodOpen = true
+        val (done) = synced("3C65A3")
+        fake.newBackfill = "skipped"
+        val skipped = created { db.createAircraft("4B1805", "") }
+
+        sync.run("create") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        db.server.getState(done.id)!!.backfill shouldBe "done"
+        db.server.getState(skipped.id)!!.backfill shouldBe "skipped"
+        val before = fake.calls.size
+        sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
+        requests(before).shouldBeEmpty()
+    }
+
+    @Test
+    fun `a pending backfill has a later run read the list and take the last seen once it finished`() =
+        runBlocking<Unit> {
+            periodOpen = true
+            val watch = backfilling()
+            finishBackfill(watch)
+            val before = fake.calls.size
+
+            sync.run("follow-up") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            requests(before) shouldBe listOf("GET" to LIST_PATH)
+            rollupPolls(before) shouldBe listOf(0L)
+            db.server.getState(watch.id)!!.apply {
+                backfill shouldBe "done"
+                lastSeenAt shouldBe NOW.minus(Duration.ofHours(2))
+                lastSeenAircraftId shouldBe "3C65A3"
+            }
+            coVerify { backfillFollowUp.isOpen(NOW) }
+        }
+
+    @Test
+    fun `a pending backfill reads no list once its follow-up period closed`() = runBlocking<Unit> {
+        val watch = backfilling()
+        finishBackfill(watch)
+        periodOpen = false
+        val before = fake.calls.size
+
+        val result = sync.run("closed").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        requests(before).shouldBeEmpty()
+        result.pendingBackfills shouldBe setOf(pendingKey(watch))
+        db.server.getState(watch.id)!!.apply {
+            backfill shouldBe "pending"
+            lastSeenAt shouldBe null
+        }
+    }
+
+    @Test
+    fun `a requested reread that sees a backfill finish takes its last seen`() = runBlocking<Unit> {
+        periodOpen = true
+        val watch = backfilling()
+        finishBackfill(watch)
+        sync.requestReread()
+        val before = fake.calls.size
+
+        sync.run("reread") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        requests(before) shouldBe listOf("GET" to LIST_PATH)
+        db.server.getState(watch.id)!!.apply {
+            serverRevision shouldBe 1L
+            backfill shouldBe "done"
+            lastSeenAt shouldBe NOW.minus(Duration.ofHours(2))
+            lastSeenAircraftId shouldBe "3C65A3"
+        }
+    }
+
+    @Test
+    fun `a backfill seen finishing stays reported until a run read every rollup`() = runBlocking<Unit> {
+        periodOpen = true
+        val watch = backfilling()
+        finishBackfill(watch)
+        fake.intercept = { call -> if (call.path.startsWith(ROLLUPS_PATH)) problem(500, "internal") else null }
+        val before = fake.calls.size
+
+        val result = sync.run("rollups fail").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        requests(before) shouldBe listOf("GET" to LIST_PATH)
+        rollupPolls(before) shouldBe listOf(0L)
+        db.server.getState(watch.id)!!.backfill shouldBe "done"
+        result.pendingBackfills.shouldBeEmpty()
+        result.rollupsOwed shouldBe true
+
+        fake.intercept = { null }
+        val next = fake.calls.size
+        sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        requests(next).shouldBeEmpty()
+        rollupPolls(next) shouldBe listOf(0L)
+        db.server.getState(watch.id)!!.backfill shouldBe "done"
+    }
+
+    @Test
+    fun `an events hold sets when a pending backfill can be read next`() = runBlocking<Unit> {
+        periodOpen = true
+        val watch = backfilling()
+        val until = NOW.plus(Duration.ofSeconds(30))
+        db.server.upsertSync(syncState().copy(eventsNotBefore = until))
+        val before = fake.calls.size
+
+        val result = sync.run("held").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        requests(before).shouldBeEmpty()
+        result.pendingBackfills shouldBe setOf(pendingKey(watch))
+        result.backfillNotBefore shouldBe until
+    }
+
+    @Test
+    fun `a throttled requested reread sets when a pending backfill can be read next and reads no second list`() =
+        runBlocking<Unit> {
+            periodOpen = true
+            val watch = backfilling()
+            fake.intercept = { call ->
+                if (call.method == "GET" && call.path == LIST_PATH) {
+                    problem(429, "installation_rate_exceeded", retryAfterHeader = "30")
+                } else {
+                    null
+                }
+            }
+            sync.requestReread()
+            val before = fake.calls.size
+
+            val result = sync.run("throttled").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+            requests(before) shouldBe listOf("GET" to LIST_PATH)
+            result.pendingBackfills shouldBe setOf(pendingKey(watch))
+            result.resumeAt shouldBe NOW.plus(Duration.ofSeconds(30))
+            result.backfillNotBefore shouldBe NOW.plus(Duration.ofSeconds(30))
+        }
+
+    @Test
+    fun `a backfill seen finishing while rollups are held is read next after the rollup hold`() = runBlocking<Unit> {
+        periodOpen = true
+        val watch = backfilling()
+        finishBackfill(watch)
+        val hold = NOW.plus(Duration.ofMinutes(2))
+        db.server.upsertSync(syncState().copy(rollupsNotBefore = hold))
+        val before = fake.calls.size
+
+        val result = sync.run("rollups held").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        requests(before) shouldBe listOf("GET" to LIST_PATH)
+        rollupPolls(before).shouldBeEmpty()
+        result.pendingBackfills.shouldBeEmpty()
+        result.rollupsOwed shouldBe true
+        result.backfillNotBefore shouldBe hold
+    }
+
+    @Test
+    fun `a backfill seen finishing does not report the next revision uploaded in the same run`() = runBlocking<Unit> {
+        periodOpen = true
+        fake.newBackfill = "pending"
+        val area = created { db.createLocation(50.0, 8.5, 5_000f, null, null, "Home", "") }
+        sync.run("setup").shouldBeInstanceOf<WatchListSync.Result.Done>().pendingBackfills shouldBe
+                setOf(WatchListSync.PendingBackfill(area.id, remoteOf(area).watchId, 1L))
+        finishBackfill(area)
+        sync.requestReread()
+        db.updateLocation(area.id, 51.0, 9.0, 5_000f, null, null, "Home")
+        fake.newBackfill = "skipped"
+        var stateAtUpload: WatchServerStateEntity? = null
+        fake.intercept = { call ->
+            when {
+                call.path.startsWith(ROLLUPS_PATH) -> problem(500, "internal")
+                call.method == "PUT" -> {
+                    stateAtUpload = runBlocking { db.server.getState(area.id) }
+                    null
+                }
+
+                else -> null
+            }
+        }
+        val before = fake.calls.size
+
+        val result = sync.run("reread and edit").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        requests(before).take(2) shouldBe listOf("GET" to LIST_PATH, "PUT" to WATCHES_PATH + area.id)
+        stateAtUpload!!.apply {
+            serverRevision shouldBe 1L
+            backfill shouldBe "done"
+        }
+        rollupPolls(before) shouldBe listOf(0L)
+        db.server.getState(area.id)!!.apply {
+            serverRevision shouldBe 2L
+            backfill shouldBe "skipped"
+        }
+        result.pendingBackfills.shouldBeEmpty()
+    }
+
+    @Test
+    fun `a run during the rollup hold keeps the rollups owed until a run read them`() =
+        runBlocking<Unit> {
+            periodOpen = true
+            val watch = backfilling()
+            finishBackfill(watch)
+            db.server.upsertSync(syncState().copy(rollupsNotBefore = NOW.plus(Duration.ofMinutes(2))))
+            sync.run("rollups held").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+            val held = sync.run("still held").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+            held.rollupsOwed shouldBe true
+            db.server.getState(watch.id)!!.backfill shouldBe "done"
+
+            db.server.upsertSync(syncState().copy(rollupsNotBefore = null))
+            val next = fake.calls.size
+
+            val result = sync.run("hold over").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+            requests(next).shouldBeEmpty()
+            rollupPolls(next).shouldNotBeEmpty()
+            result.rollupsOwed shouldBe false
+            result.pendingBackfills.shouldBeEmpty()
+            db.server.getState(watch.id)!!.apply {
+                backfill shouldBe "done"
+                lastSeenAt shouldBe NOW.minus(Duration.ofHours(2))
+                lastSeenAircraftId shouldBe "3C65A3"
+            }
+        }
+
+    @Test
+    fun `a failing rollup read outside a backfill follow-up owes no rollups`() = runBlocking<Unit> {
+        synced("3C65A3")
+        periodOpen = false
+        fake.intercept = { call -> if (call.path.startsWith(ROLLUPS_PATH)) problem(500, "internal") else null }
+        val before = fake.calls.size
+
+        val result = sync.run("rollups fail").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        rollupPolls(before) shouldBe listOf(0L)
+        result.rollupsOwed shouldBe false
+        result.backfillNotBefore shouldBe null
+    }
+
+    @Test
+    fun `a run hands over its result before another run makes a request`() = runBlocking<Unit> {
+        synced("3C65A3")
+        val handedOver = CompletableDeferred<WatchListSync.Result>()
+        val release = CompletableDeferred<Unit>()
+        val first = async {
+            sync.run("first", onResult = { result ->
+                handedOver.complete(result)
+                release.await()
+            })
+        }
+        handedOver.await()
+        val before = fake.calls.size
+        val second = async { sync.run("second") }
+
+        delay(200)
+        fake.calls.size shouldBe before
+
+        release.complete(Unit)
+        first.await() shouldBe handedOver.await()
+        second.await().shouldBeInstanceOf<WatchListSync.Result.Done>()
+        eventPolls(before).shouldNotBeEmpty()
+    }
+
+    @Test
+    fun `a backfill seen finishing while the rollup read fails keeps the server's backfill state`() =
+        runBlocking<Unit> {
+            periodOpen = true
+            val watch = backfilling()
+            finishBackfill(watch)
+            fake.intercept = { call -> if (call.path.startsWith(ROLLUPS_PATH)) problem(500, "internal") else null }
+            val before = fake.calls.size
+
+            sync.run("rollups fail").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+            requests(before) shouldBe listOf("GET" to LIST_PATH)
+            rollupPolls(before) shouldBe listOf(0L)
+            db.server.getState(watch.id)!!.backfill shouldBe "done"
+        }
+
+    @Test
+    fun `a rollup hold of a backfill seen finishing does not hold back the list read of another pending backfill`() =
+        runBlocking<Unit> {
+            periodOpen = true
+            fake.newBackfill = "pending"
+            val a = created { db.createAircraft("3C65A3", "") }
+            val b = created { db.createAircraft("4B1805", "") }
+            sync.run("setup").shouldBeInstanceOf<WatchListSync.Result.Done>()
+            fake.newBackfill = "done"
+            db.server.getState(a.id)!!.backfill shouldBe "pending"
+            db.server.getState(b.id)!!.backfill shouldBe "pending"
+            val keyB = pendingKey(b)
+            finishBackfill(a)
+            db.server.upsertSync(syncState().copy(rollupsNotBefore = NOW.plus(Duration.ofMinutes(20))))
+            val before = fake.calls.size
+
+            val result = sync.run("rollups held").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+            requests(before) shouldBe listOf("GET" to LIST_PATH)
+            rollupPolls(before).shouldBeEmpty()
+            syncState().eventsNotBefore shouldBe null
+            result.resumeAt shouldBe null
+            result.pendingBackfills shouldContain keyB
+            result.backfillNotBefore shouldBe null
+        }
+
+    @Test
+    fun `a run during the rollup hold that reads no list still reports the rollup hold`() = runBlocking<Unit> {
+        periodOpen = true
+        val watch = backfilling()
+        finishBackfill(watch)
+        val rollupHold = NOW.plus(Duration.ofMinutes(2))
+        db.server.upsertSync(syncState().copy(rollupsNotBefore = rollupHold))
+        val first = fake.calls.size
+
+        val result1 = sync.run("rollups held").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        requests(first) shouldBe listOf("GET" to LIST_PATH)
+        rollupPolls(first).shouldBeEmpty()
+        result1.backfillNotBefore shouldBe rollupHold
+
+        db.server.upsertSync(syncState().copy(eventsNotBefore = NOW.plus(Duration.ofSeconds(30))))
+        val second = fake.calls.size
+
+        val result2 = sync.run("events held").shouldBeInstanceOf<WatchListSync.Result.Done>()
+
+        requests(second).shouldBeEmpty()
+        rollupPolls(second).shouldBeEmpty()
+        result2.backfillNotBefore shouldBe rollupHold
+    }
+
     private fun problem(status: Int, code: String, retryAfterHeader: String? = null) = MockResponse()
         .setResponseCode(status)
         .setHeader("Content-Type", "application/problem+json")
@@ -1826,6 +2234,9 @@ class WatchListSyncTest {
 
         /** Wider areas take no slot, like the access's maximum location radius. */
         var maxRadiusKm = 250.0
+
+        /** The backfill a create or a definition change answers with. */
+        var newBackfill = "done"
 
         /** In creation order. */
         val watches = mutableListOf<WatchListWatch>()
@@ -2112,6 +2523,7 @@ class WatchListSyncTest {
                     revision = existing.revision + 1,
                     presence = "unknown",
                     eventSeq = 0,
+                    backfill = newBackfill,
                 )
                 watches[index] = updated
                 restatus()
@@ -2136,7 +2548,7 @@ class WatchListSyncTest {
                 updatedAt = NOW.toEpochMilli(),
                 presence = body.baseline ?: "unknown",
                 eventSeq = 0,
-                backfill = "pending",
+                backfill = newBackfill,
             )
             watches += created
             restatus()
