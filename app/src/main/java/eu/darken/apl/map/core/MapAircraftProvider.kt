@@ -277,12 +277,13 @@ class MapAircraftProvider @Inject constructor(
             val currentFilter = filter.value
             val currentPinned = pinned.value
             val withTracks = tracksEnabled.value
+            val glide = glides(currentViewport)
 
             val frame = synchronized(lock) {
                 // Read with what is held for it, a last-seen position carries no hex to tell selections apart
                 val currentSelection = selection.value
                 val snapshot = latest
-                val inputs = listOf(currentFilter, currentSelection, currentPinned, withTracks)
+                val inputs = listOf(currentFilter, currentSelection, currentPinned, withTracks, glide)
                 val previous = built
                 // With nothing of the answer left out, a view that moved on has nothing more to show
                 val leftDrawnArea = currentViewport != null &&
@@ -295,6 +296,7 @@ class MapAircraftProvider @Inject constructor(
                         leftDrawnArea ||
                         elapsed - trafficBuiltAt >= moveInterval(currentViewport).inWholeMilliseconds
 
+                currentSelection.hex?.let { traffic.endGlide(it) }
                 if (rebuild) {
                     seen = snapshot
                     builtFor = inputs
@@ -305,7 +307,8 @@ class MapAircraftProvider @Inject constructor(
                         addAll(currentPinned)
                         currentSelection.hex?.let { add(it) }
                     }
-                    val matching = traffic.planes(now).filter { it.matches(currentFilter, selectedAndPinned) }
+                    val matching = traffic.planes(now, elapsed, glide)
+                        .filter { it.matches(currentFilter, selectedAndPinned) }
                     inArea = matching.filter { area == null || area.containsPoint(it.latitude, it.longitude) }
                     drawnAll = inArea.size == matching.size
                     shown = inArea.filter { it.matchesList(currentFilter) }
@@ -331,7 +334,7 @@ class MapAircraftProvider @Inject constructor(
                 val tracks = when {
                     !withTracks -> null
                     rebuild -> {
-                        val rebuilt = trafficNow.mapNotNull { track(it) }
+                        val rebuilt = trafficNow.mapNotNull { track(it, elapsed, glide) }
                         previous?.tracks?.takeIf { it == rebuilt } ?: rebuilt
                     }
                     else -> previous.tracks
@@ -393,10 +396,11 @@ class MapAircraftProvider @Inject constructor(
 
     /**
      * Only positions up to the one [plane] is drawn from: an answer can carry an older position than
-     * one already recorded, the line would then end in a step back. Call with [lock] held.
+     * one already recorded, and a gliding aircraft has not reached its newest one yet; the line would
+     * then end in a step back. Call with [lock] held.
      */
-    private fun track(plane: MapPlane): Track? {
-        val observedAt = traffic.aircraft[plane.hex]?.position?.observedAt ?: return null
+    private fun track(plane: MapPlane, elapsed: Long, glide: Boolean): Track? {
+        val observedAt = traffic.drawnObservedAt(plane.hex, elapsed, glide) ?: return null
         val history = recentTracks.points(plane.hex)?.filter { it.observedAt <= observedAt }
         if (history.isNullOrEmpty()) return null
         return Track(
@@ -416,7 +420,7 @@ class MapAircraftProvider @Inject constructor(
     private fun apply(snapshot: MapSnapshot) = synchronized(lock) {
         latest = snapshot
         answeredThisVisit = true
-        traffic.replace(snapshot.aircraft, snapshot.snapshot.serverTime.toEpochMilli())
+        traffic.replace(snapshot.aircraft, snapshot.snapshot.serverTime.toEpochMilli(), snapshot.snapshot.receivedAtElapsed)
         if (tracksEnabled.value) recentTracks.record(traffic.aircraft, preferred = drawnHexes)
         trail.apply(snapshot)
         val current = selection.value
@@ -517,6 +521,14 @@ class MapAircraftProvider @Inject constructor(
         /** tar1090's zoom 0: one 256 px tile, here one dp, spans the equator. */
         private const val EQUATOR_METERS_PER_DP = 156_543.03
         private const val AIRLINER_METERS_PER_SECOND = 231.5
+
+        /**
+         * Rebuilt less often, a glide would only show a step or two; an answer arriving just before
+         * a rebuild would also keep the held position for another interval.
+         */
+        private val MAX_GLIDE_INTERVAL = 250.milliseconds
+
+        private fun glides(viewport: MapViewport?): Boolean = moveInterval(viewport) <= MAX_GLIDE_INTERVAL
 
         /**
          * How long aircraft can keep their drawn position: until an airliner at 450 kt has moved
