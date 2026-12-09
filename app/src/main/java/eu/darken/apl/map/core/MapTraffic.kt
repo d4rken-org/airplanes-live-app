@@ -1,6 +1,7 @@
 package eu.darken.apl.map.core
 
 import eu.darken.apl.ar.core.ScreenProjection
+import eu.darken.apl.common.geo.Spherical
 import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.server.api.MapAircraft
 import kotlin.math.roundToInt
@@ -51,9 +52,52 @@ class MapTraffic {
      */
     private val remembered = HashMap<AircraftHex, Remembered>()
 
-    /** [serverTime] is when the server answered. */
-    fun replace(answer: List<MapAircraft>, serverTime: Long) {
+    /**
+     * From [frozen], where the aircraft observed at [frozenObservedAt] was held still, to the newest
+     * prediction, starting at [start] on the elapsed clock. Kept as placed, since that observation can
+     * pass the hiding age during the glide.
+     */
+    private class Glide(val frozen: MapPlane, val frozenObservedAt: Long, val start: Long) {
+        fun progress(elapsed: Long): Float =
+            ((elapsed - start).toFloat() / SelectedMotion.BLEND_MS).coerceIn(0f, 1f)
+    }
+
+    /**
+     * An aircraft held still past [EXTRAPOLATE_AGE_SEC] would jump to its next position, e.g. 1.2 km
+     * at 450 kt after a 20 s gap. Instead it glides there over [SelectedMotion.BLEND_MS].
+     */
+    private val glides = HashMap<AircraftHex, Glide>()
+
+    /**
+     * [serverTime] is when the server answered, [receivedAtElapsed] when the answer arrived on the
+     * elapsed clock of [planes].
+     */
+    fun replace(answer: List<MapAircraft>, serverTime: Long, receivedAtElapsed: Long) {
+        val previous = aircraft
         aircraft = answer.associateBy { it.id.uppercase() }
+        glides.keys.retainAll(aircraft.keys)
+        glides.values.removeAll { it.progress(receivedAtElapsed) >= 1f }
+        aircraft.forEach { (hex, ac) ->
+            val before = previous[hex] ?: return@forEach
+            val observedAt = ac.position.observedAt ?: return@forEach
+            val beforeObservedAt = before.position.observedAt ?: return@forEach
+            // A delivery of the same answer again, or an older position, leaves the glide as it is
+            if (observedAt <= beforeObservedAt) return@forEach
+            val predicted = place(hex, ac, serverTime)
+            val running = glides[hex]
+            if (running != null) {
+                val drawn = glided(hex, running, before, serverTime, receivedAtElapsed)
+                if (drawn == null || predicted == null || distanceM(drawn, predicted) > MAX_GLIDE_M) glides.remove(hex)
+                return@forEach
+            }
+            val ageSec = ((serverTime - beforeObservedAt) / 1000f).coerceAtLeast(0f)
+            if (ageSec < EXTRAPOLATE_AGE_SEC || ageSec >= HIDE_AGE_SEC) return@forEach
+            val bearing = rememberedBearing(hex)
+            val frozen = place(hex, before, serverTime, bearing) ?: return@forEach
+            predicted ?: return@forEach
+            val gap = distanceM(frozen, predicted)
+            if (gap > MIN_GLIDE_M && gap <= MAX_GLIDE_M) glides[hex] = Glide(frozen, beforeObservedAt, receivedAtElapsed)
+        }
         remembered.values.removeAll { serverTime - it.answeredAt > REMEMBER_MS }
         aircraft.forEach { (hex, ac) ->
             val bearing = bearingOf(ac) ?: remembered[hex]?.bearing ?: return@forEach
@@ -64,16 +108,51 @@ class MapTraffic {
     /** Until the next answer nothing is drawn. Remembered directions stay, [replace] expires them. */
     fun clear() {
         aircraft = emptyMap()
+        glides.clear()
     }
 
     /** What [hex] is drawn by while it reports no direction of its own. */
     fun rememberedBearing(hex: AircraftHex): Float? = remembered[hex]?.bearing
 
+    /** Not glided, the selected aircraft has its own [SelectedMotion]. */
     fun plane(hex: AircraftHex, nowMillis: Long): MapPlane? =
         aircraft[hex]?.let { place(hex, it, nowMillis, rememberedBearing(hex)) }
 
-    fun planes(nowMillis: Long): List<MapPlane> =
-        aircraft.mapNotNull { (hex, ac) -> place(hex, ac, nowMillis, rememberedBearing(hex)) }
+    /**
+     * [elapsed] is on the clock of [replace]'s `receivedAtElapsed`. Without [glide] every aircraft is
+     * drawn at its prediction, and running glides end: a later frame with [glide] would otherwise draw
+     * an aircraft back towards where it was held.
+     */
+    fun planes(nowMillis: Long, elapsed: Long, glide: Boolean = true): List<MapPlane> {
+        if (!glide) glides.clear()
+        return aircraft.mapNotNull { (hex, ac) ->
+            val running = glides[hex]
+            if (running == null) {
+                place(hex, ac, nowMillis, rememberedBearing(hex))
+            } else {
+                glided(hex, running, ac, nowMillis, elapsed)
+            }
+        }
+    }
+
+    /** For the selected aircraft, which has its own [SelectedMotion]: a kept glide would resume on deselecting. */
+    fun endGlide(hex: AircraftHex) {
+        glides.remove(hex)
+    }
+
+    /** The observation time [hex] is drawn from by [planes]: while it glides, the one it glides from. */
+    fun drawnObservedAt(hex: AircraftHex, elapsed: Long, glide: Boolean = true): Long? {
+        val running = glides[hex]?.takeIf { glide && it.progress(elapsed) < 1f }
+        if (running != null) return running.frozenObservedAt
+        return aircraft[hex]?.position?.observedAt
+    }
+
+    private fun glided(hex: AircraftHex, glide: Glide, ac: MapAircraft, nowMillis: Long, elapsed: Long): MapPlane? {
+        val to = place(hex, ac, nowMillis, rememberedBearing(hex)) ?: return null
+        val progress = glide.progress(elapsed)
+        if (progress >= 1f) return to
+        return SelectedMotion.between(glide.frozen, to, SelectedMotion.ease(progress))
+    }
 
     /**
      * The opacity of those of [hexes] that are fading by now, 0 once they are past hiding. Unlike a
@@ -93,6 +172,15 @@ class MapTraffic {
         const val HIDE_AGE_SEC = 60f
         private const val MIN_OPACITY = 0.3f
         internal const val REMEMBER_MS = 10 * 60 * 1000L
+
+        /** A parked aircraft reporting the same spot again has nothing to glide over. */
+        private const val MIN_GLIDE_M = 10.0
+
+        /** Beyond this the held position was too far off for a glide to look like flight. */
+        private const val MAX_GLIDE_M = 5_000.0
+
+        private fun distanceM(a: MapPlane, b: MapPlane): Double =
+            Spherical.haversineDistanceM(a.latitude, a.longitude, b.latitude, b.longitude)
 
         /**
          * On the ground the heading is where the nose points, also when pushed back, and most aircraft

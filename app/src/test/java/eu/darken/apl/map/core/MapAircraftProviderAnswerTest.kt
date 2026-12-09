@@ -15,6 +15,8 @@ import eu.darken.apl.server.api.SelectedLastSeen
 import eu.darken.apl.server.api.TrailPoint
 import eu.darken.apl.server.api.UsageUpdate
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
+import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.coEvery
@@ -461,6 +463,274 @@ class MapAircraftProviderAnswerTest : BaseTest() {
         settle(200)
         (latest!!.trafficVersion > drawn.trafficVersion) shouldBe true
         (latest!!.traffic.single().latitude > drawn.traffic.single().latitude) shouldBe true
+    }
+
+    /** One frame per tick, [count] ticks on. */
+    private fun TestScope.ticks(count: Int): List<MapAircraftProvider.Frame> = (1..count).map {
+        settle(100)
+        latest!!
+    }
+
+    private fun predicted(ac: MapAircraft, frame: MapAircraftProvider.Frame) =
+        MapTraffic.place("3C65A3", ac, frame.sampledServerTime!!)!!.latitude
+
+    private fun glided(from: MapAircraft, to: MapAircraft, start: Long, frame: MapAircraftProvider.Frame): Double {
+        val progress = (frame.sampledAt!! - start) / 1_000f
+        if (progress >= 1f) return predicted(to, frame)
+        val held = MapTraffic.place("3C65A3", from, frame.sampledServerTime!!)!!
+        val target = MapTraffic.place("3C65A3", to, frame.sampledServerTime!!)!!
+        return SelectedMotion.between(held, target, SelectedMotion.ease(progress)).latitude
+    }
+
+    private fun heldStill() = seen(51.0, now() - 20_000, track = 0.0, speed = 400.0)
+
+    // 20 s on along its track, about 1 km beyond where it is held after 15 s
+    private fun caughtUp20s() = seen(51.037, now(), track = 0.0, speed = 400.0)
+
+    @Test
+    fun `close in, an aircraft held still glides to its new position over a second`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        val held = heldStill()
+        answers.emit(answerWith(lastQuery(), listOf(held)))
+        settle()
+        val start = serverClock.elapsed()
+        val fresh = caughtUp20s()
+        answers.emit(answerWith(lastQuery(), listOf(fresh)))
+
+        val frames = ticks(12)
+
+        val gliding = frames.filter { it.sampledAt!! - start in 1L until 1_000L }
+        (gliding.size >= 8) shouldBe true
+        gliding.forEach { frame ->
+            val latitude = frame.traffic.single().latitude
+            latitude shouldBe (glided(held, fresh, start, frame) plusOrMinus 1e-9)
+            (latitude < predicted(fresh, frame)) shouldBe true
+        }
+        val done = frames.filter { it.sampledAt!! - start >= 1_000 }
+        done.isEmpty() shouldBe false
+        done.forEach { it.traffic.single().latitude shouldBe (predicted(fresh, it) plusOrMinus 1e-9) }
+    }
+
+    @Test
+    fun `an aircraft deselected while its answer would glide is drawn at its prediction`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        provider.select("3c65a3")
+        settle()
+        lastQuery().selected shouldBe "3c65a3"
+        val held = heldStill()
+        answers.emit(answerWith(lastQuery(), listOf(held)))
+        settle()
+        val start = serverClock.elapsed()
+        val fresh = caughtUp20s()
+        answers.emit(answerWith(lastQuery(), listOf(fresh)))
+        ticks(3).forEach { it.traffic shouldBe emptyList() }
+
+        provider.select(null)
+        val frames = ticks(5)
+
+        frames.forEach { frame ->
+            (frame.sampledAt!! - start < 1_000) shouldBe true
+            val latitude = frame.traffic.single().latitude
+            val heldAt = MapTraffic.place("3C65A3", held, frame.sampledServerTime!!)!!.latitude
+            withClue("at ${frame.sampledAt!! - start} ms: lat $latitude, held lat $heldAt, prediction lat ${predicted(fresh, frame)}") {
+                latitude shouldBe (predicted(fresh, frame) plusOrMinus 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun `an aircraft deselected between rebuilds after its answer would glide is drawn at its prediction`() = runTest {
+        val viewport = view(zoom = 11.0)
+        val interval = MapAircraftProvider.moveInterval(viewport).inWholeMilliseconds
+        withClue("moveInterval $interval ms") { (interval in 101L..250L) shouldBe true }
+        val provider = provider()
+        start(provider)
+        provider.onViewport(viewport)
+        settle()
+        provider.select("3c65a3")
+        settle()
+        lastQuery().selected shouldBe "3c65a3"
+        val held = heldStill()
+        answers.emit(answerWith(lastQuery(), listOf(held)))
+        settle()
+
+        // A rebuild recomputes onScreen, between rebuilds the previous list is kept
+        var before = latest!!
+        var rebuilt = ticks(1).single()
+        var guard = 0
+        while (rebuilt.onScreen === before.onScreen) {
+            before = rebuilt
+            rebuilt = ticks(1).single()
+            check(++guard < 10) { "no rebuild seen" }
+        }
+        val fresh = caughtUp20s()
+        answers.emit(answerWith(lastQuery(), listOf(fresh)))
+
+        val between = ticks(1).single()
+        withClue("tick ${between.sampledAt!! - rebuilt.sampledAt!!} ms after the rebuild is not one") {
+            (between.onScreen === rebuilt.onScreen) shouldBe true
+        }
+        between.selected!!.latitude shouldBe (predicted(fresh, between) plusOrMinus 1e-9)
+
+        provider.select(null)
+        val frame = ticks(1).single()
+
+        val latitude = frame.traffic.single().latitude
+        val heldAt = MapTraffic.place("3C65A3", held, frame.sampledServerTime!!)!!.latitude
+        withClue("${frame.sampledAt!! - rebuilt.sampledAt!!} ms after the rebuild: lat $latitude, held lat $heldAt, prediction lat ${predicted(fresh, frame)}, selected lat before deselecting ${between.selected!!.latitude}") {
+            latitude shouldBe (predicted(fresh, frame) plusOrMinus 1e-9)
+        }
+    }
+
+    @Test
+    fun `a glide ends on time when the server time is anchored anew during it`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        val held = heldStill()
+        answers.emit(answerWith(lastQuery(), listOf(held)))
+        settle()
+        val start = serverClock.elapsed()
+        val fresh = caughtUp20s()
+        answers.emit(answerWith(lastQuery(), listOf(fresh)))
+        ticks(3)
+
+        serverClock.noteServerTime(now() + 5_000)
+        val frames = ticks(9)
+
+        val gliding = frames.filter { it.sampledAt!! - start < 1_000 }
+        gliding.map { it.sampledAt!! - start }.max() shouldBe 900L
+        gliding.forEach { frame ->
+            val latitude = frame.traffic.single().latitude
+            latitude shouldBe (glided(held, fresh, start, frame) plusOrMinus 1e-9)
+            (latitude < predicted(fresh, frame)) shouldBe true
+        }
+        frames.last().traffic.single().latitude shouldBe (predicted(fresh, frames.last()) plusOrMinus 1e-9)
+        frames.first { it.sampledAt!! - start >= 1_000 }.let {
+            it.traffic.single().latitude shouldBe (predicted(fresh, it) plusOrMinus 1e-9)
+        }
+    }
+
+    @Test
+    fun `far out, an aircraft held still is drawn at its new position at the next rebuild`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 8.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(heldStill())))
+        // Rebuilt for the answer, the next rebuild is due about 1.7 s later
+        settle(1_500)
+        val heldAt = latest!!.traffic.single().latitude
+        val start = serverClock.elapsed()
+        val fresh = caughtUp20s()
+        answers.emit(answerWith(lastQuery(), listOf(fresh)))
+
+        val rebuilt = ticks(12).first { it.traffic.single().latitude != heldAt }
+
+        (rebuilt.sampledAt!! - start < 1_000) shouldBe true
+        rebuilt.traffic.single().latitude shouldBe (predicted(fresh, rebuilt) plusOrMinus 1e-9)
+    }
+
+    @Test
+    fun `a glide is timed from when its answer arrived, not from when it was taken up`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        val held = heldStill()
+        answers.emit(answerWith(lastQuery(), listOf(held)))
+        settle()
+        val receipt = serverClock.elapsed()
+        val fresh = caughtUp20s()
+        val late = answerWith(lastQuery(), listOf(fresh))
+        settle(400)
+        val delivered = serverClock.elapsed()
+        answers.emit(late)
+
+        val frames = ticks(12)
+
+        val first = frames.first { it.sampledAt!! > delivered }
+        first.traffic.single().latitude shouldBe (glided(held, fresh, receipt, first) plusOrMinus 1e-9)
+        (first.traffic.single().latitude < predicted(fresh, first)) shouldBe true
+        val done = frames.filter { it.sampledAt!! - receipt >= 1_000 }
+        done.any { it.sampledAt!! - delivered < 1_000 } shouldBe true
+        done.forEach { it.traffic.single().latitude shouldBe (predicted(fresh, it) plusOrMinus 1e-9) }
+    }
+
+    @Test
+    fun `zooming in right after a direct draw does not glide the aircraft back`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 8.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(heldStill())))
+        // Rebuilt for the answer, the next rebuild is due about 1.7 s later
+        settle(1_500)
+        val heldAt = latest!!.traffic.single().latitude
+        val start = serverClock.elapsed()
+        val fresh = caughtUp20s()
+        answers.emit(answerWith(lastQuery(), listOf(fresh)))
+        val rebuilt = generateSequence { ticks(1).single() }.take(12).first { it.traffic.single().latitude != heldAt }
+        rebuilt.traffic.single().latitude shouldBe (predicted(fresh, rebuilt) plusOrMinus 1e-9)
+
+        provider.onViewport(view(zoom = 13.0))
+        val frames = ticks(8)
+
+        (frames.first().sampledAt!! - start < 1_000) shouldBe true
+        (frames.first().trafficVersion > rebuilt.trafficVersion) shouldBe true
+        frames.forEach { it.traffic.single().latitude shouldBe (predicted(fresh, it) plusOrMinus 1e-9) }
+    }
+
+    @Test
+    fun `zooming out during a glide draws the aircraft at its new position on the next frame`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(heldStill())))
+        settle()
+        val start = serverClock.elapsed()
+        val fresh = caughtUp20s()
+        answers.emit(answerWith(lastQuery(), listOf(fresh)))
+        val gliding = ticks(3).last()
+
+        // Same area further out: no new request, and far out the traffic is rebuilt about every 1.7 s
+        provider.onViewport(view(zoom = 8.0))
+        val next = ticks(1).single()
+
+        (next.sampledAt!! - start < 1_000) shouldBe true
+        (next.trafficVersion > gliding.trafficVersion) shouldBe true
+        next.traffic.single().latitude shouldBe (predicted(fresh, next) plusOrMinus 1e-9)
+    }
+
+    @Test
+    fun `a gliding aircraft's track ends at its icon, without the position it glides to until it arrives`() = runTest {
+        val provider = provider()
+        provider.setTracksEnabled(true)
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(heldStill())))
+        settle()
+        val start = serverClock.elapsed()
+        answers.emit(answerWith(lastQuery(), listOf(caughtUp20s())))
+
+        val frames = ticks(12)
+
+        val gliding = frames.filter { it.sampledAt!! - start in 1L until 1_000L }
+        gliding.isEmpty() shouldBe false
+        gliding.forEach { frame ->
+            frame.tracks!!.single().latitudes shouldBe listOf(51.0, frame.traffic.single().latitude)
+        }
+        val arrived = frames.last()
+        arrived.tracks!!.single().latitudes shouldBe listOf(51.0, 51.037, arrived.traffic.single().latitude)
     }
 
     @Test

@@ -126,7 +126,7 @@ class SelectedMotion(private val blendMs: Long = BLEND_MS) {
                 from == null -> to
                 else -> {
                     val progress = ((now - start) / blendMs).coerceIn(0.0, 1.0).toFloat()
-                    between(from, to, progress * progress * (3f - 2f * progress))
+                    between(from, to, ease(progress))
                 }
             }
         }
@@ -141,6 +141,9 @@ class SelectedMotion(private val blendMs: Long = BLEND_MS) {
 
         /** Each answer anchors the server time anew, off by however long the network took. */
         private const val CLOCK_TOLERANCE_MS = 50L
+
+        /** Starts and ends at rest: 0.25 of the time covers 0.16 of the way, 0.5 covers 0.5. */
+        internal fun ease(progress: Float): Float = progress * progress * (3f - 2f * progress)
 
         internal fun between(from: MapPlane, to: MapPlane, fraction: Float): MapPlane {
             // The short way round, across the antimeridian if that is shorter
