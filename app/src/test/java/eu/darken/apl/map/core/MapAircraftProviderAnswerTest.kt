@@ -16,6 +16,7 @@ import eu.darken.apl.server.api.TrailPoint
 import eu.darken.apl.server.api.UsageUpdate
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -372,16 +373,18 @@ class MapAircraftProviderAnswerTest : BaseTest() {
         start(provider)
         provider.onViewport(view(zoom = 5.0))
         settle()
-        answers.emit(answer(lastQuery()))
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now(), track = 0.0, speed = 400.0).copy(callsign = "DLH453"))))
         settle()
         val drawn = latest!!.trafficVersion
 
-        answers.emit(answer(lastQuery()))
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now(), track = 0.0, speed = 400.0).copy(callsign = "DLH454"))))
         settle()
         latest?.trafficVersion shouldBe drawn
+        latest!!.traffic.single().callsign shouldBe "DLH453"
 
         settle(5_000)
         (latest!!.trafficVersion > drawn) shouldBe true
+        latest!!.traffic.single().callsign shouldBe "DLH454"
     }
 
     @Test
@@ -400,6 +403,141 @@ class MapAircraftProviderAnswerTest : BaseTest() {
 
         latest?.trafficVersion shouldBe drawn
         latest?.fades shouldBe mapOf("3C65A3" to 0.85f)
+    }
+
+    // Close in the traffic is rebuilt on every tick, it is only redrawn when what it draws changed
+    @Test
+    fun `a parked aircraft is not redrawn, also not for a newer answer at the same spot`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()))))
+        settle()
+        val drawn = latest!!
+        drawn.traffic.map { it.hex } shouldBe listOf("3C65A3")
+
+        settle(3_000)
+        latest!!.trafficVersion shouldBe drawn.trafficVersion
+        latest!!.traffic shouldBeSameInstanceAs drawn.traffic
+
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()))))
+        settle(1_000)
+        latest!!.trafficVersion shouldBe drawn.trafficVersion
+        latest!!.traffic shouldBeSameInstanceAs drawn.traffic
+    }
+
+    @Test
+    fun `a held aircraft is redrawn when it fades by a step`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        // 22 s old, drawn at 0.9, the next step to 0.85 comes just past 23 s
+        answers.emit(answer(lastQuery(), age = 22_000))
+        settle()
+        val drawn = latest!!
+        drawn.traffic.single().opacity shouldBe 0.9f
+
+        settle(300)
+        latest!!.trafficVersion shouldBe drawn.trafficVersion
+        latest!!.traffic shouldBeSameInstanceAs drawn.traffic
+
+        settle(1_000)
+        (latest!!.trafficVersion > drawn.trafficVersion) shouldBe true
+        latest!!.traffic.single().opacity shouldBe 0.85f
+    }
+
+    @Test
+    fun `a moving aircraft is redrawn between rebuilds`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now(), track = 0.0, speed = 400.0))))
+        settle()
+        val drawn = latest!!
+
+        settle(200)
+        (latest!!.trafficVersion > drawn.trafficVersion) shouldBe true
+        (latest!!.traffic.single().latitude > drawn.traffic.single().latitude) shouldBe true
+    }
+
+    @Test
+    fun `an answer adding an aircraft redraws the traffic`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()))))
+        settle()
+        val drawn = latest!!.trafficVersion
+
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()), ofKind("4b1805", "plane", lat = 51.2))))
+        settle()
+
+        (latest!!.trafficVersion > drawn) shouldBe true
+        latest!!.trafficHexes() shouldBe listOf("3C65A3", "4B1805")
+    }
+
+    @Test
+    fun `a filter hiding an aircraft redraws the traffic`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()), seen(51.5, now(), military = true))))
+        settle()
+        val drawn = latest!!.trafficVersion
+        latest!!.trafficHexes() shouldBe listOf("3C65A3", "AE1234")
+
+        provider.setFilter(MapAircraftProvider.Filter(militaryOnly = true))
+        settle()
+
+        (latest!!.trafficVersion > drawn) shouldBe true
+        latest!!.trafficHexes() shouldBe listOf("AE1234")
+    }
+
+    @Test
+    fun `pinning an aircraft the filter hides redraws the traffic`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        provider.setFilter(MapAircraftProvider.Filter(militaryOnly = true))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()), seen(51.5, now(), military = true))))
+        settle()
+        val drawn = latest!!.trafficVersion
+        latest!!.trafficHexes() shouldBe listOf("AE1234")
+
+        provider.pin(listOf("3C65A3"))
+        settle()
+
+        (latest!!.trafficVersion > drawn) shouldBe true
+        latest!!.trafficHexes() shouldBe listOf("3C65A3", "AE1234")
+    }
+
+    @Test
+    fun `a newer position at the same spot extends the track without redrawing the aircraft`() = runTest {
+        val provider = provider()
+        provider.setTracksEnabled(true)
+        start(provider)
+        provider.onViewport(view(zoom = 13.0))
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()))))
+        settle()
+        val drawn = latest!!
+        drawn.tracks!!.single().latitudes shouldBe listOf(51.0, 51.0)
+
+        settle(1_000)
+        latest!!.tracks shouldBeSameInstanceAs drawn.tracks
+        latest!!.trafficVersion shouldBe drawn.trafficVersion
+
+        answers.emit(answerWith(lastQuery(), listOf(seen(51.0, now()))))
+        settle()
+        latest!!.traffic shouldBeSameInstanceAs drawn.traffic
+        latest!!.trafficVersion shouldBe drawn.trafficVersion
+        latest!!.tracks!!.single().latitudes shouldBe listOf(51.0, 51.0, 51.0)
     }
 
     @Test

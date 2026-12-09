@@ -64,7 +64,7 @@ class MapAircraftProvider @Inject constructor(
     data class Frame(
         /** The aircraft around the view, not all of the answer. */
         val traffic: List<MapPlane>,
-        /** Changes only when [traffic] was rebuilt, so the layer can skip identical updates. */
+        /** Changes only when the drawn [traffic] changed, so the layer can skip identical updates. */
         val trafficVersion: Long,
         /** Opacity of the [traffic] aircraft that faded since, 0 for those past hiding. */
         val fades: Map<AircraftHex, Float>,
@@ -310,10 +310,15 @@ class MapAircraftProvider @Inject constructor(
                     drawnAll = inArea.size == matching.size
                     shown = inArea.filter { it.matchesList(currentFilter) }
                     drawnHexes = if (withTracks) shown.mapTo(HashSet()) { it.hex } else emptySet()
-                    version++
                 }
                 val trafficNow = if (rebuild) {
-                    shown.filter { it.hex != currentSelection.hex }
+                    val rebuilt = shown.filter { it.hex != currentSelection.hex }
+                    if (previous != null && rebuilt == previous.traffic) {
+                        previous.traffic
+                    } else {
+                        version++
+                        rebuilt
+                    }
                 } else {
                     previous.traffic
                 }
@@ -325,7 +330,10 @@ class MapAircraftProvider @Inject constructor(
                 }
                 val tracks = when {
                     !withTracks -> null
-                    rebuild -> trafficNow.mapNotNull { track(it) }
+                    rebuild -> {
+                        val rebuilt = trafficNow.mapNotNull { track(it) }
+                        previous?.tracks?.takeIf { it == rebuilt } ?: rebuilt
+                    }
                     else -> previous.tracks
                 }
                 // Selections, pins and zooming in ask again with nothing missing from view, so what counts is the area answered
