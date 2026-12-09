@@ -32,6 +32,12 @@ paths:
   panning dearer (about 95 fps pans with one source, 60 with 4, 35 with 16); speed and altitude bands were
   dominated by one band. MapLibre Native has no partial GeoJSON update. Labels and "all tracks" showed no
   measurable frame-time difference. Don't propose source splitting again without a new angle.
+- Writing the traffic GeoJSON on every frame (about 60 Hz, instead of once aircraft have moved about one dp)
+  for smooth unselected aircraft was measured and dropped: about +1.9 app CPU cores at tar1090 zoom 9 with
+  about 20 aircraft in view, +0.7 core at zoom 13 with none. Mostly per write, not per aircraft: MapLibre's
+  worker and render threads re-tile and lay out the source, plus the frame build, so a leaner app path can't
+  remove MapLibre's half. Smoothness needs drawing outside MapLibre (undecided). Don't propose per-frame
+  traffic writes again without a new angle.
 - RainViewer radar is left out of the weather overlays (external terms, checked 2026-11): its free API is
   for personal/educational use and the Play build sells upgrades. Revisit with a paid global radar API.
   Free global alternatives found then: NOAA nowCOAST IR satellite mosaic (observed clouds), ECCC GDPS
