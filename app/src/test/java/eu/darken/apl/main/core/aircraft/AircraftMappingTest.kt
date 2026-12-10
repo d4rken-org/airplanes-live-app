@@ -4,7 +4,9 @@ import eu.darken.apl.server.ServerModule
 import eu.darken.apl.server.api.AircraftObservation
 import eu.darken.apl.server.api.AircraftPosition
 import eu.darken.apl.server.api.MapResponse
+import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -158,5 +160,61 @@ class AircraftMappingTest {
         )
 
         response.selected!!.toAircraft(fetchedAt).airline shouldBe Airline(designator = "DLH", name = "Lufthansa")
+    }
+
+    @Test
+    fun `wind fields decode from the server record`() {
+        val observation = json.decodeFromString<AircraftObservation>(
+            """{"id":"3c6681","windDirectionDegrees":321.6,"windSpeedKnots":74.5}"""
+        )
+
+        observation.windDirectionDegrees shouldBe 321.6
+        observation.windSpeedKnots shouldBe 74.5
+    }
+
+    @Test
+    fun `a record without wind decodes no wind`() {
+        val observation = json.decodeFromString<AircraftObservation>("""{"id":"3c6681"}""")
+
+        observation.windDirectionDegrees.shouldBeNull()
+        observation.windSpeedKnots.shouldBeNull()
+    }
+
+    @Test
+    fun `wind is carried over unrounded`() {
+        val mapped = decode("""{"id":"3c6681","windDirectionDegrees":321.6,"windSpeedKnots":74.5}""")
+
+        mapped.windFromDegrees shouldBe 321.6
+        mapped.windSpeedKnots shouldBe 74.5
+    }
+
+    @Test
+    fun `half a wind pair is no wind`() {
+        decode("""{"id":"3c6681","windDirectionDegrees":321.6,"trackDegrees":173.0}""").apply {
+            windFromDegrees.shouldBeNull()
+            windSpeedKnots.shouldBeNull()
+            headwindKnots.shouldBeNull()
+        }
+        decode("""{"id":"3c6681","windSpeedKnots":74.5,"trackDegrees":173.0}""").apply {
+            windFromDegrees.shouldBeNull()
+            windSpeedKnots.shouldBeNull()
+            headwindKnots.shouldBeNull()
+        }
+    }
+
+    @Test
+    fun `the head or tail component comes from the observation's own track`() {
+        val mapped = decode("""{"id":"3c6681","windDirectionDegrees":321.6,"windSpeedKnots":74.5,"trackDegrees":173.2}""")
+
+        mapped.headwindKnots.shouldNotBeNull() shouldBe (headwindKnots(321.6, 74.5, 173.2) plusOrMinus 1e-9)
+        mapped.headwindKnots.shouldNotBeNull() shouldBe (-63.45 plusOrMinus 0.01)
+    }
+
+    @Test
+    fun `wind without a track has no head or tail component`() {
+        val mapped = decode("""{"id":"3c6681","windDirectionDegrees":321.6,"windSpeedKnots":74.5}""")
+
+        mapped.windFromDegrees shouldBe 321.6
+        mapped.headwindKnots.shouldBeNull()
     }
 }

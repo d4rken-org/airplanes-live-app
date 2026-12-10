@@ -215,6 +215,8 @@ data class AircraftObservation(
     val trueHeadingDegrees: Double? = null,
     val verticalRateFeetPerMinute: Double? = null,
     val outsideTemperatureCelsius: Double? = null,
+    val windDirectionDegrees: Double? = null,
+    val windSpeedKnots: Double? = null,
     val military: Boolean = false,
     val ladd: Boolean = false,
     val pia: Boolean = false,

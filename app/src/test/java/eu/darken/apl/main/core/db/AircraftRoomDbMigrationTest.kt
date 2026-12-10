@@ -23,6 +23,7 @@ class AircraftRoomDbMigrationTest {
             AircraftRoomDb.MIGRATION_2_3,
             AircraftRoomDb.MIGRATION_3_4,
             AircraftRoomDb.MIGRATION_4_5,
+            AircraftRoomDb.MIGRATION_5_6,
         )
         .build()
 
@@ -234,8 +235,67 @@ class AircraftRoomDbMigrationTest {
         roomDb.close()
     }
 
+    @Test
+    fun `migrate 5 to 6 keeps cached aircraft without wind`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        context.deleteDatabase(TEST_DB)
+
+        val dbPath = context.getDatabasePath(TEST_DB)
+        dbPath.parentFile?.mkdirs()
+
+        SQLiteDatabase.openOrCreateDatabase(dbPath, null).use { db ->
+            db.execSQL(V5_CREATE_AIRCRAFT_CACHE)
+            db.execSQL(V4_CREATE_PENDING_OPERATIONS)
+            db.execSQL(V1_CREATE_ROOM_MASTER)
+            db.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '$V5_IDENTITY_HASH')"
+            )
+            db.execSQL(
+                """
+                INSERT INTO aircraft_cache (
+                    hex, source, flight, airline_designator, airline_name, military, ladd, pia,
+                    temperature_outside, track, ground_track, message_seen_at, fetched_at
+                )
+                VALUES (
+                    '3C6681', 'adsb_icao', 'DLH400', 'DLH', 'Lufthansa', 0, 0, 0,
+                    -40, 172.5, 173.0, 1710000000000, 1710000000000
+                )
+                """.trimIndent()
+            )
+            db.version = 5
+        }
+
+        val roomDb = openRoomDb()
+        val db = roomDb.openHelper.writableDatabase
+        db.query("SELECT * FROM aircraft_cache WHERE hex = '3C6681'").use { cursor ->
+            cursor.moveToFirst() shouldBe true
+            cursor.getString(cursor.getColumnIndexOrThrow("flight")) shouldBe "DLH400"
+            cursor.getString(cursor.getColumnIndexOrThrow("airline_name")) shouldBe "Lufthansa"
+            cursor.getInt(cursor.getColumnIndexOrThrow("temperature_outside")) shouldBe -40
+            cursor.getDouble(cursor.getColumnIndexOrThrow("ground_track")) shouldBe 173.0
+            cursor.getLong(cursor.getColumnIndexOrThrow("fetched_at")) shouldBe 1710000000000L
+            cursor.isNull(cursor.getColumnIndexOrThrow("wind_direction")) shouldBe true
+            cursor.isNull(cursor.getColumnIndexOrThrow("wind_speed")) shouldBe true
+            cursor.isNull(cursor.getColumnIndexOrThrow("wind_headwind")) shouldBe true
+        }
+        roomDb.close()
+    }
+
     companion object {
         private const val TEST_DB = "test-aircraft-db"
+        private const val V5_IDENTITY_HASH = "03b25c724cd5c0ecb0d77578e42c7190"
+
+        private const val V5_CREATE_AIRCRAFT_CACHE =
+            "CREATE TABLE IF NOT EXISTS `aircraft_cache` (" +
+                    "`hex` TEXT NOT NULL, `source` TEXT, `registration` TEXT, `flight` TEXT, " +
+                    "`operator` TEXT, `airframe` TEXT, `description` TEXT, `airline_designator` TEXT, " +
+                    "`airline_name` TEXT, `squawk` TEXT, `emergency` TEXT, `military` INTEGER NOT NULL, " +
+                    "`ladd` INTEGER NOT NULL, `pia` INTEGER NOT NULL, `temperature_outside` INTEGER, " +
+                    "`altitude_ft` INTEGER, `on_ground` INTEGER, `altitude_geom_ft` INTEGER, " +
+                    "`altitude_rate` INTEGER, `speed_ground` REAL, `speed_air` INTEGER, `track` REAL, " +
+                    "`ground_track` REAL, `location` TEXT, `message_seen_at` INTEGER, " +
+                    "`position_seen_at` INTEGER, `fetched_at` INTEGER NOT NULL, PRIMARY KEY(`hex`))"
+
         private const val V4_IDENTITY_HASH = "72adab2d6f04bbe52f5a551a11568f0f"
 
         private const val V4_CREATE_AIRCRAFT_CACHE =

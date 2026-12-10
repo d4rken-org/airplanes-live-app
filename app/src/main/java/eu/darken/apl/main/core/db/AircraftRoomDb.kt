@@ -13,7 +13,7 @@ import eu.darken.apl.common.room.LocationConverter
         CachedAircraftEntity::class,
         PendingOperationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(InstantConverter::class, LocationConverter::class)
@@ -39,6 +39,14 @@ abstract class AircraftRoomDb : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `aircraft_cache` ADD COLUMN `airline_designator` TEXT")
                 db.execSQL("ALTER TABLE `aircraft_cache` ADD COLUMN `airline_name` TEXT")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `aircraft_cache` ADD COLUMN `wind_direction` REAL")
+                db.execSQL("ALTER TABLE `aircraft_cache` ADD COLUMN `wind_speed` REAL")
+                db.execSQL("ALTER TABLE `aircraft_cache` ADD COLUMN `wind_headwind` REAL")
             }
         }
 
