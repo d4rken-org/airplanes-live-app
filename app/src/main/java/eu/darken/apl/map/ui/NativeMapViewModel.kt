@@ -260,8 +260,22 @@ class NativeMapViewModel @Inject constructor(
     /** What the aircraft showed before [showAirport], until an answer has it again after [onBack]. */
     private val returnedDetails = MutableStateFlow<MapAircraftDetails?>(null)
 
+    /** Pro label fields the server allows, null without a list. */
+    private val labelFieldAccess: Flow<Set<MapLabelField>?> = accessRepo.state
+        .map { MapLabelField.fromWire(it?.mapLabelFields) }
+        .distinctUntilChanged()
+
+    /** Wire values of the shown label fields whose data the server has to send, the flag needs none. */
+    private val requestedLabelFields: Flow<List<String>> =
+        combine(mapSettings.labelFields, labelFieldAccess) { fields, access ->
+            val shown = fields.restrictedTo(access)
+            MapLabelField.entries
+                .filter { it in REQUESTED_LABEL_FIELDS && shown.isEnabled(it) }
+                .mapNotNull { it.wire }
+        }.distinctUntilChanged()
+
     private val toggles = combine(
-        mapSettings.labelFields,
+        combine(mapSettings.labelFields, labelFieldAccess) { f, a -> f to a },
         mapSettings.isAllTracksEnabled.flow,
         combine(
             mapSettings.isMilitaryOnlyEnabled.flow,
@@ -270,7 +284,7 @@ class NativeMapViewModel @Inject constructor(
         ) { o, h, w -> Triple(o, h, w) },
         combine(follow, mapSettings.aircraftKinds.flow) { f, k -> f to k },
         combine(multiSelect, isolate) { m, i -> m to i },
-    ) { labelFields, allTracks, (militaryOnly, militaryHighlight, watchHighlight), (follow, kinds), (multiSelect, isolate) ->
+    ) { (labelFields, access), allTracks, (militaryOnly, militaryHighlight, watchHighlight), (follow, kinds), (multiSelect, isolate) ->
         Toggles(
             allTracks = allTracks,
             militaryOnly = militaryOnly,
@@ -280,6 +294,7 @@ class NativeMapViewModel @Inject constructor(
             multiSelect = multiSelect,
             isolate = isolate,
             labelFields = labelFields,
+            labelFieldAccess = access,
             kinds = kinds,
         )
     }
@@ -580,9 +595,10 @@ class NativeMapViewModel @Inject constructor(
                 pinned,
                 _listControls.map { it.query.trim() to it.watchedOnly }.distinctUntilChanged(),
                 // Nothing else keeps them current while the list is closed
-                mapWatches,
-            ) { _, _, _, _, watches -> watches }.collect { watches ->
+                combine(mapWatches, requestedLabelFields) { w, l -> w to l },
+            ) { _, _, _, _, watchesAndLabels -> watchesAndLabels }.collect { (watches, labelFields) ->
                 filterWatches = watches
+                filterLabelFields = labelFields
                 applyFilter()
             }
         }
@@ -685,6 +701,10 @@ class NativeMapViewModel @Inject constructor(
     @Volatile
     private var filterWatches = MapWatches()
 
+    /** The newest [requestedLabelFields] as [init] collects them. */
+    @Volatile
+    private var filterLabelFields: List<String> = emptyList()
+
     private fun applyFilter() {
         val isolated = if (isolate.value) (pinned.value + listOfNotNull(currentHex)).toSet() else null
         val list = _listControls.value
@@ -695,6 +715,7 @@ class NativeMapViewModel @Inject constructor(
                 query = list.query.trim(),
                 watches = filterWatches.takeIf { list.watchedOnly },
                 kinds = mapSettings.aircraftKinds.valueBlocking,
+                labelFields = filterLabelFields,
             )
         )
     }
@@ -880,6 +901,13 @@ class NativeMapViewModel @Inject constructor(
     }
 
     fun toggleLabelField(field: MapLabelField) = launch {
+        if (field.isPro) {
+            val access = labelFieldAccess.first() ?: return@launch
+            if (field !in access) {
+                goUpgrade()
+                return@launch
+            }
+        }
         val current = mapSettings.labelFields.first().isEnabled(field)
         mapSettings.setLabelField(field, !current)
     }
@@ -1782,10 +1810,16 @@ class NativeMapViewModel @Inject constructor(
         val follow: Boolean = false,
         val multiSelect: Boolean = false,
         val isolate: Boolean = false,
+        /** As stored, Pro fields included while the server doesn't allow them. */
         val labelFields: MapLabelFields = MapLabelFields(),
+        val labelFieldAccess: Set<MapLabelField>? = null,
         /** Empty shows all kinds. */
         val kinds: Set<AircraftKind> = emptySet(),
-    )
+    ) {
+        /** What the map draws. */
+        val shownLabelFields: MapLabelFields
+            get() = labelFields.restrictedTo(labelFieldAccess)
+    }
 
     /**
      * A map overlay the server offers. [title] is the server's English one, for ids the app doesn't know.
@@ -2015,6 +2049,7 @@ class NativeMapViewModel @Inject constructor(
         private val DEFAULT_CAMERA = MapOptions.Camera(lat = 30.0, lon = 0.0, zoom = 3.0)
         private val VIEWPORT_SAMPLE = 500.milliseconds
         private val CAMERA_SAVE_DEBOUNCE = 2.seconds
+        private val REQUESTED_LABEL_FIELDS = setOf(MapLabelField.REGISTRATION, MapLabelField.AIRLINE)
         private val HISTORY_TIMEOUT = 30.seconds
         private val HISTORY_DETAILS_PERIOD = 250.milliseconds
         private val FOLLOW_FRAME_WAIT = 1.seconds

@@ -53,6 +53,7 @@ Pro unlocks:
 - Theme mode, style and colors, including your own
 - Additional map styles
 - Additional map overlays
+- More map labels: country flag, registration and airline
 
 ### Link your receiver
 {: #link-feeder }

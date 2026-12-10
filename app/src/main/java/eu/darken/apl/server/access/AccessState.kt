@@ -111,6 +111,10 @@ data class AccessState(
     val maxLocationWatchRadiusKm: Int?
         get() = limits.maxLocationWatchRadiusKm
 
+    /** Wire values such as [LABEL_FIELD_FLAG], unknown ones included. */
+    val mapLabelFields: Set<String>?
+        get() = limits.mapLabelFields?.toSet()
+
     val resetsAt: Instant
         get() = Instant.ofEpochMilli(usage.resetsAt)
 
@@ -121,6 +125,10 @@ data class AccessState(
         const val OPERATION_ROUTE = "route"
         const val OPERATION_FEEDER_MONITOR = "feeder_monitor"
         const val OPERATION_OVERLAYS = "overlays"
+
+        const val LABEL_FIELD_FLAG = "flag"
+        const val LABEL_FIELD_REGISTRATION = "registration"
+        const val LABEL_FIELD_AIRLINE = "airline"
 
         fun from(response: AccessResponse, installationId: String, fetchedAt: Instant) = AccessState(
             installationId = installationId,

@@ -4,7 +4,7 @@ description: "Установите приложение airplanes.live, разб
 permalink: /ru/getting-started
 translation_key: getting-started
 lang: ru
-source_hash: bfac366b301cb8e3
+source_hash: 88c9a8b3df82bad7
 ---
 # Первые шаги
 {: #getting-started }
@@ -54,6 +54,7 @@ Pro открывает:
 - Режим, стиль и цвета темы, включая собственные
 - Дополнительные стили карты
 - Дополнительные слои карты
+- Больше меток на карте: флаг страны, регистрация и авиакомпания
 
 ### Привязка приёмника
 {: #link-feeder }

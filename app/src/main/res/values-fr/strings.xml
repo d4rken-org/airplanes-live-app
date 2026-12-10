@@ -532,6 +532,12 @@
     <string name="map_control_label_altitude_summary">Masquée pour les aéronefs lents au sol</string>
     <string name="map_control_label_speed">Vitesse</string>
     <string name="map_control_label_speed_summary">Vitesse sol, masquée pour les aéronefs lents au sol</string>
+    <string name="map_control_label_flag">Drapeau du pays</string>
+    <string name="map_control_label_flag_summary">Le pays d’immatriculation de l’aéronef</string>
+    <string name="map_control_label_registration">Immatriculation</string>
+    <string name="map_control_label_registration_summary">L’immatriculation de l’aéronef, comme D-AIUA</string>
+    <string name="map_control_label_airline">Compagnie</string>
+    <string name="map_control_label_airline_summary">Le nom de l’exploitant, abrégé s’il est long</string>
     <string name="map_control_multiselect">Sélection multiple</string>
     <string name="map_control_multiselect_summary">Taper sur les aéronefs les épingle au lieu d’ouvrir leurs détails</string>
     <string name="map_control_isolate">Sélectionnés et épinglés</string>
@@ -1202,7 +1208,7 @@
     <string name="upgrade_status_checking">Vérification…</string>
     <string name="upgrade_status_free_msg">Certaines limites s’appliquent, mais c’est gratuit :)</string>
     <string name="upgrade_features_title">Ce que tu débloques</string>
-    <string name="upgrade_features_msg">• Résultats de recherche complets, et beaucoup plus de recherches et de consultations par jour\n• Actualisations et mises à jour plus rapides, sur la carte et pour les surveillances\n• Beaucoup plus de surveillances, y compris par squawk et par position\n• Un rayon plus grand pour la recherche à proximité et en AR\n• Historique des aéronefs\n• Mode, style et couleurs du thème, y compris les tiens\n• Styles de carte supplémentaires\n• Calques de carte supplémentaires</string>
+    <string name="upgrade_features_msg">• Résultats de recherche complets, et beaucoup plus de recherches et de consultations par jour\n• Actualisations et mises à jour plus rapides, sur la carte et pour les surveillances\n• Beaucoup plus de surveillances, y compris par squawk et par position\n• Un rayon plus grand pour la recherche à proximité et en AR\n• Historique des aéronefs\n• Mode, style et couleurs du thème, y compris les tiens\n• Styles de carte supplémentaires\n• Calques de carte supplémentaires\n• Plus d’étiquettes sur la carte : drapeau du pays, immatriculation et compagnie</string>
     <string name="upgrade_hero_infra_msg">airplanes.live est géré par la communauté. La couverture vient de personnes qui installent une antenne et aident à payer l’infrastructure, donc l’accès complet leur revient.</string>
     <string name="upgrade_status_pro_feeder_thanks_msg">Merci d’alimenter airplanes.live ❤️ Ton antenne met des aéronefs sur la carte de tout le monde, et les limites du niveau gratuit ont disparu.</string>
     <string name="upgrade_status_pro_subscription_thanks_msg">Merci d’être passé en Pro ❤️ Tu aimes les avions, nous aussi. Ton abonnement les garde sur la carte, et les limites du niveau gratuit ont disparu.</string>

@@ -115,6 +115,8 @@ class AircraftRepo @Inject constructor(
             val militaryOnly: Boolean = false,
             /** Wire values of the aircraft kinds to show, in enum order; empty shows all. */
             val kinds: List<String> = emptyList(),
+            /** Wire values of the label data to include, e.g. "registration". */
+            val labelFields: List<String> = emptyList(),
         ) : ViewingQuery
     }
 
@@ -236,6 +238,7 @@ class AircraftRepo @Inject constructor(
                 trailLegStart = cursor?.legStart,
                 militaryOnly = query.militaryOnly,
                 kinds = query.kinds,
+                labelFields = query.labelFields,
             )
             cursor?.since to endpoint.map(token, request)
         },

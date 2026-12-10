@@ -37,6 +37,9 @@ class MapLabelMigrationTest : BaseTest() {
     private val keyType = booleanPreferencesKey("map.native.labels.type")
     private val keyAltitude = booleanPreferencesKey("map.native.labels.altitude")
     private val keySpeed = booleanPreferencesKey("map.native.labels.speed")
+    private val keyFlag = booleanPreferencesKey("map.native.labels.flag")
+    private val keyRegistration = booleanPreferencesKey("map.native.labels.registration")
+    private val keyAirline = booleanPreferencesKey("map.native.labels.airline")
     private val keyCamera = stringPreferencesKey("map.last.camera")
     private val keyStyle = stringPreferencesKey("map.native.style")
     private val keyKinds = stringSetPreferencesKey("map.native.kinds")
@@ -196,6 +199,33 @@ class MapLabelMigrationTest : BaseTest() {
         val reopened = openStore(listOf(MapLabelMigration()))
         MapSettings(reopened, json).labelFields.first() shouldBe MapLabelFields(callsign = false, type = false, altitude = false, speed = false)
         reopened.data.first()[keyMarker] shouldBe true
+    }
+
+    @Test
+    fun `existing install with fields never stored gets no Pro fields`() = runBlocking<Unit> {
+        val store = migrated { it[keyCamera] = cameraJson }
+
+        store.data.first().apply {
+            this[keyFlag] shouldBe false
+            this[keyRegistration] shouldBe false
+            this[keyAirline] shouldBe false
+        }
+        MapSettings(store, json).labelFields.first() shouldBe MapLabelFields(callsign = true)
+    }
+
+    @Test
+    fun `existing install with labels off gets no Pro fields`() = runBlocking<Unit> {
+        val store = migrated {
+            it[keyLabels] = false
+            it[keyCallsign] = true
+        }
+
+        store.data.first().apply {
+            this[keyFlag] shouldBe false
+            this[keyRegistration] shouldBe false
+            this[keyAirline] shouldBe false
+        }
+        MapSettings(store, json).labelFields.first() shouldBe MapLabelFields()
     }
 
     companion object {

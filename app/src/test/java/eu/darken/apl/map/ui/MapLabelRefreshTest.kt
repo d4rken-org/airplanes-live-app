@@ -6,6 +6,7 @@ import eu.darken.apl.common.units.Quantity
 import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.common.units.UnitSymbol
 import eu.darken.apl.map.core.MapAircraftProvider
+import eu.darken.apl.map.core.MapLabel
 import eu.darken.apl.map.core.MapLabelFields
 import eu.darken.apl.map.core.MapLabelText
 import eu.darken.apl.map.core.MapPlane
@@ -74,8 +75,8 @@ class MapLabelRefreshTest : BaseTest() {
     private val motionFields = MapLabelFields(callsign = true, altitude = true, speed = true)
 
     private class Drawn(val frame: MapAircraftProvider.Frame, val labels: MapLabelText, val step: MapLabelRefresh.Step) {
-        val trafficLabels: List<String> get() = frame.traffic.map { labels.label(it, selected = false) }
-        val selectedLabel: String? get() = frame.selected?.let { labels.label(it, selected = true) }
+        val trafficLabels: List<MapLabel> get() = frame.traffic.map { labels.label(it, selected = false) }
+        val selectedLabel: MapLabel? get() = frame.selected?.let { labels.label(it, selected = true) }
     }
 
     /** Collects like the map does, what was drawn is what [MapLabelRefresh] decided for each pair. */
@@ -100,8 +101,8 @@ class MapLabelRefreshTest : BaseTest() {
         val drawn = draw(oneFrame(), MutableStateFlow(labelText(MapLabelFields(callsign = true))))
 
         drawn.single().step shouldBe MapLabelRefresh.Step(newFrame = true, relabel = true)
-        drawn.single().trafficLabels shouldBe listOf("DLH453")
-        drawn.single().selectedLabel shouldBe "BAW12"
+        drawn.single().trafficLabels shouldBe listOf(MapLabel(flag = null, text = "DLH453"))
+        drawn.single().selectedLabel shouldBe MapLabel(flag = null, text = "BAW12")
     }
 
     @Test
@@ -115,9 +116,9 @@ class MapLabelRefreshTest : BaseTest() {
         drawn shouldHaveSize 2
         drawn[1].frame shouldBeSameInstanceAs drawn[0].frame
         drawn[1].step shouldBe MapLabelRefresh.Step(newFrame = false, relabel = true)
-        drawn[1].trafficLabels shouldBe listOf("DLH453\n36,000 ft  450 kt")
+        drawn[1].trafficLabels shouldBe listOf(MapLabel(flag = null, text = "DLH453\n36,000 ft  450 kt"))
         // Slow on the ground, only the selection shows it
-        drawn[1].selectedLabel shouldBe "BAW12\nGND  5 kt"
+        drawn[1].selectedLabel shouldBe MapLabel(flag = null, text = "BAW12\nGND  5 kt")
     }
 
     @Test
@@ -131,9 +132,25 @@ class MapLabelRefreshTest : BaseTest() {
         drawn shouldHaveSize 2
         drawn[1].frame shouldBeSameInstanceAs drawn[0].frame
         drawn[1].step shouldBe MapLabelRefresh.Step(newFrame = false, relabel = true)
-        drawn[0].trafficLabels shouldBe listOf("DLH453\n36,000 ft  450 kt")
-        drawn[1].trafficLabels shouldBe listOf("DLH453\n10,970 m  833 km/h")
-        drawn[1].selectedLabel shouldBe "BAW12\nGND  9 km/h"
+        drawn[0].trafficLabels shouldBe listOf(MapLabel(flag = null, text = "DLH453\n36,000 ft  450 kt"))
+        drawn[1].trafficLabels shouldBe listOf(MapLabel(flag = null, text = "DLH453\n10,970 m  833 km/h"))
+        drawn[1].selectedLabel shouldBe MapLabel(flag = null, text = "BAW12\nGND  9 km/h")
+    }
+
+    @Test
+    fun `switching the flag on relabels the frame already drawn`() = runTest {
+        val labels = MutableStateFlow(labelText(MapLabelFields(callsign = true)))
+        val drawn = draw(oneFrame(), labels)
+
+        labels.value = labelText(MapLabelFields(callsign = true, flag = true))
+        runCurrent()
+
+        drawn shouldHaveSize 2
+        drawn[1].frame shouldBeSameInstanceAs drawn[0].frame
+        drawn[1].step shouldBe MapLabelRefresh.Step(newFrame = false, relabel = true)
+        drawn[0].trafficLabels shouldBe listOf(MapLabel(flag = null, text = "DLH453"))
+        drawn[1].trafficLabels shouldBe listOf(MapLabel(flag = "de", text = "DLH453"))
+        drawn[1].selectedLabel shouldBe MapLabel(flag = "gb", text = "BAW12")
     }
 
     @Test

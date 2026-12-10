@@ -105,6 +105,9 @@ class MapSettings internal constructor(
             type = this[MapLabelField.TYPE.key] ?: defaults.type,
             altitude = this[MapLabelField.ALTITUDE.key] ?: defaults.altitude,
             speed = this[MapLabelField.SPEED.key] ?: defaults.speed,
+            flag = this[MapLabelField.FLAG.key] ?: defaults.flag,
+            registration = this[MapLabelField.REGISTRATION.key] ?: defaults.registration,
+            airline = this[MapLabelField.AIRLINE.key] ?: defaults.airline,
         )
     }
 
@@ -120,12 +123,18 @@ class MapSettings internal constructor(
                 MapLabelField.TYPE -> KEY_LABEL_TYPE
                 MapLabelField.ALTITUDE -> KEY_LABEL_ALTITUDE
                 MapLabelField.SPEED -> KEY_LABEL_SPEED
+                MapLabelField.FLAG -> KEY_LABEL_FLAG
+                MapLabelField.REGISTRATION -> KEY_LABEL_REGISTRATION
+                MapLabelField.AIRLINE -> KEY_LABEL_AIRLINE
             }
 
         private val KEY_LABEL_CALLSIGN = booleanPreferencesKey("map.native.labels.callsign")
         private val KEY_LABEL_TYPE = booleanPreferencesKey("map.native.labels.type")
         private val KEY_LABEL_ALTITUDE = booleanPreferencesKey("map.native.labels.altitude")
         private val KEY_LABEL_SPEED = booleanPreferencesKey("map.native.labels.speed")
+        private val KEY_LABEL_FLAG = booleanPreferencesKey("map.native.labels.flag")
+        private val KEY_LABEL_REGISTRATION = booleanPreferencesKey("map.native.labels.registration")
+        private val KEY_LABEL_AIRLINE = booleanPreferencesKey("map.native.labels.airline")
         private val KEY_AIRCRAFT_KINDS = stringSetPreferencesKey("map.native.kinds")
         private val KEY_OVERLAYS_ENABLED = stringSetPreferencesKey("map.native.overlays.enabled")
     }

@@ -359,6 +359,12 @@
     <string name="map_control_label_altitude_summary">Скрыта для медленных воздушных судов на земле</string>
     <string name="map_control_label_speed">Скорость</string>
     <string name="map_control_label_speed_summary">Путевая скорость, скрыта для медленных воздушных судов на земле</string>
+    <string name="map_control_label_flag">Флаг страны</string>
+    <string name="map_control_label_flag_summary">Где зарегистрировано воздушное судно</string>
+    <string name="map_control_label_registration">Регистрация</string>
+    <string name="map_control_label_registration_summary">Бортовой номер, например D-AIUA</string>
+    <string name="map_control_label_airline">Авиакомпания</string>
+    <string name="map_control_label_airline_summary">Название оператора, сокращённое, если оно длинное</string>
     <string name="map_control_multiselect">Мультивыбор</string>
     <string name="map_control_isolate">Выбранные и закреплённые</string>
     <string name="map_control_follow">Следить</string>
@@ -1052,7 +1058,7 @@
     <string name="upgrade_status_pro_feeder_and_subscription_thanks_msg">Антенна и подписка? Ты лучше всех ✈️❤️ Ограничения бесплатного тарифа больше не действуют.</string>
     <string name="upgrade_hero_infra_msg">airplanes.live держится на сообществе. Покрытие обеспечивают люди, которые ставят антенну и помогают оплачивать инфраструктуру, поэтому полный доступ принадлежит им.</string>
     <string name="upgrade_features_title">Что открывается</string>
-    <string name="upgrade_features_msg">• Полные результаты поиска и гораздо больше поисков и запросов в день\n• Более частые обновления, на карте и для наблюдений\n• Гораздо больше наблюдений, включая наблюдения за сквоком и местоположением\n• Больший радиус для поиска рядом и AR-поиска\n• История воздушных судов\n• Режим, стиль и цвета темы, включая собственные\n• Дополнительные стили карты\n• Дополнительные слои карты</string>
+    <string name="upgrade_features_msg">• Полные результаты поиска и гораздо больше поисков и запросов в день\n• Более частые обновления, на карте и для наблюдений\n• Гораздо больше наблюдений, включая наблюдения за сквоком и местоположением\n• Больший радиус для поиска рядом и AR-поиска\n• История воздушных судов\n• Режим, стиль и цвета темы, включая собственные\n• Дополнительные стили карты\n• Дополнительные слои карты\n• Больше меток на карте: флаг страны, регистрация и авиакомпания</string>
     <string name="upgrade_linked_feeder_title">Привязанный приёмник</string>
     <string name="upgrade_linked_feeder_msg">Передача данных в airplanes.live с этого приёмника даёт этой установке Pro.</string>
     <string name="upgrade_linked_feeder_since_x">Привязан %1$s</string>

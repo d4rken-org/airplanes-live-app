@@ -47,7 +47,9 @@ From the details you can:
 
 **Labels**
 
-- **Callsign** (or the hex code when the aircraft sends none), **Aircraft type**, **Altitude** and **Speed** choose what the labels show. Each switches on or off on its own; new installs start with all of them off.
+- **Callsign** (or the hex code when the aircraft sends none), **Aircraft type**, **Altitude**, **Speed**, **Country flag**, **Registration** and **Airline** choose what the labels show. Each switches on or off on its own; new installs start with all of them off.
+- **Country flag**, **Registration** and **Airline** are part of the Pro tier. See [Free and Pro](/getting-started#free-and-pro). Once the app has loaded your current access, these options appear locked on the free tier. Tap one to open the upgrade screen.
+- The flag of the country the aircraft is registered in goes before the label's first line. Aircraft without an assigned ICAO address get no flag. The airline's name gets its own line under the callsign, shortened when long, and only airline flights have one. The registration goes on the aircraft type's line, like "A320 D-AIUA".
 - With all of them off the map shows no aircraft labels, and a tapped aircraft still shows its callsign. The labels of the areas you watch follow **Highlight watched**.
 
 **Selection**

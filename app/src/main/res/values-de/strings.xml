@@ -352,6 +352,12 @@
     <string name="map_control_label_altitude_summary">Ausgeblendet bei langsamen Flugzeugen am Boden</string>
     <string name="map_control_label_speed">Geschwindigkeit</string>
     <string name="map_control_label_speed_summary">Geschwindigkeit über Grund, ausgeblendet bei langsamen Flugzeugen am Boden</string>
+    <string name="map_control_label_flag">Länderflagge</string>
+    <string name="map_control_label_flag_summary">Wo das Flugzeug registriert ist</string>
+    <string name="map_control_label_registration">Registrierung</string>
+    <string name="map_control_label_registration_summary">Das Kennzeichen, etwa D-AIUA</string>
+    <string name="map_control_label_airline">Airline</string>
+    <string name="map_control_label_airline_summary">Der Name des Betreibers, gekürzt, wenn er lang ist</string>
     <string name="map_control_multiselect">Mehrfachauswahl</string>
     <string name="map_control_isolate">Ausgewählt &amp; angeheftet</string>
     <string name="map_control_follow">Verfolgen</string>
@@ -974,7 +980,7 @@
     <string name="upgrade_status_pro_feeder_and_subscription_thanks_msg">Antenne und Abo? Du bist spitze ✈️❤️ Die Limits der kostenlosen Stufe sind weg.</string>
     <string name="upgrade_hero_infra_msg">airplanes.live wird von der Community betrieben. Die Abdeckung stammt von Menschen, die eine Antenne aufstellen und helfen, die Infrastruktur zu bezahlen, daher gehört ihnen der volle Zugang.</string>
     <string name="upgrade_features_title">Was du freischaltest</string>
-    <string name="upgrade_features_msg">• Vollständige Suchergebnisse und deutlich mehr Suchen und Abfragen pro Tag\n• Schnellere Aktualisierungen, auf der Karte und für Beobachtungen\n• Viel mehr Beobachtungen, auch Squawk- und Standortbeobachtungen\n• Größerer Radius für die Suche in der Nähe und die AR-Suche\n• Flugzeugverlauf\n• Themenmodus, -stil und -farben, auch eigene\n• Zusätzliche Kartenstile\n• Zusätzliche Kartenebenen</string>
+    <string name="upgrade_features_msg">• Vollständige Suchergebnisse und deutlich mehr Suchen und Abfragen pro Tag\n• Schnellere Aktualisierungen, auf der Karte und für Beobachtungen\n• Viel mehr Beobachtungen, auch Squawk- und Standortbeobachtungen\n• Größerer Radius für die Suche in der Nähe und die AR-Suche\n• Flugzeugverlauf\n• Themenmodus, -stil und -farben, auch eigene\n• Zusätzliche Kartenstile\n• Zusätzliche Kartenebenen\n• Mehr Kartenbeschriftungen: Länderflagge, Registrierung und Airline</string>
     <string name="upgrade_linked_feeder_title">Verknüpfter Empfänger</string>
     <string name="upgrade_linked_feeder_msg">Solange dieser Empfänger Daten an airplanes.live sendet, hat diese Installation Pro.</string>
     <string name="upgrade_linked_feeder_since_x">Verknüpft %1$s</string>

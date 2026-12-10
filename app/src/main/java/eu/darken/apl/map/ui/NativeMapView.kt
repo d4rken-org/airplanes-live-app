@@ -350,6 +350,9 @@ internal fun NativeMapView(
 
     val density = LocalDensity.current.density
     val silhouettes = remember(density, shapes) { HashMap<String, ImageBitmap>() }
+    val flagImages = remember(density) { FlagImages(density) }
+    val trafficFlagPx = flagImagePx(LABEL_SIZE, density)
+    val selectedFlagPx = flagImagePx(SELECTED_LABEL_SIZE, density)
     val militaryBadge = remember(context) { militaryBadge(context).asImageBitmap() }
     val watchBadge = remember(context) { watchBadge(context).asImageBitmap() }
     val shapeImages by produceState<ShapeImages?>(null, shapes, density) {
@@ -793,13 +796,19 @@ internal fun NativeMapView(
                     rotation = if (icon.rotates) (plane.bearingDegrees ?: 0f) - target.cameraPosition.bearing.toFloat() else 0f,
                     color = altitudeColor(plane.drawnAltitude),
                     iconAlpha = plane.opacity,
-                    label = currentLabelText.label(plane, selected = true),
+                    label = currentLabelText.label(plane, selected = true).display,
                     labelTop = (ringRadius + SELECTED_LABEL_GAP) * density,
                     badges = listOfNotNull(
                         badge(militaryBadge, MILITARY_BADGE_SIDE).takeIf { plane.military && currentMilitaryHighlight },
                         badge(watchBadge, WATCH_BADGE_SIDE).takeIf { currentWatches?.matches(plane) == true },
                     ),
                 )
+            }
+
+            fun selectedFeature(plane: MapPlane, labels: MapLabelText): Feature {
+                val label = labelProperties(labels.label(plane, selected = true), selectedFlagPx)
+                label.flagImage?.let { flagImages.addTo(current, it) }
+                return plane.toFeature(drawn, label)
             }
             // Kept while stopped, the positions from before are out of date by now
             motion.clear()
@@ -874,7 +883,7 @@ internal fun NativeMapView(
                         if (!offscreen && !(marking && sparse)) {
                             if (plane != movedPlane) {
                                 current.getSourceAs<GeoJsonSource>(SOURCE_SELECTED)?.setGeoJson(
-                                    FeatureCollection.fromFeature(plane.toFeature(drawn, currentLabelText.label(plane, selected = true)))
+                                    FeatureCollection.fromFeature(selectedFeature(plane, currentLabelText))
                                 )
                             }
                             movedPlane = plane
@@ -944,7 +953,7 @@ internal fun NativeMapView(
                     fadeStates.retiring = emptySet()
                 }
                 val trafficUpdate = if (frame.trafficVersion != trafficVersion) {
-                    withContext(Dispatchers.Default) { trafficFeatures(frame.traffic, drawn, frameLabels) }
+                    withContext(Dispatchers.Default) { trafficFeatures(frame.traffic, drawn, frameLabels, trafficFlagPx, flagImages) }
                 } else {
                     null
                 }
@@ -976,7 +985,8 @@ internal fun NativeMapView(
 
                 val trafficSource = current.getSourceAs<GeoJsonSource>(SOURCE_TRAFFIC)
                 trafficUpdate?.let {
-                    trafficSource?.setGeoJson(it)
+                    flagImages.addTo(current, it.flags)
+                    trafficSource?.setGeoJson(it.features)
                     drawnHexes = frame.traffic.mapTo(HashSet()) { plane -> plane.hex }
                     // The old data keeps drawing until the new one is laid out, so states are only ever
                     // overwritten, and those of aircraft that left go one rebuild later
@@ -1088,7 +1098,7 @@ internal fun NativeMapView(
                 if (!selectedSet || selected != selectedShown || frame.selectedTrailHead != headShown) {
                     current.getSourceAs<GeoJsonSource>(SOURCE_SELECTED)?.setGeoJson(
                         FeatureCollection.fromFeatures(
-                            listOfNotNull(selected?.let { plane -> plane.toFeature(drawn, frameLabels.label(plane, selected = true)) })
+                            listOfNotNull(selected?.let { plane -> selectedFeature(plane, frameLabels) })
                         )
                     )
                     current.getSourceAs<GeoJsonSource>(SOURCE_TRAIL_HEAD)?.setGeoJson(
@@ -1463,7 +1473,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     style.addLayer(badgeLayer(LAYER_WATCH, SOURCE_TRAFFIC, IMAGE_WATCH, 1f, fadeOpacity(), *trafficBadgeOffset(WATCH_BADGE_SIDE)))
     style.addLayer(
         SymbolLayer(LAYER_LABELS, SOURCE_TRAFFIC).apply { setMinZoom(LABELS_MIN_ZOOM) }.withProperties(
-            PropertyFactory.textField(Expression.get(PROP_LABEL)),
+            PropertyFactory.textField(flagLabelField()),
             PropertyFactory.textFont(arrayOf(LABEL_FONT)),
             PropertyFactory.textSize(
                 Expression.interpolate(
@@ -1521,7 +1531,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     // Its own layer, so tapping the label does not count as tapping the aircraft
     style.addLayer(
         SymbolLayer(LAYER_SELECTED_LABEL, SOURCE_SELECTED).withProperties(
-            PropertyFactory.textField(Expression.get(PROP_LABEL)),
+            PropertyFactory.textField(flagLabelField()),
             PropertyFactory.textFont(arrayOf(LABEL_FONT)),
             PropertyFactory.textSize(SELECTED_LABEL_SIZE),
             // Just below the ring, which shrinks with the zoom
@@ -1656,6 +1666,18 @@ private fun overlayColor(color: String, property: String?): Expression = if (pro
     Expression.toColor(Expression.literal(color))
 } else {
     Expression("to-color", Expression.get(property), Expression.literal(color))
+}
+
+/** The flag image before the label's text, the plain label without a flag. */
+private fun flagLabelField(): Expression {
+    val flag = Expression.formatEntry(Expression.image(Expression.get(PROP_FLAG_IMAGE)))
+    return Expression.switchCase(
+        Expression.all(Expression.has(PROP_FLAG_IMAGE), Expression.has(PROP_FLAG_TEXT)),
+        Expression.format(flag, Expression.formatEntry(Expression.get(PROP_FLAG_TEXT))),
+        Expression.has(PROP_FLAG_IMAGE),
+        Expression.format(flag),
+        Expression.format(Expression.formatEntry(Expression.get(PROP_LABEL))),
+    )
 }
 
 private fun aircraftIcon(context: Context): Bitmap =
@@ -2072,7 +2094,7 @@ private fun MapPlane.icon(drawn: DrawnShapes?): AircraftIcon {
 
 private val MapPlane.drawnAltitude: Int get() = if (onGround) GROUND_ALTITUDE else altitudeFt ?: GROUND_ALTITUDE
 
-private fun MapPlane.toFeature(drawn: DrawnShapes?, label: String): Feature = Feature.fromGeometry(Point.fromLngLat(longitude, latitude), null, hex).apply {
+private fun MapPlane.toFeature(drawn: DrawnShapes?, label: LabelProperties): Feature = Feature.fromGeometry(Point.fromLngLat(longitude, latitude), null, hex).apply {
     val icon = icon(drawn)
     addStringProperty(PROP_HEX, hex)
     addStringProperty(PROP_ICON, icon.image)
@@ -2086,7 +2108,9 @@ private fun MapPlane.toFeature(drawn: DrawnShapes?, label: String): Feature = Fe
     MapWatches.normalize(hex)?.let { addStringProperty(PROP_WATCH_HEX, it) }
     MapWatches.normalize(callsign)?.let { addStringProperty(PROP_CALLSIGN, it) }
     MapWatches.normalize(squawk)?.let { addStringProperty(PROP_SQUAWK, it) }
-    addStringProperty(PROP_LABEL, label)
+    addStringProperty(PROP_LABEL, label.text)
+    label.flagImage?.let { addStringProperty(PROP_FLAG_IMAGE, it.id) }
+    label.flagText?.let { addStringProperty(PROP_FLAG_TEXT, it) }
 }
 
 /** The generic icon without an altitude, so grey: how it looked then is no longer current. */
@@ -2111,8 +2135,25 @@ private fun areaFeature(area: AreaCircle): Feature {
     return Feature.fromGeometry(Polygon.fromLngLats(listOf(points)))
 }
 
-private fun trafficFeatures(planes: List<MapPlane>, drawn: DrawnShapes?, labels: MapLabelText): FeatureCollection =
-    FeatureCollection.fromFeatures(planes.map { it.toFeature(drawn, labels.label(it, selected = false)) })
+private class TrafficFeatures(val features: FeatureCollection, val flags: Set<FlagImage>)
+
+/** Also renders the flags the labels show, so the main thread only has to add them. */
+private fun trafficFeatures(
+    planes: List<MapPlane>,
+    drawn: DrawnShapes?,
+    labels: MapLabelText,
+    flagPx: Int,
+    flagImages: FlagImages,
+): TrafficFeatures {
+    val flags = HashSet<FlagImage>()
+    val features = planes.map { plane ->
+        val label = labelProperties(labels.label(plane, selected = false), flagPx)
+        label.flagImage?.let { flags.add(it) }
+        plane.toFeature(drawn, label)
+    }
+    flagImages.render(flags)
+    return TrafficFeatures(FeatureCollection.fromFeatures(features), flags)
+}
 
 /** One feature per segment, a line can only have one colour per feature. */
 private fun trailFeatures(segments: List<List<TrailPoint>>): FeatureCollection {
@@ -2373,6 +2414,8 @@ private const val PROP_WATCH_HEX = "watch-hex"
 private const val PROP_CALLSIGN = "callsign"
 private const val PROP_SQUAWK = "squawk"
 private const val PROP_LABEL = "label"
+private const val PROP_FLAG_IMAGE = "flag-image"
+private const val PROP_FLAG_TEXT = "flag-text"
 private const val PROP_START = "start"
 private const val PROP_END = "end"
 private const val PROP_WIDTH = "width"

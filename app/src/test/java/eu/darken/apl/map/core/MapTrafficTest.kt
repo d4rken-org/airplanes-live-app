@@ -1,6 +1,7 @@
 package eu.darken.apl.map.core
 
 import eu.darken.apl.ar.core.ScreenProjection
+import eu.darken.apl.server.api.AircraftAirline
 import eu.darken.apl.server.api.AircraftPosition
 import eu.darken.apl.server.api.MapAircraft
 import eu.darken.apl.common.geo.Spherical
@@ -26,6 +27,8 @@ class MapTrafficTest : BaseTest() {
         kind: String? = null,
         lat: Double = 50.0,
         lon: Double = 8.0,
+        registration: String? = null,
+        airline: AircraftAirline? = null,
     ) = MapAircraft(
         id = id,
         position = AircraftPosition(lat, lon, observedAt),
@@ -37,6 +40,8 @@ class MapTrafficTest : BaseTest() {
         groundSpeedKnots = speed,
         squawk = squawk,
         kind = kind,
+        registration = registration,
+        airline = airline,
     )
 
     @Test
@@ -56,6 +61,26 @@ class MapTrafficTest : BaseTest() {
         MapTraffic.place("3C65A3", aircraft(squawk = " 0425 "), NOW).shouldNotBeNull().squawk shouldBe "0425"
         MapTraffic.place("3C65A3", aircraft(squawk = " "), NOW).shouldNotBeNull().squawk.shouldBeNull()
         MapTraffic.place("3C65A3", aircraft(squawk = null), NOW).shouldNotBeNull().squawk.shouldBeNull()
+    }
+
+    @Test
+    fun `registration and airline name reach the plane as sent`() {
+        val plane = MapTraffic.place(
+            "3C65A3",
+            aircraft(registration = "D-AIBL", airline = AircraftAirline(designator = "DLH", name = "Lufthansa")),
+            NOW,
+        ).shouldNotBeNull()
+
+        plane.registration shouldBe "D-AIBL"
+        plane.airlineName shouldBe "Lufthansa"
+    }
+
+    @Test
+    fun `without registration and airline the plane has neither`() {
+        val plane = MapTraffic.place("3C65A3", aircraft(), NOW).shouldNotBeNull()
+
+        plane.registration.shouldBeNull()
+        plane.airlineName.shouldBeNull()
     }
 
     @Test

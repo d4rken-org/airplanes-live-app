@@ -4,7 +4,7 @@ description: "Installez l’application airplanes.live, découvrez ses onglets e
 permalink: /fr/getting-started
 translation_key: getting-started
 lang: fr
-source_hash: bfac366b301cb8e3
+source_hash: 88c9a8b3df82bad7
 ---
 # Premiers pas
 {: #getting-started }
@@ -54,6 +54,7 @@ Pro débloque :
 - Le mode, le style et les couleurs du thème, y compris les vôtres
 - Des styles de carte supplémentaires
 - Des calques de carte supplémentaires
+- Plus d’étiquettes sur la carte : drapeau du pays, immatriculation et compagnie
 
 ### Lier votre récepteur
 {: #link-feeder }

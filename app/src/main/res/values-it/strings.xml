@@ -352,6 +352,12 @@
     <string name="map_control_label_altitude_summary">Nascosta per gli aeromobili lenti a terra</string>
     <string name="map_control_label_speed">Velocità</string>
     <string name="map_control_label_speed_summary">Velocità al suolo, nascosta per gli aeromobili lenti a terra</string>
+    <string name="map_control_label_flag">Bandiera del paese</string>
+    <string name="map_control_label_flag_summary">Dove è registrato l’aeromobile</string>
+    <string name="map_control_label_registration">Registrazione</string>
+    <string name="map_control_label_registration_summary">La registrazione dell’aeromobile, come D-AIUA</string>
+    <string name="map_control_label_airline">Compagnia aerea</string>
+    <string name="map_control_label_airline_summary">Il nome dell’operatore, abbreviato se è lungo</string>
     <string name="map_control_multiselect">Selezione multipla</string>
     <string name="map_control_isolate">Selezionati e fissati</string>
     <string name="map_control_follow">Segui</string>
@@ -981,7 +987,7 @@
     <string name="upgrade_status_pro_feeder_and_subscription_thanks_msg">Antenna e abbonamento? Sei il top ✈️❤️ I limiti del piano gratuito non ci sono più.</string>
     <string name="upgrade_hero_infra_msg">airplanes.live è gestito dalla comunità. La copertura viene da persone che installano un’antenna e aiutano a pagare l’infrastruttura, quindi l’accesso completo spetta a loro.</string>
     <string name="upgrade_features_title">Cosa sblocchi</string>
-    <string name="upgrade_features_msg">• Risultati di ricerca completi e molte più ricerche e consultazioni al giorno\n• Aggiornamenti più rapidi, sulla mappa e per le osservazioni\n• Molte più osservazioni, incluse quelle per squawk e per posizione\n• Un raggio più ampio per la ricerca nelle vicinanze e in AR\n• Cronologia degli aeromobili\n• Modalità, stile e colori del tema, inclusi i tuoi\n• Stili di mappa aggiuntivi\n• Sovrapposizioni della mappa aggiuntive</string>
+    <string name="upgrade_features_msg">• Risultati di ricerca completi e molte più ricerche e consultazioni al giorno\n• Aggiornamenti più rapidi, sulla mappa e per le osservazioni\n• Molte più osservazioni, incluse quelle per squawk e per posizione\n• Un raggio più ampio per la ricerca nelle vicinanze e in AR\n• Cronologia degli aeromobili\n• Modalità, stile e colori del tema, inclusi i tuoi\n• Stili di mappa aggiuntivi\n• Sovrapposizioni della mappa aggiuntive\n• Più etichette sulla mappa: bandiera del paese, registrazione e compagnia aerea</string>
     <string name="upgrade_linked_feeder_title">Ricevitore collegato</string>
     <string name="upgrade_linked_feeder_msg">Alimentare airplanes.live con questo ricevitore fa passare questa installazione a Pro.</string>
     <string name="upgrade_linked_feeder_since_x">Collegato %1$s</string>

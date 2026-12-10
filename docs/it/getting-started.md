@@ -4,7 +4,7 @@ description: "Installa l’app airplanes.live, impara a muoverti tra le sue sche
 permalink: /it/getting-started
 translation_key: getting-started
 lang: it
-source_hash: bfac366b301cb8e3
+source_hash: 88c9a8b3df82bad7
 ---
 # Primi passi
 {: #getting-started }
@@ -54,6 +54,7 @@ Pro sblocca:
 - Modalità, stile e colori del tema, anche personalizzati
 - Stili aggiuntivi per la mappa
 - Livelli aggiuntivi per la mappa
+- Più etichette sulla mappa: bandiera del paese, registrazione e compagnia aerea
 
 ### Collega il tuo ricevitore
 {: #link-feeder }

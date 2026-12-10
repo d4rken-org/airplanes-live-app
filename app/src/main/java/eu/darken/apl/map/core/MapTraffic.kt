@@ -27,6 +27,8 @@ data class MapPlane(
     val headingDegrees: Float? = null,
     /** Which way the icon points, see [MapTraffic.bearing]; null draws it pointing north. */
     val bearingDegrees: Float? = null,
+    val registration: String? = null,
+    val airlineName: String? = null,
 )
 
 /** The list's search, [query] trimmed and not blank: "dlh" finds DLH453, "a32" an A320, "3c6" 3C65A3. */
@@ -243,6 +245,8 @@ class MapTraffic {
                 kind = AircraftKind.fromWire(ac.kind),
                 headingDegrees = ac.trueHeadingDegrees?.toFloat()?.takeIf { it.isFinite() },
                 bearingDegrees = bearingOf(ac) ?: rememberedBearing,
+                registration = ac.registration,
+                airlineName = ac.airline?.name,
             )
         }
 

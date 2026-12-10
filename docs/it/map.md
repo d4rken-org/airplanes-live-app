@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 59a8d787ef72696a
+source_hash: cea6500b1821151f
 ---
 # Mappa
 {: #map }
@@ -48,7 +48,9 @@ Dai dettagli puoi:
 
 **Etichette**
 
-- **Nominativo** (o il codice hex quando l’aeromobile non ne trasmette uno), **Tipo di aeromobile**, **Altitudine** e **Velocità** scelgono cosa mostrano le etichette. Ognuno si attiva o disattiva per conto suo; in una nuova installazione sono tutti disattivati all’inizio.
+- **Nominativo** (o il codice hex quando l’aeromobile non ne trasmette uno), **Tipo di aeromobile**, **Altitudine**, **Velocità**, **Bandiera del paese**, **Registrazione** e **Compagnia aerea** scelgono cosa mostrano le etichette. Ognuno si attiva o disattiva per conto suo; in una nuova installazione sono tutti disattivati all’inizio.
+- **Bandiera del paese**, **Registrazione** e **Compagnia aerea** fanno parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro). Quando l’app ha caricato il tuo accesso attuale, queste opzioni appaiono bloccate nel piano gratuito. Toccane una per aprire la schermata del piano.
+- La bandiera del paese in cui è registrato l’aeromobile va prima della prima riga dell’etichetta. Gli aeromobili senza un indirizzo ICAO assegnato non hanno bandiera. Il nome della compagnia aerea ha una riga propria sotto il nominativo, abbreviato se è lungo, e solo i voli delle compagnie aeree ce l’hanno. La registrazione va sulla riga del tipo di aeromobile, come "A320 D-AIUA".
 - Con tutti disattivati la mappa non mostra etichette degli aeromobili, e un aeromobile toccato mostra comunque il suo nominativo. Le etichette delle aree che osservi seguono **Evidenzia osservati**.
 
 **Selezione**
