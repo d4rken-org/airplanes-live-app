@@ -64,6 +64,14 @@ class RequestCoordinator @Inject constructor(
         }
     }
 
+    /** Whether a used up allowance holds [bucket] now, for the entitlement in force; changes nothing. */
+    suspend fun holdsAllowance(bucket: Bucket): Boolean = stateLock.withLock {
+        val hold = allowanceHolds[bucket] ?: return@withLock false
+        // As admit() decides it: another entitlement is not bound by this one's exhaustion
+        if (hold.entitlement != null && hold.entitlement != entitlementId()) return@withLock false
+        hold.until > monotonicClock.elapsed()
+    }
+
     /**
      * Hold, rate and concurrency are decided together and re-decided after every wait, so a hold
      * that arrives while a call is queued still applies to it. The permit count follows the policy,

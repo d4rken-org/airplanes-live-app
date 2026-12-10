@@ -263,6 +263,14 @@ class ServerEndpoint @Inject constructor(
         api.historyAircraft(bearer(token), request)
     }
 
+    suspend fun historyTracks(token: String, request: HistoryTracksRequest): HistoryTracksResponse = call {
+        api.historyTracks(bearer(token), request)
+    }
+
+    suspend fun historyAreaTracks(token: String, request: HistoryAreaTracksRequest): HistoryTracksResponse = call {
+        api.historyAreaTracks(bearer(token), request)
+    }
+
     suspend fun route(token: String, request: RouteLookupRequest): RouteLookupResponse = call {
         api.route(bearer(token), request)
     }

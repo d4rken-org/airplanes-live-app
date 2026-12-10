@@ -332,6 +332,7 @@ internal fun NativeMapView(
 
     val fadeStates = remember { FadeStates() }
     val historyProgress = remember { HistoryProgress() }
+    val replayOthers = remember { ReplayOthersLayer() }
     val appliedOverlays = remember { AppliedOverlays() }
     val baseMapSizes = remember { BaseMapSizes() }
     val reportedCredits = remember { ReportedCredits() }
@@ -959,14 +960,21 @@ internal fun NativeMapView(
             var replayDay: HistoryTimeline.Day? = null
             var replayWritten = false
             var producer: Long? = null
+            // The labels of the frame being drawn
+            var planeLabels = currentLabelText
+            val replayPlanes = ReplayPlanes(label = { planeLabels.label(it, selected = false).display })
+            var trailingPlanes: Job? = null
+            launch { replayOthers.draw(current) }
 
             val labelRefresh = MapLabelRefresh()
             val labelled = combine(frames, snapshotFlow { currentLabelText }) { frame, text -> frame to text }
             // Frames are complete, when drawing falls behind only the newest one matters
             labelled.conflate().collect { (frame, frameLabels) ->
+                planeLabels = frameLabels
                 val step = labelRefresh.next(frame, frameLabels)
                 if (step.relabel) {
                     trafficVersion = -1L
+                    replayPlanes.reset()
                     selectedSet = false
                     movedPlane = null
                 }
@@ -982,6 +990,7 @@ internal fun NativeMapView(
                     tracksWritten = false
                     selectedSet = false
                     replayWritten = false
+                    replayPlanes.reset()
                     playingReplay = null
                     motion.clear()
                     moving.value = false
@@ -994,12 +1003,50 @@ internal fun NativeMapView(
                     fadeStates.departed = emptySet()
                     fadeStates.retiring = emptySet()
                 }
-                val trafficUpdate = if (frame.trafficVersion != trafficVersion) {
+                // A replay's aircraft take the traffic's place, paced while it plays
+                val trafficUpdate = if (frame.replay == null && frame.trafficVersion != trafficVersion) {
                     val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density)
                     withContext(Dispatchers.Default) { trafficFeatures(frame.traffic, drawn, frameLabels, flagPx, flagImages) }
                 } else {
                     null
                 }
+                val replayPlanesUpdate = frame.replay?.let { replay ->
+                    val dpMeters = target.cameraPosition.let { position ->
+                        metersPerDp(position.target?.latitude ?: 0.0, position.zoom.toTar1090Zoom())
+                    }
+                    replayPlanes.next(replay, SystemClock.elapsedRealtime(), dpMeters)
+                }?.let { planes ->
+                    val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density)
+                    withContext(Dispatchers.Default) { trafficFeatures(planes, drawn, frameLabels, flagPx, flagImages) }
+                }
+                // A frame held back while paused is written once the interval is over, also when no other one follows.
+                // Until none is held back: frames arriving during a conversion find this writer still running.
+                if (replayPlanes.trailingAt() != null && trailingPlanes?.isActive != true) {
+                    trailingPlanes = launch {
+                        while (true) {
+                            val at = replayPlanes.trailingAt() ?: return@launch
+                            val wait = at - SystemClock.elapsedRealtime()
+                            if (wait > 0) {
+                                delay(wait)
+                                continue
+                            }
+                            val planes = replayPlanes.flush(SystemClock.elapsedRealtime()) ?: return@launch
+                            val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density)
+                            val update = withContext(Dispatchers.Default) {
+                                trafficFeatures(planes, drawn, frameLabels, flagPx, flagImages)
+                            }
+                            if (!current.isFullyLoaded) return@launch
+                            // A frame written since, or playback, has newer planes
+                            if (replayPlanes.isLatest(planes)) {
+                                flagImages.addTo(current, update.flags)
+                                current.getSourceAs<GeoJsonSource>(SOURCE_TRAFFIC)?.setGeoJson(update.features)
+                                replayPlanes.commit(planes)
+                            }
+                        }
+                    }
+                }
+                // A highlight without a track of its own leaves the others in altitude colours, as nothing is highlighted
+                replayOthers.show(frame.replay, frame.selectedHex?.takeIf { frame.replay?.tracks?.containsKey(it) == true })
                 val trailUpdate = if (frame.selectedTrail !== trail) {
                     withContext(Dispatchers.Default) { trailFeatures(frame.selectedTrail) }
                 } else {
@@ -1038,6 +1085,10 @@ internal fun NativeMapView(
                         hex !in drawnHexes && hex !in fadeStates.retiring
                     }
                     trafficVersion = frame.trafficVersion
+                }
+                replayPlanesUpdate?.let {
+                    flagImages.addTo(current, it.flags)
+                    trafficSource?.setGeoJson(it.features)
                 }
                 if (frame.fades !== fades || trafficUpdate != null) {
                     fades = frame.fades
@@ -1209,7 +1260,7 @@ private fun unwrapLongitudes(longitudes: List<Double>): List<Double> {
     }
 }
 
-private fun lineOf(latitudes: List<Double>, longitudes: List<Double>): LineString =
+internal fun lineOf(latitudes: List<Double>, longitudes: List<Double>): LineString =
     LineString.fromLngLats(unwrapLongitudes(longitudes).zip(latitudes) { lon, lat -> Point.fromLngLat(lon, lat) })
 
 /**
@@ -1351,6 +1402,7 @@ internal fun installLayers(context: Context, style: Style, halo: HaloReach, scal
             PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
         )
     )
+    installReplayOthers(style)
     // A day of history: what is still to come dimmed, what was flown up to the cursor solid
     style.addLayer(gapLayer(LAYER_HISTORY_GAPS, SOURCE_HISTORY_GAPS).withFilter(Expression.literal(false)))
     style.addLayer(
@@ -2178,14 +2230,14 @@ private fun fadeOpacity(): Expression = Expression.coalesce(
  * Grey on the ground or without an altitude, then from orange near the ground through green and
  * blue to magenta at cruise altitudes, close to tar1090's colours.
  */
-private fun altitudeColor(): Expression = Expression.interpolate(
+internal fun altitudeColor(): Expression = Expression.interpolate(
     Expression.linear(),
     Expression.coalesce(Expression.get(PROP_ALTITUDE), Expression.literal(GROUND_ALTITUDE)),
     *ALTITUDE_COLORS.map { (altitude, color) -> Expression.stop(altitude, Expression.color(color)) }.toTypedArray(),
 )
 
 /** Grey like an unknown altitude, which is what it is in a gap. */
-private fun gapLayer(id: String, source: String): LineLayer = LineLayer(id, source).withProperties(
+internal fun gapLayer(id: String, source: String): LineLayer = LineLayer(id, source).withProperties(
     PropertyFactory.lineColor(altitudeColor(GROUND_ALTITUDE)),
     PropertyFactory.lineWidth(GAP_LINE_WIDTH),
     PropertyFactory.lineOpacity(GAP_OPACITY),
@@ -2499,7 +2551,7 @@ private val APP_SOURCES = setOf(
     SOURCE_WATCH_ZONES,
     SOURCE_WATCH_ZONE_CENTERS,
     SOURCE_AIRPORT,
-)
+) + REPLAY_OTHERS_SOURCES
 private const val LAYER_TRAFFIC = "apl-traffic-layer"
 private const val LAYER_MILITARY = "apl-military-layer"
 private const val LAYER_SELECTED_MILITARY = "apl-selected-military-layer"
@@ -2548,13 +2600,13 @@ private const val TILE_ICAO = "icao"
 private const val TILE_NAME_LATIN = "name:latin"
 private const val TILE_NAME_EN = "name_en"
 private const val TILE_NAME = "name"
-private const val PROP_HEX = "hex"
+internal const val PROP_HEX = "hex"
 private const val PROP_WATCH_ID = "watch_id"
 private const val PROP_ZONE_LABEL = "zone_label"
 private const val PROP_TRACK = "track"
 private const val PROP_ICON = "icon"
 private const val PROP_ICON_SCALE = "icon-scale"
-private const val PROP_ALTITUDE = "alt"
+internal const val PROP_ALTITUDE = "alt"
 private const val PROP_OPACITY = "opacity"
 private const val STATE_EPOCH = "epoch"
 private const val STATE_PROGRESS = "progress"

@@ -4,7 +4,7 @@ description: "Surveillez des aéronefs, des vols, des codes squawk et des zones,
 permalink: /fr/watchlist
 translation_key: watchlist
 lang: fr
-source_hash: 633654381b442165
+source_hash: 680ac8c50f95e2b7
 ---
 # Liste de surveillance et alertes
 {: #watchlist }
@@ -73,6 +73,8 @@ Appuyez sur une surveillance pour voir :
 - **Activité, 7 derniers jours** : une grille horaire des moments où la surveillance a vu quelque chose.
 - **Pic d’aéronefs par heure, 30 jours** : pour les surveillances par squawk et par position, une colonne par jour avec le plus grand nombre d’aéronefs compté par le serveur en une heure de ce jour. L’heure la plus chargée des 30 jours s’affiche au-dessus du graphique.
 - **Zone** : pour les surveillances de position, le centre, le rayon et la plage d’altitude. Appuyez sur **Modifier** pour les changer.
+
+Pour une surveillance de position, appuyez sur une heure dans **Activité, 7 derniers jours**, puis sur **Tout rejouer**. La carte s’ouvre à cette heure et rejoue tous les aéronefs qui ont volé dans le cercle de la surveillance ce jour-là. La lecture indique « Aéronefs en vol uniquement » : les aéronefs stationnés dans la zone ne sont pas rejoués. Appuyez sur un aéronef pour le mettre en évidence, puis **Vol complet** affiche tout son vol, y compris hors du cercle. Retour ramène à la lecture de la zone au même moment. **Tout rejouer** fait partie du niveau Pro. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro).
 
 Le menu **Plus** contient **Modifier la note**, **Modifier la zone** pour les surveillances de position, et **Supprimer la surveillance**.
 

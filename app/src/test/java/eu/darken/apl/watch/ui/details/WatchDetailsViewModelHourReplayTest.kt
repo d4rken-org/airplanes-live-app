@@ -32,6 +32,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -206,6 +207,33 @@ class WatchDetailsViewModelHourReplayTest {
     }
 
     @Test
+    fun `with only history tracks offered a seen hour opens the aircraft's history`() = vmTest {
+        access.value = mockk<AccessState> {
+            every { offersWatchHourAircraft } returns false
+            every { maxLocationWatchRadiusKm } returns 25
+            every { hasAircraftHistory } returns false
+            every { offersAircraftHistory } returns false
+            every { hasHistoryTracks } returns true
+            every { offersHistoryTracks } returns true
+            every { hasHistoryAreaTracks } returns false
+            every { offersHistoryAreaTracks } returns false
+        }
+        val vm = createViewModel()
+        vm.state.first().hourReplay shouldBe true
+
+        vm.replayHourSlot(slot(HOUR))
+
+        withTimeout(1_000) { vm.navEvents.first() } shouldBe NavEvent.GoTo(
+            DestinationMap(
+                mapOptions = MapOptions.focus(HEX).copy(
+                    follow = true,
+                    replayWindow = MapOptions.ReplayWindow(from = HOUR.toEpochMilli(), until = HOUR.plus(HOUR_STEP).toEpochMilli()),
+                )
+            )
+        )
+    }
+
+    @Test
     fun `upgrading opens the upgrade screen`() = vmTest {
         val vm = createViewModel()
 
@@ -219,6 +247,10 @@ class WatchDetailsViewModelHourReplayTest {
         every { maxLocationWatchRadiusKm } returns 25
         every { hasAircraftHistory } returns hasHistory
         every { offersAircraftHistory } returns offersHistory
+        every { hasHistoryTracks } returns false
+        every { offersHistoryTracks } returns false
+        every { hasHistoryAreaTracks } returns false
+        every { offersHistoryAreaTracks } returns false
     }
 
     private fun slot(vararg hours: Instant, state: WatchActivityGrid.State = WatchActivityGrid.State.ACTIVE) =

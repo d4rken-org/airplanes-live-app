@@ -846,6 +846,18 @@
     <string name="map_status_connection_problem">Проблема с подключением, позиции могут быть устаревшими</string>
     <string name="map_status_positions_outdated">Позиции могут быть устаревшими</string>
     <string name="map_history_action">История</string>
+    <plurals name="map_history_action_pinned">
+        <item quantity="one">История +%d закреплённое</item>
+        <item quantity="few">История +%d закреплённых</item>
+        <item quantity="many">История +%d закреплённых</item>
+        <item quantity="other">История +%d закреплённого</item>
+    </plurals>
+    <plurals name="map_history_pinned_action">
+        <item quantity="one">История %d закреплённого</item>
+        <item quantity="few">История %d закреплённых</item>
+        <item quantity="many">История %d закреплённых</item>
+        <item quantity="other">История %d закреплённого</item>
+    </plurals>
     <string name="map_history_loading">Загрузка истории</string>
     <string name="map_history_failed">Не удалось загрузить историю</string>
     <string name="map_history_no_access">История входит в Pro</string>
@@ -862,8 +874,14 @@
     <string name="map_history_timeline">Время суток</string>
     <string name="map_history_not_seen">В это время не замечен</string>
     <string name="map_history_not_recorded">В это время ничего не записано</string>
+    <string name="map_history_not_loaded">Этот час ещё загружается</string>
     <string name="map_history_omitted">Слишком давно, чтобы хранить на этом устройстве</string>
     <string name="map_history_estimated">Скорость и курс оценены по позициям</string>
+    <string name="map_history_retry">Повторить загрузку истории</string>
+    <string name="map_history_buffering">Загрузка этой части истории</string>
+    <string name="map_history_reduced_detail">Треки упрощены, их слишком много для полной отрисовки</string>
+    <string name="map_history_airborne_only">Только воздушные суда в полёте</string>
+    <string name="map_history_full_flight_action">Весь полёт</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
     <string name="map_history_time_in_zone_x">%1$s %2$s</string>
@@ -1280,6 +1298,7 @@
     <string name="watch_details_hour_select_action">Показать воздушные суда за час</string>
     <string name="watch_details_hour_replay_hint">Нажми на час, чтобы воспроизвести его на карте.</string>
     <string name="watch_details_hour_replay_action">Воспроизвести час на карте</string>
+    <string name="watch_details_hour_replay_all_action">Воспроизвести все</string>
     <string name="watch_details_hour_range_x">%1$s %2$s–%3$s</string>
     <string name="watch_details_hour_previous_action">Предыдущий час</string>
     <string name="watch_details_hour_next_action">Следующий час</string>

@@ -4,7 +4,7 @@ description: "Sigue aeronaves, vuelos, códigos squawk y áreas, y recibe una no
 permalink: /es/watchlist
 translation_key: watchlist
 lang: es
-source_hash: 633654381b442165
+source_hash: 680ac8c50f95e2b7
 ---
 # Lista de seguimiento y alertas
 {: #watchlist }
@@ -73,6 +73,8 @@ Toca un seguimiento para ver:
 - **Actividad, últimos 7 días**: una cuadrícula por horas de cuándo el seguimiento vio algo.
 - **Máximo de aeronaves por hora, 30 días**: en los seguimientos de squawk y de ubicación, una columna por día con el máximo de aeronaves que contó el servidor en una hora de ese día. Encima del gráfico aparece la hora más activa de los 30 días.
 - **Área**: en los seguimientos de ubicación, el centro, el radio y el rango de altitud. Toca **Editar** para cambiarlos.
+
+En un seguimiento de ubicación, toca una hora en **Actividad, últimos 7 días** y luego **Reproducir todas**. El mapa se abre a esa hora y reproduce todas las aeronaves que volaron dentro del círculo del seguimiento ese día. La reproducción indica "Solo aeronaves en vuelo": las aeronaves estacionadas en el área no se reproducen. Toca una aeronave para resaltarla y luego **Vuelo completo** muestra su vuelo entero, también fuera del círculo. Atrás vuelve a la reproducción del área en el mismo momento. **Reproducir todas** forma parte del plan Pro. Consulta [Gratis y Pro](/es/getting-started#free-and-pro).
 
 El menú **Más** tiene **Editar nota**, **Editar área** para los seguimientos de ubicación y **Eliminar seguimiento**.
 

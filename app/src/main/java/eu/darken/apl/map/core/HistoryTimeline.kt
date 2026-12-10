@@ -17,7 +17,8 @@ import kotlin.math.sqrt
 
 /**
  * One aircraft's [track] laid out in [zone]'s local days. Times are epoch ms; only `[from, until)`
- * of the track counts, its neighbours outside the range just shape the edges that cross a bound.
+ * of the track and the bounds of each of its segments count, its neighbours outside them just shape the
+ * edges that cross a bound.
  */
 class HistoryTimeline(
     val track: AircraftHistoryTracks.Track,
@@ -28,7 +29,15 @@ class HistoryTimeline(
      * The straight line between two consecutive kept points [a] and [b], cut to [start]..[end]. Its
      * colour comes from [b], like the live trail's.
      */
-    data class Edge(val a: TrailPoint, val b: TrailPoint, val start: Long, val end: Long) {
+    /** [aSynthetic] and [bSynthetic] where that end is a computed circle crossing, not an observed position. */
+    data class Edge(
+        val a: TrailPoint,
+        val b: TrailPoint,
+        val start: Long,
+        val end: Long,
+        val aSynthetic: Boolean = false,
+        val bSynthetic: Boolean = false,
+    ) {
         val startPoint: TrailPoint get() = pointAt(start)
         val endPoint: TrailPoint get() = pointAt(end)
 
@@ -65,6 +74,9 @@ class HistoryTimeline(
         /** Nothing of the hour was recorded. */
         NOT_RECORDED,
 
+        /** The hour is not loaded yet, see [Day.spansWith]. */
+        NOT_LOADED,
+
         /** Recorded, but dropped on this device to stay within the point cap. */
         OMITTED,
 
@@ -86,6 +98,12 @@ class HistoryTimeline(
         val gaps: List<TrailGap> = emptyList(),
     ) {
         val isEmpty: Boolean get() = stretches.isEmpty() && sightings.isEmpty()
+
+        /** [spans] and the hours [load] has not loaded yet, in drawing order. */
+        fun spansWith(load: ReplayLoad): List<Span> {
+            val notLoaded = load.notLoaded(start, end).map { (s, e) -> Span(s, e, SpanKind.NOT_LOADED) }
+            return if (notLoaded.isEmpty()) spans else (spans + notLoaded).sortedBy { it.kind }
+        }
 
         /** The edge under [cursor] in two pieces, the flown one first. Empty where no edge is cut by it. */
         fun cursorPieces(cursor: Long): List<CursorPiece> {
@@ -123,55 +141,105 @@ class HistoryTimeline(
         val speedKnots: Int?,
     )
 
-    /** Where playback is after a step; [holdMs] of real time to rest on a single sighting. */
-    data class Step(val cursor: Long, val playing: Boolean, val holdMs: Long = 0)
+    /**
+     * Where playback is after a step; [holdMs] of real time to rest on a single sighting. While [buffering]
+     * it waits at [cursor] for [blockingHour] to load.
+     */
+    data class Step(
+        val cursor: Long,
+        val playing: Boolean,
+        val holdMs: Long = 0,
+        val buffering: Boolean = false,
+        val blockingHour: Long? = null,
+    )
 
     private val from = track.from
     private val until = track.until
 
+    /** A sighting and when it shows. */
+    private class Shown(val point: TrailPoint, val from: Long, val until: Long)
+
     private val edges: List<Edge>
     private val sightings: List<TrailPoint>
+    private val shown: List<Shown>
     private val stretches: List<Stretch>
+    private val gaps: List<TrailGap>
 
     init {
         val edges = mutableListOf<Edge>()
-        val sightings = mutableListOf<TrailPoint>()
+        val shown = mutableListOf<Shown>()
         val stretches = mutableListOf<Stretch>()
-        var component = mutableListOf<TrailPoint>()
-        fun flush() {
-            if (component.size == 1) {
-                component.single().takeIf { it.observedAt in from until until }?.let { sightings.add(it) }
-            } else if (component.size > 1) {
-                val start = component.first().observedAt.coerceAtLeast(from)
-                val end = component.last().observedAt.coerceAtMost(until)
-                if (end > start) stretches.add(Stretch(start, end, callsignOver(start, end)))
+        val gaps = mutableListOf<TrailGap>()
+        // Nothing joins one segment to the next: no edge, stretch or gap crosses between them
+        track.segments.forEach { segment ->
+            val bounds = segment.bounds
+            val lo = maxOf(from, bounds?.start ?: Long.MIN_VALUE)
+            val hi = minOf(until, bounds?.end ?: Long.MAX_VALUE)
+            var component = mutableListOf<AircraftHistoryTracks.HistoryPoint>()
+            fun flush() {
+                if (component.size == 1) {
+                    val single = component.single()
+                    val time = single.observedAt
+                    val inside = time in from until until && (bounds == null || time in bounds.start..bounds.end)
+                    if (single.provenance == AircraftHistoryTracks.Provenance.OBSERVED && inside) {
+                        shown += if (bounds == null) {
+                            Shown(single.point, time - SIGHTING_SHOW_MS, time + SIGHTING_SHOW_MS)
+                        } else {
+                            Shown(single.point, maxOf(time - SIGHTING_SHOW_MS, bounds.start), minOf(time + SIGHTING_SHOW_MS, bounds.end))
+                        }
+                    }
+                } else if (component.size > 1) {
+                    val start = component.first().observedAt.coerceAtLeast(lo)
+                    val end = component.last().observedAt.coerceAtMost(hi)
+                    if (end > start) stretches.add(Stretch(start, end, callsignOver(start, end)))
+                }
+                component = mutableListOf()
             }
-            component = mutableListOf()
-        }
-        track.points.forEach { point ->
-            val previous = component.lastOrNull()
-            if (previous != null && point.observedAt - previous.observedAt > track.maxGapMs) flush()
-            if (previous != null && point.observedAt > previous.observedAt && point.observedAt - previous.observedAt <= track.maxGapMs) {
-                val start = previous.observedAt.coerceAtLeast(from)
-                val end = point.observedAt.coerceAtMost(until)
-                if (end > start) edges.add(Edge(previous, point, start, end))
+            segment.points.forEach { current ->
+                val point = current.point
+                val last = component.lastOrNull()
+                val previous = last?.point
+                if (previous != null && point.observedAt - previous.observedAt > track.maxGapMs) flush()
+                if (previous != null && point.observedAt > previous.observedAt && point.observedAt - previous.observedAt <= track.maxGapMs) {
+                    val start = previous.observedAt.coerceAtLeast(lo)
+                    val end = point.observedAt.coerceAtMost(hi)
+                    if (end > start) {
+                        edges.add(
+                            Edge(
+                                a = previous,
+                                b = point,
+                                start = start,
+                                end = end,
+                                aSynthetic = last?.synthetic == true,
+                                bSynthetic = current.synthetic,
+                            )
+                        )
+                    }
+                }
+                if (previous == null || point.observedAt != previous.observedAt) component.add(current)
             }
-            if (previous == null || point.observedAt != previous.observedAt) component.add(point)
+            flush()
+            // A gap between two different known callsigns is two flights, not one dropping out of reception
+            gaps += TrailGaps.find(firstPerTime(segment.points), track.maxGapMs) { gap ->
+                val before = callsignAt(gap.from.observedAt)
+                    ?: callsignOver(gap.from.observedAt - track.maxGapMs, gap.from.observedAt)
+                val after = callsignAt(gap.to.observedAt)
+                    ?: callsignOver(gap.to.observedAt, gap.to.observedAt + track.maxGapMs)
+                before == null || after == null || before == after
+            }.filter { it.to.observedAt > lo && it.from.observedAt < hi }
         }
-        flush()
+        if (track.segments.size > 1) {
+            edges.sortBy { it.start }
+            shown.sortBy { it.point.observedAt }
+            stretches.sortBy { it.start }
+            gaps.sortBy { it.from.observedAt }
+        }
         this.edges = edges
-        this.sightings = sightings
+        this.shown = shown
+        this.sightings = shown.map { it.point }
         this.stretches = stretches
+        this.gaps = gaps
     }
-
-    // A gap between two different known callsigns is two flights, not one dropping out of reception
-    private val gaps: List<TrailGap> = TrailGaps.find(firstPerTime(track.points), track.maxGapMs) { gap ->
-        val before = callsignAt(gap.from.observedAt)
-            ?: callsignOver(gap.from.observedAt - track.maxGapMs, gap.from.observedAt)
-        val after = callsignAt(gap.to.observedAt)
-            ?: callsignOver(gap.to.observedAt, gap.to.observedAt + track.maxGapMs)
-        before == null || after == null || before == after
-    }.filter { it.to.observedAt > from && it.from.observedAt < until }
 
     /** Every local day `[from, until)` touches, oldest first. */
     val days: List<LocalDate> = if (until <= from) {
@@ -249,7 +317,10 @@ class HistoryTimeline(
         .lastOrNull { it.kind == HistoryRunSpan.KIND_CALLSIGN && time in it.startAt..it.lastSeenAt }
         ?.value?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** Null where the aircraft was not seen; a sighting shows for [SIGHTING_SHOW_MS] around its time. */
+    /**
+     * Null where the aircraft was not seen; a sighting shows for [SIGHTING_SHOW_MS] around its time, within
+     * its segment's bounds.
+     */
     fun positionAt(time: Long): Position? {
         edgeAt(time)?.let { edge ->
             val seconds = (edge.b.observedAt - edge.a.observedAt) / 1000.0
@@ -259,10 +330,23 @@ class HistoryTimeline(
                 speedKnots = (distanceNm(edge.a, edge.b) / seconds * 3600).roundToInt().takeIf { seconds > 0 },
             )
         }
-        val sighting = sightings.minByOrNull { abs(it.observedAt - time) }
-            ?.takeIf { abs(it.observedAt - time) <= SIGHTING_SHOW_MS }
+        val sighting = shown.filter { time in it.from..it.until }
+            .minByOrNull { abs(it.point.observedAt - time) }
+            ?.point
             ?: return null
         return Position(point = sighting, trackDegrees = null, speedKnots = null)
+    }
+
+    /**
+     * [positionAt] as far as observed positions tell it, for the aircraft's details: null between two computed circle
+     * crossings, without track and speed where one end of the edge is one.
+     */
+    fun detailsPositionAt(time: Long): Position? {
+        edgeAt(time)?.let { edge ->
+            if (edge.aSynthetic && edge.bSynthetic) return null
+            if (edge.aSynthetic || edge.bSynthetic) return Position(edge.pointAt(time), trackDegrees = null, speedKnots = null)
+        }
+        return positionAt(time)
     }
 
     /** [hex] drawn where [positionAt] places it, null where it was not seen. */
@@ -305,36 +389,12 @@ class HistoryTimeline(
      * Plays [day] on by [deltaMs] from [cursor]: gaps take no time, a single sighting on the way is
      * stopped at for [SIGHTING_HOLD_MS], and playback ends where the day's last positions end.
      */
-    fun advance(day: Day, cursor: Long, deltaMs: Long): Step {
-        var time = cursor
-        var remaining = deltaMs
-        while (true) {
-            val stretch = day.stretches.firstOrNull { time >= it.start && time < it.end }
-            if (stretch != null) {
-                if (time + remaining < stretch.end) return Step(time + remaining, playing = true)
-                remaining -= stretch.end - time
-                time = stretch.end
-                continue
-            }
-            val nextStretch = day.stretches.firstOrNull { it.start > time }
-            val nextSighting = day.sightings.firstOrNull { it.observedAt > time }
-            when {
-                nextSighting != null && (nextStretch == null || nextSighting.observedAt < nextStretch.start) ->
-                    return Step(nextSighting.observedAt, playing = true, holdMs = SIGHTING_HOLD_MS)
-
-                nextStretch != null -> time = nextStretch.start
-                // A stretch into the next day ends at its midnight, which already belongs to that day
-                else -> return Step(minOf(time, day.end - 1), playing = false)
-            }
-        }
-    }
+    fun advance(day: Day, cursor: Long, deltaMs: Long): Step = layout(day).advance(cursor, deltaMs)
 
     /** Where Play starts: [cursor], or the day's first positions when nothing is left after it. */
-    fun playFrom(day: Day, cursor: Long): Long {
-        val ahead = day.stretches.any { minOf(it.end, day.end - 1) > cursor } || day.sightings.any { it.observedAt > cursor }
-        if (ahead) return cursor
-        return minOfOrNull(day.stretches.firstOrNull()?.start, day.sightings.firstOrNull()?.observedAt) ?: cursor
-    }
+    fun playFrom(day: Day, cursor: Long): Long = layout(day).playFrom(cursor)
+
+    private fun layout(day: Day) = ReplayClock.Layout(listOf(day), day.start, day.end, ReplayLoad.COMPLETE)
 
     private fun callsignOver(start: Long, end: Long): String? = track.runs
         .filter { it.kind == HistoryRunSpan.KIND_CALLSIGN }
@@ -351,8 +411,8 @@ class HistoryTimeline(
         private const val EARTH_RADIUS_NM = 3_440.065
 
         /** Of points sharing a time only the first, like the edges keep. */
-        private fun firstPerTime(points: List<TrailPoint>): List<TrailPoint> =
-            points.filterIndexed { i, point -> i == 0 || point.observedAt != points[i - 1].observedAt }
+        private fun firstPerTime(points: List<AircraftHistoryTracks.HistoryPoint>): List<TrailPoint> =
+            points.filterIndexed { i, point -> i == 0 || point.observedAt != points[i - 1].observedAt }.map { it.point }
 
         private fun maxOfOrNull(a: Long?, b: Long?): Long? = if (a == null) b else if (b == null) a else maxOf(a, b)
         private fun minOfOrNull(a: Long?, b: Long?): Long? = if (a == null) b else if (b == null) a else minOf(a, b)

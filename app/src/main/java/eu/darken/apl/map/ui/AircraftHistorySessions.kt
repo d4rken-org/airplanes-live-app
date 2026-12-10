@@ -1,0 +1,158 @@
+package eu.darken.apl.map.ui
+
+import eu.darken.apl.main.core.aircraft.AircraftHex
+import eu.darken.apl.map.core.AircraftSource
+import eu.darken.apl.map.core.MapAircraftProvider
+import eu.darken.apl.map.core.MapFrames
+import eu.darken.apl.map.core.ReplaySnapshot
+import eu.darken.apl.map.core.ReplaySource
+import eu.darken.apl.map.core.ReplayWindow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlin.time.Duration
+
+/** How opening a session of aircraft on the hour-chunked history ended, see [openAircraftSession]. */
+internal sealed interface AircraftSessionOpening {
+    data class Opened(val replay: MapFrames.Replay) : AircraftSessionOpening
+
+    /** None of the aircraft was seen in the window. */
+    data object Empty : AircraftSessionOpening
+
+    data class Failed(val reason: NativeMapEvents.HistoryUnavailable.Reason) : AircraftSessionOpening
+
+    /** Closed or replaced while it loaded, nothing to tell. */
+    data object Dropped : AircraftSessionOpening
+}
+
+/** The days the history keeps, up to [now]. */
+internal fun aircraftHistoryWindow(now: Instant): ReplayWindow =
+    ReplayWindow(now.minus(MapAircraftProvider.HISTORY_WINDOW).toEpochMilli(), now.toEpochMilli())
+
+/** An hour before [now], or the start of [now]'s local day when that is later. */
+internal fun pinnedHistoryStart(now: Long, zone: ZoneId): Long {
+    val dayStart = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+    return maxOf(now - 3_600_000L, dayStart)
+}
+
+/**
+ * What to tell about [this] problem holding a session's loading, null for none. The installation problems are
+ * failures like any other here.
+ */
+internal fun ReplaySource.Problem.unavailableReason(): NativeMapEvents.HistoryUnavailable.Reason? = when (this) {
+    ReplaySource.Problem.NONE, ReplaySource.Problem.OUT_OF_RANGE -> null
+    ReplaySource.Problem.ALLOWANCE_EXHAUSTED -> NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED
+    ReplaySource.Problem.TIER_RESTRICTED -> NativeMapEvents.HistoryUnavailable.Reason.NO_ACCESS
+    ReplaySource.Problem.APP_UPDATE_REQUIRED -> NativeMapEvents.HistoryUnavailable.Reason.UPDATE_REQUIRED
+    else -> NativeMapEvents.HistoryUnavailable.Reason.FAILED
+}
+
+/**
+ * Retrying can clear [this]; a missing tier, an outdated app, a watch that changed or is gone, or a used up allowance
+ * it can't. The allowance's page would only wait for it to come back, the limit stands until it does.
+ */
+internal val ReplaySource.Problem.isRetryable: Boolean
+    get() = unavailableReason() != null && !isTerminal
+
+/** Asking again can't clear it, also not for the hours it failed. */
+internal val ReplaySource.Problem.isTerminal: Boolean
+    get() = this == ReplaySource.Problem.TIER_RESTRICTED ||
+            this == ReplaySource.Problem.APP_UPDATE_REQUIRED ||
+            this == ReplaySource.Problem.WATCH_CHANGED ||
+            this == ReplaySource.Problem.WATCH_LIST_DELETED ||
+            this == ReplaySource.Problem.ALLOWANCE_EXHAUSTED
+
+/** Every position of [date] of every aircraft loaded, the gaps between them included, as latitude to longitude. */
+internal fun ReplaySnapshot.dayPositions(date: LocalDate): List<Pair<Double, Double>> = tracks.values.flatMap { timeline ->
+    val day = timeline.day(date)
+    val points = day.edges.flatMap { listOf(it.startPoint, it.endPoint) } + day.sightings
+    points.map { it.latitude to it.longitude } + day.gaps.flatMap { it.path() }
+}
+
+/**
+ * [source]'s opening, held on the map until published: it loads as a child of the frames' collection, null once its
+ * progress stood still there for [timeout].
+ */
+internal fun MapFrames.holdOpening(source: AircraftSource, timeout: Duration): MapFrames.Hold<AircraftSource.Opening?> =
+    hold { whileProgressing(source.pages, timeout) { source.opening() } }
+
+/**
+ * [work]'s result, null once [progress] stood still for [timeout]: a slow load whose pages keep arriving goes on. Run
+ * as a hold's work, time the frames aren't collected doesn't count, and each collection waits for progress anew.
+ */
+internal suspend fun <T> whileProgressing(progress: StateFlow<Long>, timeout: Duration, work: suspend () -> T): T? =
+    coroutineScope {
+        val result = async { work() }
+        val watchdog = launch {
+            progress.collectLatest {
+                delay(timeout)
+                result.cancel()
+            }
+        }
+        try {
+            result.await()
+        } catch (e: CancellationException) {
+            ensureActive()
+            null
+        } finally {
+            watchdog.cancel()
+        }
+    }
+
+/**
+ * Loads [source]'s highlighted aircraft, or else searches all of its aircraft, and publishes the session at the newest
+ * positions found. The map holds its last frame meanwhile, see [MapFrames.hold]; nothing is published when the
+ * opening fails, finds nothing, makes no progress for [timeout] or the hold ended. [hold] when the caller took it
+ * already, see [holdOpening].
+ */
+internal suspend fun openAircraftSession(
+    frames: MapFrames,
+    source: AircraftSource,
+    highlight: AircraftHex,
+    timeout: Duration,
+    hold: MapFrames.Hold<AircraftSource.Opening?> = frames.holdOpening(source, timeout),
+): AircraftSessionOpening {
+    try {
+        val awaited = try {
+            hold.await()
+        } catch (e: CancellationException) {
+            // The hold ended first: closed, or replaced by another opening
+            currentCoroutineContext().ensureActive()
+            return AircraftSessionOpening.Dropped
+        }
+        return when (val opening = awaited) {
+            null -> AircraftSessionOpening.Failed(NativeMapEvents.HistoryUnavailable.Reason.FAILED)
+            AircraftSource.Opening.Empty -> AircraftSessionOpening.Empty
+            AircraftSource.Opening.Failed -> AircraftSessionOpening.Failed(
+                source.problem.value.unavailableReason() ?: NativeMapEvents.HistoryUnavailable.Reason.FAILED
+            )
+
+            is AircraftSource.Opening.At -> {
+                // Closed or replaced while loading
+                currentCoroutineContext().ensureActive()
+                val window = source.window
+                val replay = frames.publish(
+                    hold = hold,
+                    zone = source.zone,
+                    from = window.from,
+                    until = window.until,
+                    cursor = opening.cursor,
+                    snapshot = source.snapshot(highlight),
+                    source = source,
+                ) ?: return AircraftSessionOpening.Dropped
+                AircraftSessionOpening.Opened(replay)
+            }
+        }
+    } finally {
+        frames.release(hold)
+    }
+}

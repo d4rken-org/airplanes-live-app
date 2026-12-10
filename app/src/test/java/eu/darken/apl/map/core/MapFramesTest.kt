@@ -13,8 +13,10 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flow
@@ -144,15 +146,17 @@ class MapFramesTest : BaseTest() {
 
     @Test
     fun `a seek or a day change during playback wins over the playback's next step`() = runTest {
-        val twoDays = track.copy(
+        val twoDays = AircraftHistoryTracks.Track(
             points = track.points + listOf(0L, 60_000).map { TrailPoint(50.0, 8.0, 35_000.0, base + 86_400_000 + it) },
+            maxGapMs = track.maxGapMs,
+            from = track.from,
             until = base + 90_000_000,
         )
         val mapFrames = frames()
         val replay = mapFrames.open("3C65A3", twoDays, zone)!!
         var latest: MapAircraftProvider.Frame? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it } }
-        mapFrames.showDay(replay, replay.timeline.days.first())
+        mapFrames.showDay(replay, replay.days.first())
         settle()
         replay.state.value.cursor shouldBe base
 
@@ -166,12 +170,12 @@ class MapFramesTest : BaseTest() {
 
         mapFrames.setPlaying(replay, true)
         settle(500)
-        mapFrames.showDay(replay, replay.timeline.days.last())
+        mapFrames.showDay(replay, replay.days.last())
         settle(500)
         // The day and its time change together, playback does not carry the old day's time over
-        replay.state.value.day shouldBe replay.timeline.days.last()
+        replay.state.value.day shouldBe replay.days.last()
         replay.state.value.cursor shouldBe base + 86_400_000
-        latest!!.replay!!.day.date shouldBe replay.timeline.days.last()
+        latest!!.replay!!.day.date shouldBe replay.days.last()
         latest!!.replay!!.cursor shouldBe base + 86_400_000
     }
 
@@ -197,8 +201,11 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `the display's cursor between steps lands where the next step does, also across a sighting`() = runTest {
         // A stretch, a sighting alone in the gap, another stretch
-        val withSighting = track.copy(
+        val withSighting = AircraftHistoryTracks.Track(
             points = listOf(0L, 60_000, 1_000_000, 2_000_000, 2_060_000).map { TrailPoint(50.0, 8.0, 35_000.0, base + it) },
+            maxGapMs = track.maxGapMs,
+            from = track.from,
+            until = track.until,
         )
         val mapFrames = frames()
         val replay = mapFrames.open("3C65A3", withSighting, zone)!!
@@ -342,9 +349,441 @@ class MapFramesTest : BaseTest() {
         shouldThrow<IOException> { mapFrames.open("3C65A3", zone) }
         coEvery { provider.loadHistory("3C65A3") } returns track
         mapFrames.open("3C65A3", zone).shouldBeInstanceOf<MapFrames.Opening.Opened>()
-        coEvery { provider.loadHistory("3C65A3") } returns track.copy(points = emptyList())
+        coEvery { provider.loadHistory("3C65A3") } returns
+                AircraftHistoryTracks.Track(points = emptyList(), maxGapMs = track.maxGapMs, from = track.from, until = track.until)
         mapFrames.open("3C65A3", zone) shouldBe MapFrames.Opening.Empty
         coEvery { provider.loadHistory("3C65A3") } returns null
         mapFrames.open("3C65A3", zone) shouldBe MapFrames.Opening.Busy
+    }
+
+    // Sessions of several aircraft
+
+    private val window = base - 3_600_000 until base + 7_200_000
+
+    /** One point a minute from [start] to [end] after [base], both included. */
+    private fun timeline(start: Long, end: Long, lat: Double = 50.0) = HistoryTimeline(
+        AircraftHistoryTracks.Track(
+            points = (start..end step 60_000L).map { TrailPoint(lat, 8.0, 35_000.0, base + it) },
+            maxGapMs = 300_000,
+            from = window.first,
+            until = window.last + 1,
+        ),
+        zone,
+    )
+
+    private fun MapFrames.session(
+        tracks: Map<String, HistoryTimeline>,
+        highlight: String?,
+        cursor: Long,
+        load: ReplayLoad = ReplayLoad.loaded(window.first, window.last + 1),
+    ): MapFrames.Replay = publish(
+        zone = zone,
+        from = window.first,
+        until = window.last + 1,
+        cursor = cursor,
+        snapshot = ReplaySnapshot(tracks, load, highlight, version = 0),
+    )
+
+    @Test
+    fun `a session's frames carry every aircraft, the highlighted one as the selection`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000), "BBBBBB" to timeline(0, 120_000, lat = 51.0)),
+            highlight = "AAAAAA",
+            cursor = base + 30_000,
+        )
+        settle()
+
+        latest!!.selectedHex shouldBe "AAAAAA"
+        latest!!.selected!!.hex shouldBe "AAAAAA"
+        latest!!.replay!!.planes.map { it.hex } shouldBe listOf("BBBBBB")
+        latest!!.replay!!.cursor shouldBe base + 30_000
+    }
+
+    @Test
+    fun `a new highlight or snapshot draws a paused session again in place`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
+        val replay = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000), "BBBBBB" to timeline(0, 120_000, lat = 51.0)),
+            highlight = "AAAAAA",
+            cursor = base + 30_000,
+        )
+        settle()
+        val revision = replay.state.value.revision
+        val before = sent.size
+
+        mapFrames.highlight(replay, "bbbbbb")
+        settle()
+        sent.size shouldBe before + 1
+        sent.last().selectedHex shouldBe "BBBBBB"
+        sent.last().replay!!.planes.map { it.hex } shouldBe listOf("AAAAAA")
+        sent.last().replay!!.cursor shouldBe base + 30_000
+
+        mapFrames.update(replay) { it.copy(tracks = it.tracks + ("CCCCCC" to timeline(0, 60_000, lat = 52.0))) }
+        settle()
+        sent.size shouldBe before + 2
+        sent.last().replay!!.planes.map { it.hex }.toSet() shouldBe setOf("AAAAAA", "CCCCCC")
+        sent.last().replay!!.cursor shouldBe base + 30_000
+        // Not a seek
+        replay.state.value.revision shouldBe revision
+        replay.state.value.cursor shouldBe base + 30_000
+    }
+
+    @Test
+    fun `playback waits for an hour to load and goes on from there without catching up`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        val nextHour = base + 3_600_000
+        val replay = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000)),
+            highlight = "AAAAAA",
+            cursor = base + 60_000,
+            load = ReplayLoad.loaded(window.first, window.last + 1).with(nextHour, ReplayLoad.HourState.UNKNOWN),
+        )
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        settle(5_000)
+
+        // Past the first aircraft's last position, held where the unknown hour starts
+        replay.state.value.cursor shouldBe nextHour
+        replay.state.value.playing shouldBe true
+        replay.state.value.buffering shouldBe true
+        sent.last().second.buffering shouldBe true
+        sent.last().second.cursorAt(testScheduler.currentTime) shouldBe nextHour
+
+        mapFrames.update(replay) { snapshot ->
+            snapshot.copy(
+                tracks = snapshot.tracks + ("BBBBBB" to timeline(3_600_000, 4_200_000, lat = 51.0)),
+                load = snapshot.load.with(nextHour, ReplayLoad.HourState.LOADED),
+            )
+        }
+        settle(1_000)
+
+        // About a second at 60 times, not the seconds waited
+        (replay.state.value.cursor in nextHour + 55_000..nextHour + 61_000) shouldBe true
+        replay.state.value.buffering shouldBe false
+        sent.last().second.buffering shouldBe false
+        val played = sent.dropWhile { it.second.playback == null }
+        played.zipWithNext().forEach { (before, after) ->
+            before.second.cursorAt(after.first) shouldBe after.second.cursor
+        }
+    }
+
+    @Test
+    fun `a playing frame keeps the snapshot it was sent with`() = runTest {
+        val mapFrames = frames()
+        val replay = mapFrames.open("3C65A3", track, zone)!!
+        var latest: MapAircraftProvider.Replay? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it.replay } }
+        mapFrames.seek(replay, base + 60_000)
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        val kept = latest!!
+        kept.cursor shouldBe base + 60_000
+        val at = kept.playback!!.at
+
+        // Fills the time between the two stretches
+        mapFrames.update(replay) { it.copy(tracks = it.tracks + ("BBBBBB" to timeline(0, 1_800_000))) }
+        runCurrent()
+
+        kept.playback!!.snapshot.tracks.keys shouldBe setOf("3C65A3")
+        // 90 s of history: a minute to the end of the stretch, the gap skipped, half a minute after
+        kept.cursorAt(at + 1_500) shouldBe base + 3_630_000
+        kept.planesAt(base + 60_000).map { it.hex } shouldBe listOf("3C65A3")
+    }
+
+    @Test
+    fun `a page arriving between two playback steps never moves the shown cursor back`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        val replay = mapFrames.open("3C65A3", track, zone)!!
+        // Ten seconds before the first stretch ends; nothing fills the hour after it, playback skips it
+        mapFrames.seek(replay, base + 110_000)
+        settle()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        val playing = sent.last()
+        (playing.second.playback != null) shouldBe true
+
+        // Part way to the next step: 20 ms at 1,800 times are 36 s of history, across the skipped gap
+        advanceTimeBy(20)
+        val shown = playing.second.cursorAt(testScheduler.currentTime)
+        shown shouldBe base + 3_626_000
+
+        // A page fills half of the gap: played with it, the step's time would end inside the gap
+        mapFrames.update(replay) { it.copy(tracks = it.tracks + ("BBBBBB" to timeline(0, 1_800_000))) }
+        advanceTimeBy(20)
+        runCurrent()
+
+        val next = sent.last()
+        (next.first > playing.first) shouldBe true
+        (next.second.cursor >= shown) shouldBe true
+    }
+
+    @Test
+    fun `publishing a session stops the live frames at once`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        settle()
+        liveActive shouldBe 1
+
+        val replay = mapFrames.publish(zone, window.first, window.last + 1, cursor = base)
+        settle()
+
+        liveActive shouldBe 0
+        mapFrames.replay.value shouldBe replay
+        latest!!.replay!!.cursor shouldBe base
+        latest!!.selectedHex shouldBe null
+        replay.state.value.playing shouldBe false
+    }
+
+    @Test
+    fun `leaving a session shows the one it came from, paused, without the live map in between`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        settle()
+        val earlier = mapFrames.open("3C65A3", track, zone)!!
+        mapFrames.seek(earlier, base)
+        settle()
+        mapFrames.setSpeed(earlier, 60)
+        mapFrames.setPlaying(earlier, true)
+        settle(500)
+        val collections = liveCollections
+
+        val session = mapFrames.publish(
+            zone, window.first, window.last + 1, cursor = base + 3_600_000,
+            returnTo = MapFrames.ReturnTarget.Session(earlier),
+        )
+        settle()
+        earlier.state.value.playing shouldBe false
+        val stopped = earlier.state.value.cursor
+
+        mapFrames.leave(session)
+        settle()
+        mapFrames.replay.value shouldBe earlier
+        latest!!.replay!!.cursor shouldBe stopped
+        latest!!.replay!!.playback shouldBe null
+        earlier.state.value.playing shouldBe false
+        liveCollections shouldBe collections
+        liveActive shouldBe 0
+
+        // Leaving one no longer shown changes nothing
+        mapFrames.leave(session)
+        mapFrames.replay.value shouldBe earlier
+    }
+
+    @Test
+    fun `a single replay opened over a session leaves back to it, without the live map in between`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        settle()
+        val area = mapFrames.publish(zone, window.first, window.last + 1, cursor = base + 60_000)
+        settle()
+        val collections = liveCollections
+        coEvery { provider.loadHistory("3C65A3") } returns track
+
+        val opening = mapFrames.open("3C65A3", zone, returnTo = MapFrames.ReturnTarget.Session(area))
+
+        val single = opening.shouldBeInstanceOf<MapFrames.Opening.Opened>().replay
+        single.returnTo shouldBe MapFrames.ReturnTarget.Session(area)
+        settle()
+        mapFrames.replay.value shouldBe single
+
+        mapFrames.leave(single)
+        settle()
+        mapFrames.replay.value shouldBe area
+        latest!!.replay!!.cursor shouldBe base + 60_000
+        liveCollections shouldBe collections
+        liveActive shouldBe 0
+    }
+
+    @Test
+    fun `a hold stops the live frames and keeps the last one, its release resumes without a fresh start`() = runTest {
+        val mapFrames = frames()
+        val received = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { received += it } }
+        settle()
+        liveActive shouldBe 1
+
+        val hold = mapFrames.hold()
+        settle()
+        val count = received.size
+        settle(1_000)
+
+        liveActive shouldBe 0
+        received.size shouldBe count
+        mapFrames.replay.value shouldBe null
+
+        mapFrames.release(hold)
+        settle()
+
+        liveActive shouldBe 1
+        liveCollections shouldBe 2
+        verify(exactly = 0) { provider.prepareResume() }
+    }
+
+    @Test
+    fun `a session published during a hold shows without live in between, leaving it starts live fresh`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        settle()
+        val hold = mapFrames.hold()
+        settle()
+
+        val session = mapFrames.publish(zone, window.first, window.last + 1, cursor = base)
+        settle()
+        // Ended by the publish, a late release changes nothing
+        mapFrames.release(hold)
+        settle()
+
+        liveCollections shouldBe 1
+        liveActive shouldBe 0
+        latest!!.replay!!.cursor shouldBe base
+
+        mapFrames.leave(session)
+        settle()
+        liveCollections shouldBe 2
+        verify(exactly = 1) { provider.prepareResume() }
+    }
+
+    @Test
+    fun `closing ends a hold, an older hold's release does not end a newer one`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        settle()
+        mapFrames.hold()
+        settle()
+
+        mapFrames.close()
+        settle()
+        liveActive shouldBe 1
+        liveCollections shouldBe 2
+
+        val older = mapFrames.hold()
+        val newer = mapFrames.hold()
+        settle()
+        mapFrames.release(older)
+        settle()
+        liveActive shouldBe 0
+
+        mapFrames.release(newer)
+        settle()
+        liveActive shouldBe 1
+        verify(exactly = 0) { provider.prepareResume() }
+    }
+
+    @Test
+    fun `an opening held over a shown session runs its work, releasing it shows the session again without live`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        settle()
+        val area = mapFrames.publish(zone, window.first, window.last + 1, cursor = base + 60_000)
+        settle()
+        val collections = liveCollections
+
+        val hold = mapFrames.hold { "loaded" }
+        val result = async { hold.await() }
+        settle()
+
+        result.await() shouldBe "loaded"
+        mapFrames.opening.value shouldBe true
+        mapFrames.replay.value shouldBe area
+
+        mapFrames.release(hold)
+        settle()
+        mapFrames.opening.value shouldBe false
+        mapFrames.replay.value shouldBe area
+        latest!!.replay!!.cursor shouldBe base + 60_000
+        liveCollections shouldBe collections
+        liveActive shouldBe 0
+    }
+
+    @Test
+    fun `a hold replaced before its work finished ends the wait for that work`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        settle()
+        val first = mapFrames.hold { awaitCancellation() }
+        val waiting = async { runCatching { first.await() } }
+        settle()
+
+        mapFrames.hold()
+        settle()
+
+        waiting.await().exceptionOrNull().shouldBeInstanceOf<CancellationException>()
+    }
+
+    @Test
+    fun `positions a refresh adds past the drawn end between two steps keep playback going`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        // The provisional hour's known positions end two minutes after base, ten seconds after the cursor
+        val replay = mapFrames.session(mapOf("AAAAAA" to timeline(0, 120_000)), highlight = "AAAAAA", cursor = base + 110_000)
+        settle()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        replay.state.value.playing shouldBe true
+
+        // The hour's refresh lands before the next step: the aircraft flew on for ten more minutes
+        mapFrames.update(replay) { it.copy(tracks = mapOf("AAAAAA" to timeline(0, 720_000))) }
+        // One step, about a minute of history at 1,800 times
+        settle()
+
+        replay.state.value.playing shouldBe true
+        (replay.state.value.cursor > base + 120_000) shouldBe true
+    }
+
+    @Test
+    fun `a page adding movement earlier in a skipped gap between two steps still rests on the sighting the step reached`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        val sightingAt = base + 1_000_000
+        // A stretch ending ten seconds after the cursor, a single sighting alone in the gap, a later stretch
+        val sighting = HistoryTimeline(
+            AircraftHistoryTracks.Track(
+                points = listOf(TrailPoint(51.0, 8.0, 35_000.0, sightingAt)),
+                maxGapMs = 300_000,
+                from = window.first,
+                until = window.last + 1,
+            ),
+            zone,
+        )
+        val replay = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000), "SSSSSS" to sighting, "CCCCCC" to timeline(2_000_000, 2_060_000)),
+            highlight = null,
+            cursor = base + 110_000,
+        )
+        settle()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        (sent.last().second.playback != null) shouldBe true
+
+        // Before the next step, about a minute of history at 1,800 times: the drawn data skips the gap onto the
+        // sighting. A page adds movement earlier in the gap, played with it the step would end before the sighting
+        mapFrames.update(replay) { it.copy(tracks = it.tracks + ("BBBBBB" to timeline(300_000, 400_000))) }
+        advanceTimeBy(40)
+        runCurrent()
+
+        val next = sent.last().second
+        next.cursor shouldBe sightingAt
+        next.holding shouldBe true
     }
 }

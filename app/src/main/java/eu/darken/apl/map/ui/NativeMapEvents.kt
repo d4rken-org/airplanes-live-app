@@ -26,13 +26,17 @@ sealed interface NativeMapEvents {
         val zoomAtLeast: Boolean = false,
     ) : NativeMapEvents
 
-    /** With [aroundHistory] the bounds stay clear of that history's date bar and timeline, [east] may pass 180. */
+    /**
+     * With [aroundHistory] the bounds stay clear of that history's date bar and timeline, [east] may pass 180. A fit
+     * waiting for the layout is dropped once [generation] is out of date, see [NativeMapViewModel.isFitCurrent].
+     */
     data class FitBounds(
         val south: Double,
         val west: Double,
         val north: Double,
         val east: Double,
         val aroundHistory: MapFrames.Replay? = null,
+        val generation: Long = 0,
     ) : NativeMapEvents
 
     data class PinnedTruncated(val requested: Int, val shown: Int) : NativeMapEvents
@@ -40,7 +44,21 @@ sealed interface NativeMapEvents {
     data class ShareAircraft(val text: String) : NativeMapEvents
 
     data class HistoryUnavailable(val reason: Reason) : NativeMapEvents {
-        enum class Reason { NO_ACCESS, LIMIT_REACHED, UPDATE_REQUIRED, FAILED }
+        enum class Reason {
+            NO_ACCESS,
+            LIMIT_REACHED,
+            UPDATE_REQUIRED,
+            FAILED,
+
+            /** A location watch's area: the watch is no longer the one replayed. */
+            WATCH_CHANGED,
+
+            /** A location watch's area: the server no longer has the watch. */
+            WATCH_UNAVAILABLE,
+
+            /** A location watch's area: the hour is older than the history keeps. */
+            OUT_OF_RANGE,
+        }
     }
 
     /** The selected aircraft was not seen in the days the history keeps. */

@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -69,6 +71,7 @@ class WatchDetailsScreenTest : BaseComposeTest() {
     private val replayedSlots = mutableListOf<WatchActivityGrid.Slot>()
     private val openedAircraft = mutableListOf<HourAircraft>()
     private var retries = 0
+    private var replayAlls = 0
 
     /** Seven UTC days up to [NOW], each hour a slot holding that UTC hour, later hours today not yet there. */
     private val grid = WatchActivityGrid(
@@ -207,6 +210,7 @@ class WatchDetailsScreenTest : BaseComposeTest() {
                     onHourReplayClick = { replayedSlots.add(it) },
                     onRetryHour = { retries++ },
                     onHourAircraftClick = { openedAircraft.add(it) },
+                    onReplayAllHour = { replayAlls++ },
                     onCopy = onCopy,
                 )
             }
@@ -710,6 +714,61 @@ class WatchDetailsScreenTest : BaseComposeTest() {
             .performClick()
 
         retries shouldBe 1
+    }
+
+    private fun replayAllState(selected: Instant = PICKED, lists: Boolean = false) = hourState().let { state ->
+        state.copy(
+            hourSelection = state.hourSelection!!.copy(
+                selected = listOf(selected),
+                aircraft = HourAircraftState.Complete(emptyList(), provisional = false, coverage = HourCoverage.FULL)
+                    .takeIf { lists },
+                listsAircraft = lists,
+                replayAll = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `an hour picked for Replay all alone shows the hour and the action, no aircraft list`() {
+        val state = replayAllState()
+        setScreen { state }
+
+        composeRule.onNodeWithText(hourRangeText(context, PICKED, PICKED, ZoneId.systemDefault())).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_note)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_all_action))
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+
+        replayAlls shouldBe 1
+    }
+
+    @Test
+    fun `an hour listed and offered for Replay all shows both`() {
+        val state = replayAllState(lists = true)
+        setScreen { state }
+
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_empty)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_all_action)).assertExists()
+    }
+
+    @Test
+    fun `Replay all for an hour no longer kept is disabled`() {
+        val state = replayAllState(selected = WatchDetailsViewModel.HourSelection.rangeAt(NOW).start.minusSeconds(3_600))
+        setScreen { state }
+
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_all_action))
+            .performScrollTo()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun `without hour lists the hint says hours replay`() {
+        val state = hourState().let { it.copy(hourSelection = it.hourSelection!!.copy(listsAircraft = false, replayAll = true)) }
+        setScreen { state }
+
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_hint)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_hint)).assertDoesNotExist()
     }
 
     companion object {

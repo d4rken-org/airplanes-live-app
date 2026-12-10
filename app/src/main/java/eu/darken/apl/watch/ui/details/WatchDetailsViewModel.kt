@@ -44,6 +44,8 @@ import eu.darken.apl.search.ui.actions.DestinationSearchAction
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.access.AccessRepo
+import eu.darken.apl.server.access.hasHistory
+import eu.darken.apl.server.access.offersHistory
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.LocationAltitudeException
 import eu.darken.apl.watch.core.LocationRadiusException
@@ -288,35 +290,44 @@ class WatchDetailsViewModel @Inject constructor(
     private val selectedHours = MutableStateFlow<List<Instant>>(emptyList())
     private val hourRetries = MutableStateFlow(0)
 
-    /** Whether the aircraft of an hour can be listed for this watch at all, a pick does not outlive it. */
-    private val hourOffered: Flow<Pair<WatchId, Boolean>> = combine(
-        status.map { it.id to (it is LocationWatch.Status) }.distinctUntilChanged(),
-        accessRepo.state.map { it?.offersWatchHourAircraft == true }.distinctUntilChanged(),
-    ) { (id, isLocation), offered -> id to (isLocation && offered) }
-        .distinctUntilChanged()
-        .onEach { (_, offered) -> if (!offered) selectedHours.value = emptyList() }
+    /**
+     * What a picked hour of a location watch offers: its aircraft listed ([lists]) or "Replay all" ([replays], also
+     * where the tier lacks it). Hours can be picked with either, a pick does not outlive both.
+     */
+    private data class HourAccess(val id: WatchId, val lists: Boolean, val replays: Boolean) {
+        val pickable: Boolean get() = lists || replays
+    }
 
-    /** Null while hours can't be listed, also while the server does not hold the current definition. */
+    private val hourAccess: Flow<HourAccess> = combine(
+        status.map { it.id to (it is LocationWatch.Status) }.distinctUntilChanged(),
+        accessRepo.state.map { (it?.offersWatchHourAircraft == true) to (it?.hasHistoryAreaTracks == true) }.distinctUntilChanged(),
+    ) { (id, isLocation), (lists, replays) -> HourAccess(id, lists = isLocation && lists, replays = isLocation && replays) }
+        .distinctUntilChanged()
+        .onEach { if (!it.pickable) selectedHours.value = emptyList() }
+
+    /** Null while hours can't be picked, also while the server does not hold the current definition. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val hourIdentity: Flow<WatchServerIdentity?> = hourOffered
-        .flatMapLatest { (id, offered) -> if (offered) historyRepo.serverIdentity(id) else flowOf(null) }
+    private val hourIdentity: Flow<WatchServerIdentity?> = hourAccess
+        .map { it.id to it.pickable }
+        .distinctUntilChanged()
+        .flatMapLatest { (id, pickable) -> if (pickable) historyRepo.serverIdentity(id) else flowOf(null) }
         .distinctUntilChanged()
 
     /** Seen hours of an aircraft watch open on the map where there is aircraft history, also as an upsell. */
     private val hourReplay: Flow<Boolean> = combine(
         status.map { it is AircraftWatch.Status }.distinctUntilChanged(),
-        accessRepo.state.map { it?.hasAircraftHistory == true }.distinctUntilChanged(),
+        accessRepo.state.map { it.hasHistory }.distinctUntilChanged(),
     ) { isAircraft, hasHistory -> isAircraft && hasHistory }
         .distinctUntilChanged()
 
-    private data class HourLoad(val hours: List<Instant>, val aircraft: HourAircraftState?)
+    private data class HourLoad(val hours: List<Instant>, val aircraft: HourAircraftState?, val access: HourAccess)
 
     /** Any change cancels the running load, rows of another hour or definition never stay. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val hourLoad: Flow<HourLoad?> = combine(hourIdentity, selectedHours, hourRetries) { identity, hours, _ ->
-        identity to hours
+    private val hourLoad: Flow<HourLoad?> = combine(hourAccess, hourIdentity, selectedHours, hourRetries) { access, identity, hours, _ ->
+        Triple(access, identity, hours)
     }
-        .flatMapLatest { (identity, hours) ->
+        .flatMapLatest { (access, identity, hours) ->
             if (identity == null) return@flatMapLatest flowOf<HourLoad?>(null)
             // A new definition keeps the picked hours the server still lists
             val range = HourSelection.rangeAt(serverClock.now())
@@ -324,11 +335,13 @@ class WatchDetailsViewModel @Inject constructor(
             when {
                 inRange != hours -> {
                     selectedHours.value = inRange
-                    flowOf(HourLoad(emptyList(), null))
+                    flowOf(HourLoad(emptyList(), null, access))
                 }
 
-                hours.isEmpty() -> flowOf(HourLoad(emptyList(), null))
-                else -> loadHours(identity, hours).map { HourLoad(hours, it) }
+                hours.isEmpty() -> flowOf(HourLoad(emptyList(), null, access))
+                // Picked for "Replay all" only, nothing to list
+                !access.lists -> flowOf(HourLoad(hours, null, access))
+                else -> loadHours(identity, hours).map { HourLoad(hours, it, access) }
             }
         }
         .onStart { emit(null) }
@@ -445,6 +458,8 @@ class WatchDetailsViewModel @Inject constructor(
                 grid?.days?.firstNotNullOfOrNull { day -> day.slots.firstOrNull { hour in it.hours } }
             },
             aircraft = aircraft,
+            listsAircraft = access.lists,
+            replayAll = access.replays,
         )
     }
 
@@ -538,8 +553,8 @@ class WatchDetailsViewModel @Inject constructor(
         log(tag) { "replayHourSlot(${slot.state}, ${slot.hours})" }
         val watchStatus = status.first() as? AircraftWatch.Status ?: return@launch
         if (slot.state != WatchActivityGrid.State.ACTIVE || slot.hours.isEmpty()) return@launch
-        val access = accessRepo.state.value?.takeIf { it.hasAircraftHistory } ?: return@launch
-        if (!access.offersAircraftHistory) {
+        val access = accessRepo.state.value?.takeIf { it.hasHistory } ?: return@launch
+        if (!access.offersHistory) {
             events.emit(WatchDetailsEvents.HistoryUpsell)
             return@launch
         }
@@ -549,6 +564,43 @@ class WatchDetailsViewModel @Inject constructor(
         )
         val mapOptions = MapOptions.focus(watchStatus.hex).copy(follow = true, replayWindow = window)
         navTo(DestinationMap(mapOptions = mapOptions))
+    }
+
+    /**
+     * Replays every aircraft that flew in the watch's area on the local day of the picked hour, opened at the earliest
+     * picked hour still kept.
+     */
+    fun replayAll() = launch {
+        val hours = selectedHours.value
+        log(tag) { "replayAll($hours)" }
+        if (hours.isEmpty()) return@launch
+        val access = accessRepo.state.value?.takeIf { it.hasHistoryAreaTracks } ?: return@launch
+        if (!access.offersHistoryAreaTracks) {
+            events.emit(WatchDetailsEvents.HistoryUpsell)
+            return@launch
+        }
+        val range = HourSelection.rangeAt(serverClock.now())
+        val at = hours.filter { it in range }.minOrNull() ?: return@launch
+        val watch = (status.first() as? LocationWatch.Status)?.watch ?: return@launch
+        // The circle goes along as the definition the server evaluated, a newer edit must not reshape its hours
+        val identity = historyRepo.serverIdentity(watch.id, watch.definitionRevision).first()
+        if (identity == null) {
+            log(tag, WARN) { "replayAll(): the server does not hold revision ${watch.definitionRevision}" }
+            return@launch
+        }
+        val replay = MapOptions.AreaReplay(
+            hours = hours.map { it.toEpochMilli() },
+            at = at.toEpochMilli(),
+            localId = identity.localId,
+            serverWatchId = identity.serverWatchId,
+            revision = identity.revision,
+            installationId = identity.installationId,
+            zone = ZoneId.systemDefault().id,
+            latitude = watch.latitude,
+            longitude = watch.longitude,
+            radiusMeters = watch.radiusInMeters,
+        )
+        navTo(DestinationMap(mapOptions = MapOptions(areaReplay = replay)))
     }
 
     fun goUpgrade() {
@@ -688,11 +740,19 @@ class WatchDetailsViewModel @Inject constructor(
         val selected: List<Instant> = emptyList(),
         /** The grid slot holding the first selected hour, null when the grid does not show it. */
         val selectedSlot: WatchActivityGrid.Slot? = null,
-        /** Null while nothing is picked. */
+        /** Null while nothing is picked, and where hours are picked for [replayAll] only. */
         val aircraft: HourAircraftState? = null,
+        /** The aircraft of a picked hour are listed, see [aircraft]. */
+        val listsAircraft: Boolean = true,
+        /** A picked hour offers "Replay all", see [WatchDetailsViewModel.replayAll]. */
+        val replayAll: Boolean = false,
     ) {
         fun isSelectable(slot: WatchActivityGrid.Slot): Boolean =
             slot.state != WatchActivityGrid.State.NOT_YET && slot.hours.any { it in range }
+
+        /** The replay keeps the same hours the server lists, a pick that has aged out of them can't open. */
+        val canReplayAll: Boolean
+            get() = replayAll && selected.any { it in range }
 
         val canStepBack: Boolean
             get() = selected.isNotEmpty() && selected.first().minus(HOUR) in range

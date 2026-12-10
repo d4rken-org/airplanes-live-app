@@ -383,6 +383,36 @@ class WatchHistoryRepoTest {
         }
 
     @Test
+    fun `the server identity for a definition read along is known only while the server holds that one`() =
+        runBlocking<Unit> {
+            val watch = db.createLocation(50.0, 8.5, 5_000f, null, null, "Home", "")
+            db.server.upsertState(
+                WatchServerStateEntity(
+                    watchId = watch.id,
+                    installationId = "installation-a",
+                    serverWatchId = "server-1",
+                    serverRevision = 2,
+                    uploadState = WatchServerStateEntity.UPLOAD_SYNCED,
+                    ackedDefinitionRevision = 0,
+                    updatedAt = at("12:00:00"),
+                )
+            )
+            val identity = WatchServerIdentity(
+                localId = watch.id,
+                serverWatchId = "server-1",
+                revision = 2,
+                installationId = "installation-a",
+            )
+
+            repo.serverIdentity(watch.id, definitionRevision = 0).first() shouldBe identity
+            repo.serverIdentity(watch.id, definitionRevision = 1).first() shouldBe null
+
+            // The local watch moved on, the server still holds the definition read before
+            db.updateLocation(watch.id, 51.0, 9.0, 5_000f, null, null, "Home")
+            repo.serverIdentity(watch.id, definitionRevision = 0).first() shouldBe identity
+        }
+
+    @Test
     fun `the day's sightings on the server clock include the server's hour while the device clock is still in the one before`() =
         runBlocking<Unit> {
             val watchId = heldAircraftWatch()

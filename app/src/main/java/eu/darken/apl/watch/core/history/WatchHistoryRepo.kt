@@ -60,17 +60,24 @@ class WatchHistoryRepo @Inject constructor(
 
     /** Null while the server does not hold the watch's current definition. */
     fun serverIdentity(watchId: WatchId): Flow<WatchServerIdentity?> = stateAndRevisionOf(watchId)
-        .map { (state, definitionRevision) ->
-            val server = state.toServerRevision(definitionRevision)
-            if (state == null || server.serverWatchId == null || server.revision == null) return@map null
-            WatchServerIdentity(
-                localId = watchId,
-                serverWatchId = server.serverWatchId,
-                revision = server.revision,
-                installationId = state.installationId,
-            )
-        }
+        .map { (state, definitionRevision) -> state.identity(watchId, definitionRevision) }
         .distinctUntilChanged()
+
+    /** Null while the server does not hold [definitionRevision], the definition the caller read the watch at. */
+    fun serverIdentity(watchId: WatchId, definitionRevision: Long): Flow<WatchServerIdentity?> = database.server.state(watchId)
+        .map { state -> state.identity(watchId, definitionRevision) }
+        .distinctUntilChanged()
+
+    private fun WatchServerStateEntity?.identity(watchId: WatchId, definitionRevision: Long?): WatchServerIdentity? {
+        val server = toServerRevision(definitionRevision)
+        if (this == null || server.serverWatchId == null || server.revision == null) return null
+        return WatchServerIdentity(
+            localId = watchId,
+            serverWatchId = server.serverWatchId,
+            revision = server.revision,
+            installationId = installationId,
+        )
+    }
 
     /**
      * One point per server hour with the most aircraft any of its rollups counted. A server hour

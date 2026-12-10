@@ -439,6 +439,98 @@ data class HistoryHourStatus(
     }
 }
 
+/**
+ * Up to 100 lowercase hex IDs over whole UTC hours, half-open [from, until), at most 7 days. [cursor] is a
+ * previous page's `next`, sent with the same IDs and range.
+ */
+@Serializable
+data class HistoryTracksRequest(
+    val operationId: String,
+    val aircraftIds: List<String>,
+    val from: Long,
+    val until: Long,
+    val cursor: HistoryTracksCursor? = null,
+)
+
+/** One stored location watch over one whole UTC [hour]; [after] is the previous page's `next.afterAircraftId`. */
+@Serializable
+data class HistoryAreaTracksRequest(
+    val operationId: String,
+    val localId: String,
+    val watchId: String,
+    val revision: Int,
+    val hour: Long,
+    val after: String? = null,
+)
+
+/** The next page starts at [hour], strictly after [afterAircraftId] (null: from the hour's start). */
+@Serializable
+data class HistoryTracksCursor(val hour: Long, val afterAircraftId: String? = null)
+
+/**
+ * A page of hour chunks. [clip] is [CLIP_WATCH] for area pages, which also echo [watchId], [localId] and
+ * [revision]. [next] is present while more remains.
+ */
+@Serializable
+data class HistoryTracksResponse(
+    val operationId: String,
+    val serverTime: Long,
+    /** The bounds of this evaluation, clipped to the retained history and to now. */
+    val from: Long,
+    val until: Long,
+    val maxGapMs: Long,
+    val clip: String? = null,
+    val watchId: String? = null,
+    val localId: String? = null,
+    val revision: Int? = null,
+    /** Ascending by hour. */
+    val hours: List<HistoryTrackHour>,
+    val next: HistoryTracksCursor? = null,
+    val replayed: Boolean = false,
+    val usage: UsageUpdate,
+) {
+    companion object {
+        const val CLIP_WATCH = "watch"
+    }
+}
+
+/**
+ * [from] and [until] are the hour clipped to the retained history and to now; the entry owns points with
+ * `from <= observedAt < until`. [coverage] and [isFinal] as in [HistoryHourStatus].
+ */
+@Serializable
+data class HistoryTrackHour(
+    val hour: Long,
+    val from: Long,
+    val until: Long,
+    val coverage: String,
+    @SerialName("final") val isFinal: Boolean,
+    /** Ascending by aircraftId; aircraft with neither points nor runs in the hour are omitted. */
+    val aircraft: List<HistoryTrackAircraft>,
+)
+
+/** [runs] are clipped into the hour. */
+@Serializable
+data class HistoryTrackAircraft(
+    val aircraftId: String,
+    val registration: String? = null,
+    val aircraftType: String? = null,
+    val category: String? = null,
+    val runs: List<HistoryRunSpan>,
+    val segments: List<HistoryTrackSegment>,
+)
+
+/**
+ * Ascending, with at most one neighbour point beyond each hour edge. [clippedStart] / [clippedEnd]: the first / last
+ * point is interpolated at the watch circle's edge, not a sighting.
+ */
+@Serializable
+data class HistoryTrackSegment(
+    val points: List<TrailPoint>,
+    val clippedStart: Boolean = false,
+    val clippedEnd: Boolean = false,
+)
+
 @Serializable
 data class RouteLookupRequest(
     val aircraftId: String,

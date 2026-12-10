@@ -116,30 +116,47 @@ class MapAircraftProvider @Inject constructor(
     )
 
     /**
-     * [day]'s identity changes only with the day, [cursor] with every step. While [playback] runs,
-     * [cursorAt] moves the cursor on from the step it was sent with.
+     * [day] is the highlighted aircraft's, its identity changes only with the day or the highlight, [cursor]
+     * with every step. [Frame.selected] is the highlighted aircraft, [planes] the others at [cursor]. While
+     * [playback] runs, [cursorAt] moves the cursor on from the step it was sent with; while [buffering] it
+     * waits for an hour to load.
      */
-    data class Replay(val day: HistoryTimeline.Day, val cursor: Long, val playback: Playback? = null) {
+    data class Replay(
+        val day: HistoryTimeline.Day,
+        val cursor: Long,
+        val playback: Playback? = null,
+        val sessionDay: ReplayDay = ReplayDay(day.date, day.start, day.end),
+        val planes: List<MapPlane> = emptyList(),
+        val buffering: Boolean = false,
+        /** Playback rests on a sighting from here, no frame follows until the rest ends. */
+        val holding: Boolean = false,
+        /** Every aircraft of the session by uppercase hex, the highlighted one too. */
+        val tracks: Map<AircraftHex, HistoryTimeline> = emptyMap(),
+    ) {
         /** The time shown at [now], on the elapsed clock. */
         fun cursorAt(now: Long): Long {
             val playback = playback ?: return cursor
             if (!playback.running.get()) return cursor
             val from = maxOf(playback.at, playback.holdUntil)
             if (now <= from) return cursor
-            return playback.timeline.advance(day, cursor, (now - from) * playback.speed).cursor
+            return playback.clock.advance(sessionDay, cursor, (now - from) * playback.speed).cursor
         }
 
-        /** Null without [playback]. */
-        fun planeAt(cursor: Long): MapPlane? = playback?.let { it.timeline.planeAt(it.hex, cursor) }
+        /** The highlighted aircraft, null without [playback]. */
+        fun planeAt(cursor: Long): MapPlane? = playback?.snapshot?.planeAt(cursor)
+
+        /** Every aircraft, the highlighted one too; empty without [playback]. */
+        fun planesAt(cursor: Long): List<MapPlane> = playback?.snapshot?.planesAt(cursor).orEmpty()
     }
 
     /**
-     * Playing at [speed] from the cursor as it was at [at], resting on a sighting until [holdUntil].
+     * Playing at [speed] from the cursor as it was at [at], resting on a sighting until [holdUntil]. Only
+     * ever over [snapshot] and its [clock], what the session learns later is for later frames.
      * [running] turns false once the frames it was sent with stop, a frame kept from then stays put.
      */
     data class Playback(
-        val timeline: HistoryTimeline,
-        val hex: AircraftHex,
+        val snapshot: ReplaySnapshot,
+        val clock: ReplayClock,
         val speed: Int,
         val at: Long,
         val holdUntil: Long,

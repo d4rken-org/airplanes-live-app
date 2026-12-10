@@ -1,5 +1,7 @@
 package eu.darken.apl.map.core
 
+import eu.darken.apl.map.core.AircraftHistoryTracks.Provenance
+import eu.darken.apl.map.core.AircraftHistoryTracks.Segment
 import eu.darken.apl.server.api.HistoryHourStatus
 import eu.darken.apl.server.api.HistoryRunSpan
 import eu.darken.apl.server.api.TrailPoint
@@ -429,5 +431,139 @@ class HistoryTimelineTest : BaseTest() {
 
         time shouldBe at(0, 10, next, kolkata)
         timeline.localDate(time!!) shouldBe next
+    }
+
+    // Segments
+
+    private fun located(time: Long, provenance: Provenance = Provenance.OBSERVED, lat: Double = 50.0) =
+        AircraftHistoryTracks.HistoryPoint(point(time, lat = lat), provenance)
+
+    private fun segmented(vararg segments: Segment) = HistoryTimeline(
+        AircraftHistoryTracks.Track(
+            maxGapMs = 300_000L,
+            from = at(0, 0, day.minusDays(1)),
+            until = at(0, 0, day.plusDays(2)),
+            segments = segments.toList(),
+        ),
+        berlin,
+    )
+
+    private fun observed(points: List<TrailPoint>) = Segment.bounded(points.map { AircraftHistoryTracks.HistoryPoint(it, Provenance.OBSERVED) })
+
+    @Test
+    fun `nothing joins two segments, an exit and a re-entry are apart`() {
+        // Two minutes apart, one segment would join them with an edge
+        val exit = flying(at(10, 0), 50.0)
+        val reentry = flying(at(10, 4), 50.5)
+        val timeline = segmented(observed(exit), observed(reentry))
+
+        val d = timeline.day(day)
+        d.stretches.map { it.start to it.end } shouldBe listOf(at(10, 0) to at(10, 2), at(10, 4) to at(10, 6))
+        d.edges.none { it.start < at(10, 4) && it.end > at(10, 2) } shouldBe true
+        d.sightings shouldBe emptyList()
+        timeline.positionAt(at(10, 3)) shouldBe null
+        timeline.advance(d, at(10, 2), 1_000) shouldBe HistoryTimeline.Step(at(10, 4) + 1_000, playing = true)
+
+        // A reception gap within one segment, none between two
+        val before = flying(at(10, 0), 50.0)
+        val after = flying(at(10, 32), 54.0)
+        segmented(observed(before + after)).day(day).gaps.size shouldBe 1
+        segmented(observed(before), observed(after)).day(day).gaps shouldBe emptyList()
+    }
+
+    @Test
+    fun `a transit of only computed edge points moves, but is never a sighting`() {
+        val timeline = segmented(
+            Segment.bounded(listOf(located(at(10, 0), Provenance.SYNTHETIC, 50.0), located(at(10, 2), Provenance.SYNTHETIC, 50.2))),
+            Segment.bounded(listOf(located(at(11, 0), Provenance.SYNTHETIC))),
+        )
+
+        val d = timeline.day(day)
+        d.edges.size shouldBe 1
+        d.stretches.map { it.start to it.end } shouldBe listOf(at(10, 0) to at(10, 2))
+        d.sightings shouldBe emptyList()
+        val plane = timeline.planeAt("3C65A3", at(10, 1))!!
+        plane.latitude shouldBe (50.1 plusOrMinus 1e-9)
+        // Placed on the line between them, estimated, not seen there
+        timeline.positionAt(at(10, 1))!!.speedKnots shouldBe 360
+        timeline.positionAt(at(11, 0)) shouldBe null
+    }
+
+    @Test
+    fun `a seen point wins over a computed or neighbouring one at the same time`() {
+        val timeline = segmented(
+            Segment.bounded(
+                listOf(
+                    located(at(10, 0), Provenance.SYNTHETIC, lat = 49.0),
+                    located(at(10, 0), Provenance.OBSERVED, lat = 50.0),
+                    located(at(10, 2), Provenance.OBSERVED, lat = 50.2),
+                )
+            ),
+            Segment.bounded(
+                listOf(
+                    located(at(12, 0), Provenance.HALO, lat = 51.0),
+                    located(at(12, 0), Provenance.OBSERVED, lat = 50.0),
+                )
+            ),
+        )
+
+        val d = timeline.day(day)
+        d.edges.single().startPoint.latitude shouldBe (50.0 plusOrMinus 1e-9)
+        d.sightings.single().latitude shouldBe 50.0
+        d.sightings.single().observedAt shouldBe at(12, 0)
+    }
+
+    @Test
+    fun `a sighting in a segment shows only within the segment, the single history's around its time`() {
+        val seen = at(10, 20)
+        val entry = seen - 30_000
+        val exit = seen + 30_000
+        val inSegment = segmented(Segment.bounded(listOf(located(seen)), AircraftHistoryTracks.Bounds(entry, exit)))
+
+        inSegment.positionAt(entry - 1_000) shouldBe null
+        inSegment.positionAt(entry + 1_000)!!.point.observedAt shouldBe seen
+        inSegment.positionAt(exit - 1_000)!!.point.observedAt shouldBe seen
+        inSegment.positionAt(exit + 1_000) shouldBe null
+
+        val single = timeline(listOf(point(seen)))
+        single.positionAt(entry - 1_000)!!.point.observedAt shouldBe seen
+        single.positionAt(exit + 1_000)!!.point.observedAt shouldBe seen
+        single.positionAt(seen + HistoryTimeline.SIGHTING_SHOW_MS + 1) shouldBe null
+    }
+
+    @Test
+    fun `the single history is one segment of seen points`() {
+        val points = listOf(at(10, 0), at(10, 1), at(10, 30)).map { point(it) }
+        val track = AircraftHistoryTracks.Track(points, 300_000L, at(0, 0), at(0, 0, day.plusDays(1)))
+
+        val segment = track.segments.single()
+        segment.bounds shouldBe null
+        segment.points.map { it.provenance }.toSet() shouldBe setOf(Provenance.OBSERVED)
+        track.points shouldBe points
+    }
+
+    @Test
+    fun `hours not loaded yet are drawn over what was not recorded`() {
+        val timeline = timeline(
+            listOf(point(at(12, 0))),
+            from = at(6, 0),
+            until = at(18, 0),
+            hours = listOf(HistoryHourStatus(at(8, 0), HistoryHourStatus.COVERAGE_NONE)),
+        )
+        val load = ReplayLoad(at(6, 0), at(18, 0), otherwise = ReplayLoad.HourState.LOADED)
+            .with(at(8, 0), ReplayLoad.HourState.UNKNOWN)
+            .with(at(13, 0), ReplayLoad.HourState.LOADING)
+            .with(at(14, 0), ReplayLoad.HourState.FAILED)
+
+        val d = timeline.day(day)
+        d.spansWith(load).map { Triple(it.kind, it.start, it.end) } shouldBe listOf(
+            Triple(HistoryTimeline.SpanKind.NOT_RECORDED, at(8, 0), at(9, 0)),
+            Triple(HistoryTimeline.SpanKind.NOT_LOADED, at(8, 0), at(9, 0)),
+            Triple(HistoryTimeline.SpanKind.NOT_LOADED, at(13, 0), at(15, 0)),
+            Triple(HistoryTimeline.SpanKind.OUTSIDE, at(0, 0), at(6, 0)),
+            Triple(HistoryTimeline.SpanKind.OUTSIDE, at(18, 0), at(0, 0, day.plusDays(1))),
+        )
+        // A single history has every hour loaded
+        d.spansWith(ReplayLoad.loaded(at(6, 0), at(18, 0))) shouldBe d.spans
     }
 }
