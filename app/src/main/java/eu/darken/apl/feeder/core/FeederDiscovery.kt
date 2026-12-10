@@ -31,16 +31,24 @@ class FeederDiscovery @Inject constructor(
         val feedStatus = feederEndpoint.getFeedStatus()
         log(TAG) { "scan(): got feed status" }
 
-        val mlatByUuid = feedStatus.mlatClients.associateBy { it.uuid }
-        val feeders = feedStatus.beastClients.map { beastClient ->
-            val mlatClient = mlatByUuid[beastClient.uuid]
+        val mlatWithUuid = feedStatus.mlatClients.filter { it.uuid != null }
+        val mlatByUuid = mlatWithUuid.associateBy { it.uuid }
+        // An entry without a usable uuid can't be added, linked or matched
+        val feeders = feedStatus.beastClients.mapNotNull { beastClient ->
+            val uuid = beastClient.uuid ?: return@mapNotNull null
+            val mlatClient = mlatByUuid[uuid]
             DetectedFeeder(
-                uuid = beastClient.uuid,
+                uuid = uuid,
                 host = beastClient.host,
                 label = mlatClient?.user?.takeIf { it.isNotBlank() },
                 latitude = mlatClient?.latitude,
                 longitude = mlatClient?.longitude,
             )
+        }
+        log(TAG) {
+            "scan(): ${feedStatus.beastClients.size} beast clients, " +
+                "${feedStatus.beastClients.size - feeders.size} skipped for an unusable uuid, " +
+                "${feedStatus.mlatClients.size - mlatWithUuid.size} mlat clients without a usable uuid"
         }
         return Detection(host = feedStatus.host, feeders = feeders)
     }

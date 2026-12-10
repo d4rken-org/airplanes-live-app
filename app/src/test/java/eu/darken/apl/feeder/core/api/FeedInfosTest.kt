@@ -78,4 +78,39 @@ class FeedInfosTest : BaseTest() {
             withClue(shape) { infos.mlat.single().peerCount shouldBe 12 }
         }
     }
+
+    @Test
+    fun `an unusable uuid reads as null and keeps the stats and the label`() {
+        val uuid = """"uuid": "235c2662-9fbe-40db-a295-e42349e924a4","""
+        val shapes = listOf(""""uuid": "",""", """"uuid": "   ",""", """"uuid": "not-a-uuid",""", """"uuid": null,""", "")
+
+        shapes.forEach { shape ->
+            val beastBroken = json.decodeFromString(FeedInfos.serializer(), live.replaceFirst(uuid, shape))
+            val mlatBroken = json.decodeFromString(FeedInfos.serializer(), live.replaceLast(uuid, shape))
+
+            withClue(shape) {
+                beastBroken.beast.single().uuid shouldBe null
+                beastBroken.beast.single().messageRate shouldBe 42.5
+                beastBroken.mlat.single().uuid shouldBe UUID.fromString("235c2662-9fbe-40db-a295-e42349e924a4")
+                mlatBroken.mlat.single().uuid shouldBe null
+                mlatBroken.mlat.single().user shouldBe "T-EDKA146"
+                mlatBroken.beast.single().uuid shouldBe UUID.fromString("235c2662-9fbe-40db-a295-e42349e924a4")
+            }
+        }
+    }
+
+    @Test
+    fun `an uppercase uuid is read`() {
+        val body = live.replace("235c2662-9fbe-40db-a295-e42349e924a4", "235C2662-9FBE-40DB-A295-E42349E924A4")
+
+        val infos = json.decodeFromString(FeedInfos.serializer(), body)
+
+        infos.beast.single().uuid shouldBe UUID.fromString("235c2662-9fbe-40db-a295-e42349e924a4")
+        infos.mlat.single().uuid shouldBe UUID.fromString("235c2662-9fbe-40db-a295-e42349e924a4")
+    }
+
+    private fun String.replaceLast(old: String, new: String): String {
+        val index = lastIndexOf(old)
+        return substring(0, index) + new + substring(index + old.length)
+    }
 }

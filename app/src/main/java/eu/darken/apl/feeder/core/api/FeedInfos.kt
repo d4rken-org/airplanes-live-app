@@ -1,6 +1,6 @@
 package eu.darken.apl.feeder.core.api
 
-import kotlinx.serialization.Contextual
+import eu.darken.apl.common.serialization.LenientUUIDSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -13,7 +13,7 @@ data class FeedInfos(
 
     @Serializable
     data class Beast(
-        @Contextual @SerialName("uuid") val uuid: UUID,
+        @Serializable(with = LenientUUIDSerializer::class) @SerialName("uuid") val uuid: UUID? = null,
         @SerialName("avg_kbit_s") val avgKBitsPerSecond: Double,
         @SerialName("conn_time") val connTime: Long,
         @SerialName("msgs_s") val messageRate: Double,
@@ -25,7 +25,7 @@ data class FeedInfos(
     @Serializable
     data class Mlat(
         @SerialName("user") val user: String,
-        @Contextual @SerialName("uuid") val uuid: UUID?,
+        @Serializable(with = LenientUUIDSerializer::class) @SerialName("uuid") val uuid: UUID? = null,
         @SerialName("message_rate") val messageRate: Double,
         @SerialName("peer_count") val peerCount: Int,
         @SerialName("bad_sync_timeout") val badSyncTimeout: Long,

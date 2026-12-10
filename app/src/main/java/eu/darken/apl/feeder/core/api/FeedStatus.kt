@@ -1,6 +1,6 @@
 package eu.darken.apl.feeder.core.api
 
-import kotlinx.serialization.Contextual
+import eu.darken.apl.common.serialization.LenientUUIDSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -15,14 +15,14 @@ data class FeedStatus(
 
     @Serializable
     data class BeastClient(
-        @Contextual @SerialName("uuid") val uuid: UUID,
+        @Serializable(with = LenientUUIDSerializer::class) @SerialName("uuid") val uuid: UUID? = null,
         @SerialName("host") val host: String,
     )
 
     @Serializable
     data class MlatClient(
         @SerialName("user") val user: String,
-        @Contextual @SerialName("uuid") val uuid: UUID?,
+        @Serializable(with = LenientUUIDSerializer::class) @SerialName("uuid") val uuid: UUID? = null,
         @SerialName("lat") val latitude: Double,
         @SerialName("lon") val longitude: Double,
     )
