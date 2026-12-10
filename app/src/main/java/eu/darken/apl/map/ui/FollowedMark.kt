@@ -64,18 +64,19 @@ internal data class FollowedMark(
 
 /** Only read while drawing, so a new mark every display frame redraws without recomposing. */
 @Composable
-internal fun FollowedMarkOverlay(mark: State<FollowedMark?>, modifier: Modifier = Modifier) {
+internal fun FollowedMarkOverlay(mark: State<FollowedMark?>, scales: MapScales, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
-    val text = remember(density) {
+    val labelSize = followedLabelSize(scales, density)
+    val text = remember(density, labelSize) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = SELECTED_LABEL_SIZE * density
+            textSize = labelSize
             textAlign = Paint.Align.CENTER
             typeface = Typeface.DEFAULT
             color = android.graphics.Color.BLACK
         }
     }
     // The map's halo width reaches out from the glyph's edge, a stroke reaches both ways
-    val halo = remember(density) {
+    val halo = remember(density, text) {
         Paint(text).apply {
             style = Paint.Style.STROKE
             strokeWidth = SELECTED_LABEL_HALO * 2 * density
@@ -130,7 +131,7 @@ internal fun FollowedMarkOverlay(mark: State<FollowedMark?>, modifier: Modifier 
         if (current.label.isEmpty()) return@Canvas
         drawIntoCanvas { canvas ->
             val baseline = current.center.y + current.labelTop - ascent
-            val lineHeight = SELECTED_LABEL_SIZE * density * LABEL_LINE_HEIGHT
+            val lineHeight = labelSize * LABEL_LINE_HEIGHT
             current.label.split('\n').forEachIndexed { i, line ->
                 val y = baseline + i * lineHeight
                 canvas.nativeCanvas.drawText(line, current.center.x, y, halo)
@@ -139,6 +140,9 @@ internal fun FollowedMarkOverlay(mark: State<FollowedMark?>, modifier: Modifier 
         }
     }
 }
+
+/** In pixels, the size the map gives its selected label. */
+internal fun followedLabelSize(scales: MapScales, density: Float): Float = scales.textSize(SELECTED_LABEL_SIZE) * density
 
 internal const val SELECTED_RING_OPACITY = 0.7f
 internal const val SELECTED_SHADOW_OPACITY = 0.25f

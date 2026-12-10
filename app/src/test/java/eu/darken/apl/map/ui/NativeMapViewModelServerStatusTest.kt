@@ -83,6 +83,8 @@ class NativeMapViewModelServerStatusTest : BaseTest() {
         every { isWatchHighlightEnabled } returns setting(true)
         every { isRestoreLastViewEnabled } returns setting(false)
         every { aircraftKinds } returns setting(emptySet())
+        every { mapTextScale } returns setting(1f)
+        every { mapIconScale } returns setting(1f)
         every { enabledOverlays } returns setting(emptySet())
     }
 
