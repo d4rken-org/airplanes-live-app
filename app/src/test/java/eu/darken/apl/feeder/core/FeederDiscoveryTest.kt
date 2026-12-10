@@ -47,13 +47,13 @@ class FeederDiscoveryTest : BaseTest() {
 
     private fun feedStatus(
         host: String? = "203.0.113.7",
-        beast: List<String> = emptyList(),
-        mlat: List<String> = emptyList(),
+        beast: List<String?> = emptyList(),
+        mlat: List<String?> = emptyList(),
     ) = FeedStatus(
         host = host,
-        beastClients = beast.map { FeedStatus.BeastClient(uuid = UUID.fromString(it), host = "10.0.0.2") },
+        beastClients = beast.map { FeedStatus.BeastClient(uuid = it?.let(UUID::fromString), host = "10.0.0.2") },
         mlatClients = mlat.map {
-            FeedStatus.MlatClient(user = "someone", uuid = UUID.fromString(it), latitude = 1.0, longitude = 2.0)
+            FeedStatus.MlatClient(user = "someone", uuid = it?.let(UUID::fromString), latitude = 1.0, longitude = 2.0)
         },
     )
 
@@ -109,6 +109,40 @@ class FeederDiscoveryTest : BaseTest() {
         coEvery { endpoint.getFeedStatus() } returns feedStatus(beast = listOf(uuidA, uuidC))
 
         create().findRegisterable().ids shouldBe setOf(uuidA, uuidC)
+    }
+
+    @Test
+    fun `a beast client without a usable uuid is skipped`() = runTest {
+        coEvery { endpoint.getFeedStatus() } returns feedStatus(beast = listOf(null, uuidA), mlat = listOf(uuidA))
+
+        create().scan().feeders.map { it.uuid } shouldBe listOf(UUID.fromString(uuidA))
+    }
+
+    @Test
+    fun `an mlat client without a usable uuid enriches nothing`() = runTest {
+        coEvery { endpoint.getFeedStatus() } returns feedStatus(beast = listOf(uuidA), mlat = listOf(null))
+
+        create().scan().feeders.single().apply {
+            uuid shouldBe UUID.fromString(uuidA)
+            label shouldBe null
+            latitude shouldBe null
+            longitude shouldBe null
+        }
+    }
+
+    @Test
+    fun `an answer of only unusable beast clients detects nothing`() = runTest {
+        coEvery { endpoint.getFeedStatus() } returns feedStatus(beast = listOf(null, null), mlat = listOf(null))
+
+        create().scan() shouldBe FeederDiscovery.Detection(host = "203.0.113.7", feeders = emptyList())
+    }
+
+    @Test
+    fun `a beast client without a usable uuid does not hide a registerable one`() = runTest {
+        monitored(uuidA)
+        coEvery { endpoint.getFeedStatus() } returns feedStatus(beast = listOf(null, uuidA))
+
+        create().findRegisterable().ids shouldBe setOf(uuidA)
     }
 
     @Test
