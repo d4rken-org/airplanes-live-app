@@ -363,6 +363,10 @@
     <string name="map_aircraft_details_source_label">Quelle</string>
     <string name="map_aircraft_details_ias_label">IAS</string>
     <string name="map_aircraft_details_temp_label">Temp</string>
+    <string name="map_aircraft_details_wind_label">Wind</string>
+    <string name="map_aircraft_details_wind_value_x_y">%1$s / %2$s</string>
+    <string name="map_aircraft_details_headwind_x">Gegenwind %s</string>
+    <string name="map_aircraft_details_tailwind_x">Rückenwind %s</string>
     <string name="map_aircraft_details_flags_label">Flags</string>
     <string name="map_aircraft_details_section_route">Route</string>
     <string name="map_aircraft_details_section_flight_data">Flugdaten</string>
@@ -1360,6 +1364,7 @@
     <string name="aircraft_hex_explanation_pia">Dieses Flugzeug nutzt eine vorübergehende Datenschutzadresse, daher kann sich sein Hexcode ändern.</string>
     <string name="aircraft_hex_explanation_non_icao">Dieser Hexcode beginnt mit ~, daher ist er keine ICAO-Adresse, sondern ein vorübergehender Code, zum Beispiel aus einer Radarspur, und er kann sich ändern.</string>
     <string name="aircraft_callsign_explanation">Das Rufzeichen ist der Name, den das Flugzeug sendet und die Flugsicherung nutzt, meist ein Airline-Code mit einer Nummer, wie DLH453. Es kann sich von der Flugnummer auf dem Ticket unterscheiden: FR5769 kann als RYR74MH fliegen.</string>
+    <string name="aircraft_wind_explanation">Berechnet aus Steuerkurs, Eigengeschwindigkeit, Geschwindigkeit über Grund und Kurs über Grund, die das Flugzeug sendet, manchmal aus seiner eigenen Wettermeldung übernommen. Viele Flugzeuge, zum Beispiel über den USA, senden diese Werte nicht, daher wird für sie kein Wind angezeigt.</string>
     <string name="aircraft_registration_explanation">Die Registrierung des Flugzeugs ist wie ein Nummernschild auf den Rumpf gemalt. Das Präfix zeigt das Land, zum Beispiel D- für Deutschland oder N für die Vereinigten Staaten.</string>
     <string name="aircraft_airframe_explanation">Der ICAO-Typcode des Flugzeugmodells, etwa A320 für einen Airbus A320 oder B738 für eine Boeing 737-800.</string>
     <string name="aircraft_flag_military_explanation">Wird von einer Streitkraft betrieben.</string>

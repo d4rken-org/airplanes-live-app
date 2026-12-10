@@ -136,6 +136,7 @@ import eu.darken.apl.main.core.aircraft.aircraftSourceMeaning
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.MapWatches
 import eu.darken.apl.watch.core.WatchId
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -185,7 +186,8 @@ internal fun AircraftDetailsSheetContent(
     var explained by remember(details.hex) { mutableStateOf<ExplainedSection?>(null) }
     val squawkCode = details.squawk?.trim()?.takeIf { it.isNotEmpty() }
     val explainableSource = details.source?.takeIf { it.isNotBlank() }
-    val canExplainFlight = details.callsign != null || squawkCode != null
+    val hasWind = details.windFromDegrees != null && details.windSpeedKt != null
+    val canExplainFlight = details.callsign != null || squawkCode != null || hasWind
     val canExplainPosition = details.sourceType != null && explainableSource != null
     // Cleared once the section can't explain anything, so the dialog doesn't come back with the values
     val explainedGone = when (explained) {
@@ -448,6 +450,7 @@ internal fun AircraftDetailsSheetContent(
                             details.headingDegrees?.let {
                                 DetailPair(stringResource(R.string.map_aircraft_details_heading_label), units.degrees(it).text())
                             },
+                            if (hasWind) windPair(details) else null,
                             details.tempC?.let {
                                 DetailPair(stringResource(R.string.map_aircraft_details_temp_label), units.temperature(it).text())
                             },
@@ -499,7 +502,7 @@ internal fun AircraftDetailsSheetContent(
         ExplainedSection.FLIGHT_DATA -> if (canExplainFlight) {
             TermExplanationDialog(
                 title = stringResource(R.string.map_aircraft_details_section_flight_data),
-                entries = flightTerms(details, squawkCode),
+                entries = flightTerms(details, squawkCode, hasWind),
                 onDismiss = { explained = null },
             )
         }
@@ -567,17 +570,51 @@ private fun flagTerm(set: Boolean, @StringRes flagRes: Int, @StringRes explanati
     if (set) TermExplanation(term = stringResource(flagRes), paragraphs = listOf(stringResource(explanationRes))) else null
 
 @Composable
-private fun flightTerms(details: MapAircraftDetails, squawkCode: String?): List<TermExplanation> = listOfNotNull(
-    details.callsign?.let {
-        TermExplanation(
-            term = stringResource(R.string.map_aircraft_details_callsign_label),
-            paragraphs = listOf(stringResource(R.string.aircraft_callsign_explanation)),
-        )
-    },
-    squawkCode?.let { code ->
-        TermExplanation(term = stringResource(R.string.common_squawk_label), paragraphs = squawkParagraphs(code))
-    },
-)
+private fun flightTerms(details: MapAircraftDetails, squawkCode: String?, hasWind: Boolean): List<TermExplanation> =
+    listOfNotNull(
+        details.callsign?.let {
+            TermExplanation(
+                term = stringResource(R.string.map_aircraft_details_callsign_label),
+                paragraphs = listOf(stringResource(R.string.aircraft_callsign_explanation)),
+            )
+        },
+        squawkCode?.let { code ->
+            TermExplanation(term = stringResource(R.string.common_squawk_label), paragraphs = squawkParagraphs(code))
+        },
+        if (hasWind) {
+            TermExplanation(
+                term = stringResource(R.string.map_aircraft_details_wind_label),
+                paragraphs = listOf(stringResource(R.string.aircraft_wind_explanation)),
+            )
+        } else {
+            null
+        },
+    )
+
+/** "322° / 75 kt" over "tailwind 64 kt", or only the speed when calm. */
+@Composable
+private fun windPair(details: MapAircraftDetails): DetailPair? {
+    val fromDegrees = details.windFromDegrees ?: return null
+    val speedKt = details.windSpeedKt ?: return null
+    val units = LocalUnitFormatter.current
+    val speed = units.speed(speedKt).text()
+    // At 0 kt the direction is meaningless
+    if (speedKt.roundToInt() == 0) {
+        return DetailPair(stringResource(R.string.map_aircraft_details_wind_label), speed, wide = true)
+    }
+    val component = details.headwindKt?.takeIf { abs(it).roundToInt() != 0 }
+    return DetailPair(
+        stringResource(R.string.map_aircraft_details_wind_label),
+        stringResource(R.string.map_aircraft_details_wind_value_x_y, units.degrees(fromDegrees).text(), speed),
+        wide = true,
+        secondLine = component?.let {
+            stringResource(
+                if (it > 0) R.string.map_aircraft_details_headwind_x else R.string.map_aircraft_details_tailwind_x,
+                units.speed(abs(it)).text(),
+            )
+        },
+    )
+}
 
 @Composable
 private fun squawkParagraphs(code: String): List<String> =
@@ -1299,6 +1336,8 @@ private data class DetailPair(
     val copyLabel: String? = null,
     /** Shown before a plain value, neither copied nor read out. */
     val flag: String? = null,
+    /** Its own line under the value, not copied. */
+    val secondLine: String? = null,
 )
 
 private data class DetailLink(val clickLabel: String, val onClick: () -> Unit)
@@ -1381,13 +1420,18 @@ private fun DetailCell(pair: DetailPair, onCopy: ((String) -> Unit)?, modifier: 
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Next to the value's first line, not centred between its two lines
+        val alignment = if (pair.secondLine != null) Modifier.alignByBaseline() else Modifier
         DetailLabel(
             text = pair.label,
             modifier = Modifier
                 .weight(if (pair.wide) 0.22f else 0.45f)
-                .padding(end = 8.dp),
+                .padding(end = 8.dp)
+                .then(alignment),
         )
-        val valueModifier = Modifier.weight(if (pair.wide) 0.78f else 0.55f)
+        val valueModifier = Modifier
+            .weight(if (pair.wide) 0.78f else 0.55f)
+            .then(alignment)
         val valueStyle = MaterialTheme.typography.bodyMedium.copy(
             fontFamily = if (pair.mono) FontFamily.Monospace else null,
         )
@@ -1461,6 +1505,20 @@ private fun DetailLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun DetailValue(pair: DetailPair, style: TextStyle, modifier: Modifier = Modifier) {
+    val secondLine = pair.secondLine
+    if (secondLine == null) {
+        DetailValueText(pair = pair, style = style, modifier = modifier)
+    } else {
+        // A Text of its own, so a wrapping first line can't ellipsize it away
+        Column(modifier = modifier) {
+            DetailValueText(pair = pair, style = style)
+            Text(text = secondLine, style = style, maxLines = if (pair.wide) 2 else 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun DetailValueText(pair: DetailPair, style: TextStyle, modifier: Modifier = Modifier) {
     val link = pair.link != null
     Text(
         text = pair.value,
@@ -1542,7 +1600,8 @@ private fun previewDetails(squawk: String = "1234") = MapAircraftDetails(
     airline = Airline("RYR", "Ryanair"),
     altitudeFt = 35_000, altitudeGeomFt = 35_350, vertRateFpm = 1_200,
     groundSpeedKt = 450f, iasKt = 280, trackDegrees = 270f, headingDegrees = 268.0,
-    squawk = squawk, tempC = -54, position = "51.5000, -0.1000", sourceType = AircraftSourceType.ADSB,
+    squawk = squawk, tempC = -54, windFromDegrees = 322.0, windSpeedKt = 75.0, headwindKt = -64.3,
+    position = "51.5000, -0.1000", sourceType = AircraftSourceType.ADSB,
     source = "adsb_icao",
 )
 

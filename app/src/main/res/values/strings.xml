@@ -704,6 +704,14 @@
     <string name="map_aircraft_watch_match_callsign">Watched callsign %s</string>
     <string name="map_aircraft_watch_match_squawk">Watched squawk %s</string>
     <string name="map_aircraft_details_temp_label">Temp</string>
+    <!-- Label of the wind an aircraft reports, in its details -->
+    <string name="map_aircraft_details_wind_label">Wind</string>
+    <!-- The wind an aircraft reports, %1$s is the direction it blows from in degrees, %2$s its speed with unit, e.g. "322° / 75 kt" -->
+    <string name="map_aircraft_details_wind_value_x_y">%1$s / %2$s</string>
+    <!-- %s is a speed with its unit, e.g. "headwind 30 kt". Lower case, a second line under the wind value -->
+    <string name="map_aircraft_details_headwind_x">headwind %s</string>
+    <!-- %s is a speed with its unit, e.g. "tailwind 64 kt". Lower case, a second line under the wind value -->
+    <string name="map_aircraft_details_tailwind_x">tailwind %s</string>
     <string name="map_aircraft_details_flags_label">Flags</string>
     <string name="map_aircraft_details_flag_military">Military</string>
     <string name="map_aircraft_details_flag_ladd" translatable="false">LADD</string>
@@ -755,6 +763,8 @@
     <string name="aircraft_hex_explanation_non_icao">This hex code starts with ~, so it isn\'t an ICAO address but a temporary code, for example from a radar track, and can change.</string>
     <!-- Explains an aircraft's callsign in the explanation of its flight terms. Keep the examples "DLH453", "FR5769" and "RYR74MH" as written -->
     <string name="aircraft_callsign_explanation">The name the aircraft sends and air traffic control uses, often an airline code and a number, like DLH453. It can differ from the flight number on a ticket: FR5769 can fly as RYR74MH.</string>
+    <!-- Explains the wind in the explanation of an aircraft's flight terms -->
+    <string name="aircraft_wind_explanation">Calculated from the heading, airspeed, ground speed and track the aircraft broadcasts, sometimes taken from its own weather report. Many aircraft, for example over the US, don\'t broadcast these, so no wind shows for them.</string>
     <!-- Explains an aircraft's registration in the explanation of its aircraft terms. Keep the examples "D-" and "N" as written -->
     <string name="aircraft_registration_explanation">The aircraft\'s registration, painted on its body like a license plate. Its prefix shows the country, for example D- for Germany or N for the United States.</string>
     <!-- Explains an aircraft's airframe in the explanation of its aircraft terms. Keep "ICAO" and the examples "A320" and "B738" as written -->

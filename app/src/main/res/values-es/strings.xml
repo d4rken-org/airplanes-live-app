@@ -350,6 +350,10 @@
     <string name="map_aircraft_details_source_label">Fuente</string>
     <string name="map_aircraft_details_ias_label">IAS</string>
     <string name="map_aircraft_details_temp_label">Temp</string>
+    <string name="map_aircraft_details_wind_label">Viento</string>
+    <string name="map_aircraft_details_wind_value_x_y">%1$s / %2$s</string>
+    <string name="map_aircraft_details_headwind_x">viento de cara %s</string>
+    <string name="map_aircraft_details_tailwind_x">viento de cola %s</string>
     <string name="map_aircraft_details_flags_label">Indicadores</string>
     <string name="map_aircraft_details_section_route">Ruta</string>
     <string name="map_aircraft_details_section_flight_data">Datos de vuelo</string>
@@ -1358,6 +1362,7 @@
     <string name="aircraft_hex_explanation_pia">Esta aeronave usa una dirección de privacidad temporal, así que su código hex puede cambiar.</string>
     <string name="aircraft_hex_explanation_non_icao">Este código hex empieza por ~, así que no es una dirección ICAO, sino un código temporal, por ejemplo de una traza de radar, y puede cambiar.</string>
     <string name="aircraft_callsign_explanation">El indicativo que envía la aeronave y que usa el control de tráfico aéreo, a menudo un código de aerolínea y un número, como DLH453. Puede ser distinto del número de vuelo del billete: FR5769 puede volar como RYR74MH.</string>
+    <string name="aircraft_wind_explanation">Calculado a partir del rumbo, la velocidad aerodinámica, la velocidad respecto al suelo y la trayectoria que transmite la aeronave, a veces tomado de su propio informe meteorológico. Muchas aeronaves, por ejemplo sobre Estados Unidos, no los transmiten, así que para ellas no se muestra viento.</string>
     <string name="aircraft_registration_explanation">La matrícula de la aeronave, pintada en su fuselaje como la de un coche. Su prefijo indica el país, por ejemplo D- para Alemania o N para Estados Unidos.</string>
     <string name="aircraft_airframe_explanation">El código de tipo ICAO del modelo de aeronave, como A320 para un Airbus A320 o B738 para un Boeing 737-800.</string>
     <string name="aircraft_flag_military_explanation">Operada por una fuerza armada.</string>
