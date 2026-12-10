@@ -315,6 +315,7 @@ class NativeMapViewModel @Inject constructor(
                 isBlocked = overlayState.isBlocked,
                 baseUrl = serverEndpoint.baseUrl,
             ),
+            wind = windInfo(overlayState),
         )
     }.distinctUntilChanged()
 
@@ -473,6 +474,7 @@ class NativeMapViewModel @Inject constructor(
             toggles = toggles,
             overlays = overlays.options,
             overlaySpecs = overlays.drawn,
+            wind = overlays.wind,
             selection = selected,
             details = details,
             shownCount = if (filtered) summary.drawnCount else summary.shownCount,
@@ -1841,9 +1843,33 @@ class NativeMapViewModel @Inject constructor(
         val available: Boolean,
     )
 
+    /**
+     * The wind overlay's levels and legend data. [defaultLevel] stands in for a level the catalog doesn't list,
+     * [validTime] is null while the server sends no frame.
+     */
+    data class WindInfo(
+        val levels: List<WindLevelOption>,
+        val defaultLevel: String?,
+        val validTime: Long?,
+        val bands: List<WindBand>,
+    )
+
+    data class WindLevelOption(
+        val id: String,
+        val title: String,
+    )
+
+    /** [color] is `#rrggbb`. */
+    data class WindBand(
+        val minKt: Int,
+        val color: String,
+        val opacity: Double,
+    )
+
     private data class Overlays(
         val options: List<OverlayOption>,
         val drawn: List<OverlaySpec>,
+        val wind: WindInfo?,
     )
 
     /** What the map's sheet shows. */
@@ -2011,6 +2037,8 @@ class NativeMapViewModel @Inject constructor(
         val overlays: List<OverlayOption> = emptyList(),
         /** What the map draws of [overlays], in catalog order. */
         val overlaySpecs: List<OverlaySpec> = emptyList(),
+        /** Null while the catalog has no wind overlay. */
+        val wind: WindInfo? = null,
         val selection: Selected?,
         val details: MapAircraftDetails?,
         val detailsLoading: Boolean,
@@ -2070,7 +2098,7 @@ class NativeMapViewModel @Inject constructor(
         internal fun overlayOptions(overlays: OverlayState, enabled: Set<String>): List<OverlayOption> {
             if (!overlays.offered) return emptyList()
             val catalog = overlays.catalog ?: return emptyList()
-            return catalog.overlays.map { overlay ->
+            return catalog.overlays.filter(OverlayLayers::canDraw).map { overlay ->
                 OverlayOption(
                     id = overlay.id,
                     title = overlay.title,
@@ -2080,6 +2108,17 @@ class NativeMapViewModel @Inject constructor(
                     available = overlay.isAvailable && !overlays.isBlocked,
                 )
             }
+        }
+
+        internal fun windInfo(overlays: OverlayState): WindInfo? {
+            val entry = overlays.catalog?.overlays?.firstOrNull { it.isWind } ?: return null
+            val wind = entry.wind ?: return null
+            return WindInfo(
+                levels = wind.levels.map { WindLevelOption(id = it.id, title = it.title) },
+                defaultLevel = wind.defaultLevel,
+                validTime = entry.frame?.time,
+                bands = wind.jet.bands.map { WindBand(minKt = it.minKt, color = it.color, opacity = it.opacity) },
+            )
         }
 
         /** The summary only changes with what the sheet shows, an aging position needs the ticks to expire. */

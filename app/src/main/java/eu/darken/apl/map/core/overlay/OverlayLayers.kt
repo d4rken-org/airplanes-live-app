@@ -35,6 +35,29 @@ data class OverlaySpec(
         val colorProperty: String?,
     ) : Drawing
 
+    /**
+     * Barbs from the vector tiles in [tiles], at the [levels] entry the map's zoom picks; [defaultLevel] stands in
+     * for a level the catalog doesn't list. [jet] has its own raster source.
+     */
+    data class Wind(
+        val sourceLayer: String,
+        val levels: List<Level>,
+        val defaultLevel: String?,
+        val jet: Jet?,
+    ) : Drawing {
+
+        data class Level(val id: String, val directionProperty: String, val speedProperty: String)
+
+        data class Jet(
+            val level: String,
+            /** Absolute, as [OverlaySpec.tiles]. */
+            val tiles: String,
+            val minZoom: Int,
+            val maxZoom: Int,
+            val tileSize: Int,
+        )
+    }
+
     val sourceId: String
         get() = "$ID_PREFIX$id"
 
@@ -50,15 +73,33 @@ data class OverlaySpec(
     val labelLayerId: String
         get() = "$sourceId-label"
 
+    val barbLayerId: String
+        get() = "$sourceId-barbs"
+
+    val jetSourceId: String
+        get() = "$sourceId-jet"
+
+    val jetLayerId: String
+        get() = "$sourceId$JET_LAYER_SUFFIX"
+
+    val sourceIds: List<String>
+        get() = listOfNotNull(sourceId, jetSourceId.takeIf { drawing is Wind && drawing.jet != null })
+
     /** Bottom to top. */
     val layerIds: List<String>
         get() = when (drawing) {
             is Raster -> listOf(rasterLayerId)
             is Vector -> listOfNotNull(fillLayerId, lineLayerId, labelLayerId.takeIf { drawing.labelProperty != null })
+            is Wind -> listOfNotNull(jetLayerId.takeIf { drawing.jet != null }, barbLayerId)
         }
 
+    /** The overlay's lowest layer in the overlay stack, the next lower overlay goes below it. A jet is not in it. */
+    val anchorLayerId: String
+        get() = if (drawing is Wind) barbLayerId else layerIds.first()
+
     companion object {
-        private const val ID_PREFIX = "apl-overlay-"
+        const val ID_PREFIX = "apl-overlay-"
+        const val JET_LAYER_SUFFIX = "-jet-raster"
     }
 }
 
@@ -81,6 +122,11 @@ object OverlayLayers {
     /** Lets the base map's coastlines and place names show through rain. */
     const val RADAR_OPACITY = 0.7
 
+    private const val APP_LAYER_PREFIX = "apl-"
+
+    /** By kind only, a locked or unavailable overlay comes without tiles or style. */
+    fun canDraw(overlay: OverlayDto): Boolean = overlay.isRaster || overlay.isVector || overlay.isWind
+
     /** What to draw, in catalog order. [baseUrl] is the API base URL the catalog's tile paths belong to. */
     fun drawable(
         overlays: List<OverlayDto>,
@@ -92,11 +138,10 @@ object OverlayLayers {
         return overlays.mapNotNull { overlay ->
             if (overlay.id !in enabled || !overlay.isAvailable || !overlay.isAllowed) return@mapNotNull null
             val tiles = overlay.tiles ?: return@mapNotNull null
-            val drawing = drawingOf(overlay) ?: return@mapNotNull null
+            val drawing = drawingOf(overlay, baseUrl) ?: return@mapNotNull null
             OverlaySpec(
                 id = overlay.id,
-                // Not HttpUrl.resolve(), it would percent-encode the placeholders
-                tiles = baseUrl.trimEnd('/') + tiles,
+                tiles = absoluteTiles(baseUrl, tiles),
                 minZoom = overlay.minZoom,
                 maxZoom = overlay.maxZoom,
                 bounds = overlay.bounds
@@ -110,8 +155,14 @@ object OverlayLayers {
         }
     }
 
-    /** Null for a kind this build doesn't know, and for a vector overlay without its layer or style. */
-    private fun drawingOf(overlay: OverlayDto): OverlaySpec.Drawing? = when {
+    // Not HttpUrl.resolve(), it would percent-encode the placeholders
+    private fun absoluteTiles(baseUrl: String, tiles: String): String = baseUrl.trimEnd('/') + tiles
+
+    /**
+     * Null for a kind this build doesn't know, for a vector overlay without its layer or style, and for a wind
+     * overlay without its layer or levels.
+     */
+    private fun drawingOf(overlay: OverlayDto, baseUrl: String): OverlaySpec.Drawing? = when {
         overlay.isRaster -> OverlaySpec.Raster(
             tileSize = overlay.tileSize,
             opacity = if (overlay.id == OverlayDto.ID_RADAR) RADAR_OPACITY else 1.0,
@@ -135,6 +186,35 @@ object OverlayLayers {
             }
         }
 
+        overlay.isWind -> {
+            val sourceLayer = overlay.sourceLayer
+            val wind = overlay.wind
+            if (sourceLayer == null || wind == null || wind.levels.isEmpty()) {
+                null
+            } else {
+                OverlaySpec.Wind(
+                    sourceLayer = sourceLayer,
+                    levels = wind.levels.map {
+                        OverlaySpec.Wind.Level(
+                            id = it.id,
+                            directionProperty = it.directionProperty,
+                            speedProperty = it.speedProperty,
+                        )
+                    },
+                    defaultLevel = wind.defaultLevel,
+                    jet = wind.jet.tiles?.let { tiles ->
+                        OverlaySpec.Wind.Jet(
+                            level = wind.jet.level,
+                            tiles = absoluteTiles(baseUrl, tiles),
+                            minZoom = wind.jet.minZoom,
+                            maxZoom = wind.jet.maxZoom,
+                            tileSize = wind.jet.tileSize,
+                        )
+                    },
+                )
+            }
+        }
+
         else -> null
     }
 
@@ -143,6 +223,17 @@ object OverlayLayers {
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
+
+    /**
+     * The layer a jet goes right below, from the style's [layerIds] bottom to top. Below the base map's place
+     * names, so the shading doesn't wash them out; a style without them gets it below the overlay stack.
+     * Null is right below the app's own layers.
+     */
+    fun jetBelowLayerId(layerIds: List<String>, symbolLayerIds: Set<String>): String? =
+        layerIds.firstOrNull { it in symbolLayerIds && !it.startsWith(APP_LAYER_PREFIX) }
+            ?: layerIds.firstOrNull {
+                it.startsWith(OverlaySpec.ID_PREFIX) && !it.endsWith(OverlaySpec.JET_LAYER_SUFFIX)
+            }
 
     /**
      * Turns the [applied] overlays into the [wanted] ones, both in catalog order. An equal spec stays.
@@ -167,7 +258,7 @@ object OverlayLayers {
         wanted.asReversed().forEach { spec ->
             if (spec !in kept) {
                 ops += OverlayOp.AddSource(spec)
-                ops += OverlayOp.AddLayers(spec, above?.layerIds?.first())
+                ops += OverlayOp.AddLayers(spec, above?.anchorLayerId)
             }
             above = spec
         }

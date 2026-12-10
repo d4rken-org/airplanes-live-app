@@ -16,7 +16,8 @@ data class OverlayCatalogResponse(
  * [tiles] is a path-absolute template such as `/api/v1/overlays/radar/<frame>/{z}/{x}/{y}.png`, resolved
  * against the API base URL. It and [frame] are only set while the overlay is available and allowed.
  * [bounds] is `[west, south, east, north]` in degrees and absent while unavailable.
- * [sourceLayer] and [style] are only set for [KIND_VECTOR].
+ * [sourceLayer] and [style] are only set for [KIND_VECTOR]; [sourceLayer] also for [KIND_WIND].
+ * [wind] is on every [KIND_WIND] overlay, locked and unavailable ones included.
  */
 @Serializable
 data class OverlayDto(
@@ -38,6 +39,7 @@ data class OverlayDto(
     val refreshSeconds: Int,
     val sourceLayer: String? = null,
     val style: OverlayVectorStyleDto? = null,
+    val wind: OverlayWindDto? = null,
 ) {
 
     val isRaster: Boolean
@@ -45,6 +47,9 @@ data class OverlayDto(
 
     val isVector: Boolean
         get() = kind == KIND_VECTOR
+
+    val isWind: Boolean
+        get() = kind == KIND_WIND
 
     val isAvailable: Boolean
         get() = status == STATUS_AVAILABLE
@@ -60,9 +65,11 @@ data class OverlayDto(
         const val ID_AIRSPACE = "airspace"
         const val ID_RESTRICTIONS = "restrictions"
         const val ID_MILITARY = "military"
+        const val ID_WIND = "wind"
 
         const val KIND_RASTER = "raster"
         const val KIND_VECTOR = "vector"
+        const val KIND_WIND = "wind"
 
         const val CATEGORY_WEATHER = "weather"
         const val CATEGORY_AIRSPACE = "airspace"
@@ -108,4 +115,44 @@ data class OverlayVectorStyleDto(
     val fillOpacity: Double,
     val labelProperty: String? = null,
     val colorProperty: String? = null,
+)
+
+/**
+ * [levels] name the barb tiles' feature properties per level, each level has [OverlayWindLevelDto.pressureHpa]
+ * or [OverlayWindLevelDto.aboveGroundM].
+ */
+@Serializable
+data class OverlayWindDto(
+    val levels: List<OverlayWindLevelDto>,
+    val defaultLevel: String,
+    val jet: OverlayWindJetDto,
+)
+
+@Serializable
+data class OverlayWindLevelDto(
+    val id: String,
+    val title: String,
+    val pressureHpa: Int? = null,
+    val aboveGroundM: Int? = null,
+    val directionProperty: String,
+    val speedProperty: String,
+)
+
+/** The jet stream shading at [level]. [tiles] is a path-absolute template like [OverlayDto.tiles], set with it. */
+@Serializable
+data class OverlayWindJetDto(
+    val level: String,
+    val tiles: String? = null,
+    val minZoom: Int,
+    val maxZoom: Int,
+    val tileSize: Int,
+    val bands: List<OverlayWindBandDto>,
+)
+
+/** [color] is `#rrggbb`. */
+@Serializable
+data class OverlayWindBandDto(
+    val minKt: Int,
+    val color: String,
+    val opacity: Double,
 )

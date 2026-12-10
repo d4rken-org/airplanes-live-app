@@ -5,6 +5,10 @@ import eu.darken.apl.server.api.OverlayCatalogResponse
 import eu.darken.apl.server.api.OverlayDto
 import eu.darken.apl.server.api.OverlayFrameDto
 import eu.darken.apl.server.api.OverlayVectorStyleDto
+import eu.darken.apl.server.api.OverlayWindBandDto
+import eu.darken.apl.server.api.OverlayWindDto
+import eu.darken.apl.server.api.OverlayWindJetDto
+import eu.darken.apl.server.api.OverlayWindLevelDto
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -47,6 +51,27 @@ class OverlayLayersTest : BaseTest() {
         )
 
         drawable(catalog, enabled = ALL + "lightning").shouldBeEmpty()
+    }
+
+    @Test
+    fun `raster and vector overlays can be drawn, other kinds can't`() {
+        OverlayLayers.canDraw(radar()) shouldBe true
+        OverlayLayers.canDraw(restrictions()) shouldBe true
+        OverlayLayers.canDraw(radar().copy(id = "lightning", kind = "heatmap")) shouldBe false
+    }
+
+    @Test
+    fun `the kind decides, not the id`() {
+        OverlayLayers.canDraw(radar().copy(id = "satellite")) shouldBe true
+        OverlayLayers.canDraw(military().copy(kind = "future")) shouldBe false
+    }
+
+    @Test
+    fun `a locked or unavailable vector overlay without tiles or style can still be drawn`() {
+        val bare = restrictions().copy(tiles = null, frame = null, bounds = null, sourceLayer = null, style = null)
+
+        OverlayLayers.canDraw(bare.copy(access = OverlayDto.ACCESS_UPGRADE_REQUIRED)) shouldBe true
+        OverlayLayers.canDraw(bare.copy(status = OverlayDto.STATUS_UNAVAILABLE)) shouldBe true
     }
 
     @Test
@@ -106,6 +131,124 @@ class OverlayLayersTest : BaseTest() {
     }
 
     @Test
+    fun `a wind overlay becomes barbs at every level plus the jet stream shading`() {
+        val spec = drawable(listOf(wind())).single()
+
+        spec.tiles shouldBe "https://api.example.test/api/v1/overlays/wind/$WIND_FRAME/{z}/{x}/{y}.mvt"
+        spec.minZoom shouldBe 0
+        spec.maxZoom shouldBe 7
+        spec.drawing shouldBe OverlaySpec.Wind(
+            sourceLayer = "wind",
+            levels = listOf(
+                OverlaySpec.Wind.Level(id = "sfc", directionProperty = "sfc_dir", speedProperty = "sfc_kt"),
+                OverlaySpec.Wind.Level(id = "fl100", directionProperty = "fl100_dir", speedProperty = "fl100_kt"),
+                OverlaySpec.Wind.Level(id = "fl180", directionProperty = "fl180_dir", speedProperty = "fl180_kt"),
+                OverlaySpec.Wind.Level(id = "fl340", directionProperty = "fl340_dir", speedProperty = "fl340_kt"),
+            ),
+            defaultLevel = "fl340",
+            jet = OverlaySpec.Wind.Jet(
+                level = "fl340",
+                tiles = "https://api.example.test/api/v1/overlays/wind/$WIND_FRAME/{z}/{x}/{y}.png",
+                minZoom = 0,
+                maxZoom = 6,
+                tileSize = 256,
+            ),
+        )
+        spec.sourceIds shouldBe listOf("apl-overlay-wind", "apl-overlay-wind-jet")
+        spec.layerIds shouldBe listOf("apl-overlay-wind-jet-raster", "apl-overlay-wind-barbs")
+        spec.anchorLayerId shouldBe "apl-overlay-wind-barbs"
+    }
+
+    @Test
+    fun `a wind overlay without jet tiles is only barbs`() {
+        val spec = drawable(listOf(wind(withJetTiles = false))).single()
+
+        (spec.drawing as OverlaySpec.Wind).jet shouldBe null
+        spec.sourceIds shouldBe listOf("apl-overlay-wind")
+        spec.layerIds shouldBe listOf("apl-overlay-wind-barbs")
+        spec.anchorLayerId shouldBe "apl-overlay-wind-barbs"
+    }
+
+    @Test
+    fun `locked, unavailable and incomplete wind overlays are not drawn`() {
+        listOf(
+            wind(access = OverlayDto.ACCESS_UPGRADE_REQUIRED),
+            wind(status = OverlayDto.STATUS_UNAVAILABLE),
+            wind().copy(wind = null),
+            wind().let { it.copy(wind = it.wind!!.copy(levels = emptyList())) },
+            wind().copy(sourceLayer = null),
+            wind().copy(tiles = null),
+        ).forEach { overlay ->
+            drawable(listOf(overlay)).shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `a wind overlay can be drawn, also while locked`() {
+        OverlayLayers.canDraw(wind()) shouldBe true
+        OverlayLayers.canDraw(wind(access = OverlayDto.ACCESS_UPGRADE_REQUIRED)) shouldBe true
+    }
+
+    @Test
+    fun `the anchor of a raster or vector overlay is its lowest layer`() {
+        val (radar, restrictions) = drawable(listOf(radar(), restrictions()))
+
+        radar.anchorLayerId shouldBe "apl-overlay-radar-raster"
+        restrictions.anchorLayerId shouldBe "apl-overlay-restrictions-fill"
+        radar.sourceIds shouldBe listOf("apl-overlay-radar")
+        restrictions.sourceIds shouldBe listOf("apl-overlay-restrictions")
+    }
+
+    @Test
+    fun `the jet goes below the base map's first place names, also when overlays are above them`() {
+        val layers = listOf(
+            "background",
+            "water",
+            "place_country",
+            "place_city",
+            "apl-overlay-radar-raster",
+            "apl-overlay-wind-barbs",
+            "apl-watch-zone-fill-layer",
+        )
+
+        OverlayLayers.jetBelowLayerId(layers, setOf("place_country", "place_city")) shouldBe "place_country"
+    }
+
+    @Test
+    fun `without place names the jet goes below the lowest overlay layer other than a jet`() {
+        val layers = listOf(
+            "background",
+            "apl-overlay-wind-jet-raster",
+            "apl-overlay-radar-raster",
+            "apl-overlay-wind-barbs",
+            "apl-watch-zone-fill-layer",
+        )
+
+        OverlayLayers.jetBelowLayerId(layers, setOf("apl-overlay-wind-barbs")) shouldBe "apl-overlay-radar-raster"
+    }
+
+    @Test
+    fun `without place names or overlay layers the jet goes right below the app's own layers`() {
+        OverlayLayers.jetBelowLayerId(listOf("background", "water", "apl-watch-zone-fill-layer"), emptySet()) shouldBe
+            null
+    }
+
+    @Test
+    fun `the app's own symbol layers are not taken for the base map's place names`() {
+        val layers = listOf(
+            "background",
+            "apl-overlay-restrictions-fill",
+            "apl-overlay-restrictions-label",
+            "apl-watch-zone-fill-layer",
+            "apl-world-airports-layer",
+        )
+        val symbols = setOf("apl-overlay-restrictions-label", "apl-world-airports-layer")
+
+        OverlayLayers.jetBelowLayerId(layers, symbols) shouldBe "apl-overlay-restrictions-fill"
+        OverlayLayers.jetBelowLayerId(listOf("background", "apl-world-airports-layer"), symbols) shouldBe null
+    }
+
+    @Test
     fun `attribution is a link per source, escaped`() {
         val overlay = radar().copy(
             attribution = listOf(
@@ -140,7 +283,8 @@ class OverlayLayersTest : BaseTest() {
     companion object {
         const val BASE_URL = "https://api.example.test/"
         const val RADAR_FRAME = "3f9c2a1b7d40"
-        val ALL = setOf(OverlayDto.ID_RADAR, OverlayDto.ID_RESTRICTIONS, OverlayDto.ID_MILITARY)
+        const val WIND_FRAME = "5e8b1c0d2a77"
+        val ALL = setOf(OverlayDto.ID_RADAR, OverlayDto.ID_RESTRICTIONS, OverlayDto.ID_MILITARY, OverlayDto.ID_WIND)
 
         fun radar(frame: String = RADAR_FRAME) = OverlayDto(
             id = OverlayDto.ID_RADAR,
@@ -214,5 +358,63 @@ class OverlayLayersTest : BaseTest() {
                 colorProperty = "color",
             ),
         )
+
+        private fun windLevel(id: String, title: String) = OverlayWindLevelDto(
+            id = id,
+            title = title,
+            directionProperty = "${id}_dir",
+            speedProperty = "${id}_kt",
+        )
+
+        /** Locked and unavailable entries come without tiles, frame and bounds, as the server sends them. */
+        fun wind(
+            frame: String = WIND_FRAME,
+            access: String = OverlayDto.ACCESS_ALLOWED,
+            status: String = OverlayDto.STATUS_AVAILABLE,
+            withJetTiles: Boolean = true,
+        ): OverlayDto {
+            val served = access == OverlayDto.ACCESS_ALLOWED && status == OverlayDto.STATUS_AVAILABLE
+            return OverlayDto(
+                id = OverlayDto.ID_WIND,
+                kind = OverlayDto.KIND_WIND,
+                category = OverlayDto.CATEGORY_WEATHER,
+                coverage = listOf("World"),
+                title = "Wind",
+                forecast = true,
+                attribution = listOf(OverlayAttributionDto("NOAA GFS", "https://example.test/gfs")),
+                status = status,
+                access = access,
+                tiles = "/api/v1/overlays/wind/$frame/{z}/{x}/{y}.mvt".takeIf { served },
+                minZoom = 0,
+                maxZoom = 7,
+                tileSize = 512,
+                bounds = listOf(-180.0, -85.0, 180.0, 85.0).takeIf { status == OverlayDto.STATUS_AVAILABLE },
+                frame = OverlayFrameDto(id = frame, time = 1_794_225_600_000L, parts = emptyList()).takeIf { served },
+                refreshSeconds = 3600,
+                sourceLayer = "wind",
+                wind = OverlayWindDto(
+                    levels = listOf(
+                        windLevel("sfc", "Surface").copy(aboveGroundM = 10),
+                        windLevel("fl100", "FL100").copy(pressureHpa = 700),
+                        windLevel("fl180", "FL180").copy(pressureHpa = 500),
+                        windLevel("fl340", "FL340").copy(pressureHpa = 250),
+                    ),
+                    defaultLevel = "fl340",
+                    jet = OverlayWindJetDto(
+                        level = "fl340",
+                        tiles = "/api/v1/overlays/wind/$frame/{z}/{x}/{y}.png".takeIf { served && withJetTiles },
+                        minZoom = 0,
+                        maxZoom = 6,
+                        tileSize = 256,
+                        bands = listOf(
+                            OverlayWindBandDto(minKt = 70, color = "#FFD54F", opacity = 0.18),
+                            OverlayWindBandDto(minKt = 100, color = "#FFA726", opacity = 0.26),
+                            OverlayWindBandDto(minKt = 130, color = "#F4511E", opacity = 0.34),
+                            OverlayWindBandDto(minKt = 160, color = "#C62828", opacity = 0.42),
+                        ),
+                    ),
+                ),
+            )
+        }
     }
 }

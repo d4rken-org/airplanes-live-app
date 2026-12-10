@@ -381,6 +381,13 @@ internal fun NativeMapView(
     val scales = rememberMapScales(textScale, iconScale)
     // Read where the followed mark, new layers and label flags are built, so a size change does not restart drawing the frames
     val currentScales by rememberUpdatedState(scales)
+    val windWanted = overlays.any { it.drawing is OverlaySpec.Wind }
+    var barbImages by remember(density) { mutableStateOf<Map<String, Bitmap>?>(null) }
+    LaunchedEffect(windWanted, density) {
+        if (windWanted && barbImages == null) {
+            barbImages = withContext(Dispatchers.Default) { WindBarbs.mapImages(density) }
+        }
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -615,7 +622,7 @@ internal fun NativeMapView(
         // The base map's attribution arrives with its TileJSON, after the style loaded
         mapView.addOnSourceChangedListener { id ->
             // The app's own sources change up to every display frame
-            if (id in APP_SOURCES || appliedOverlays.specs.any { it.sourceId == id }) return@addOnSourceChangedListener
+            if (id in APP_SOURCES || appliedOverlays.specs.any { id in it.sourceIds }) return@addOnSourceChangedListener
             reportCredits()
         }
         // Queued commands like fitting bounds need a view that has a size
@@ -730,16 +737,24 @@ internal fun NativeMapView(
         current.getSourceAs<GeoJsonSource>(SOURCE_AREA_CENTER)?.setGeoJson(center)
     }
 
-    LaunchedEffect(style, overlays) {
+    LaunchedEffect(style, overlays, barbImages) {
         val current = style ?: return@LaunchedEffect
-        // A new style starts without overlays
+        // A new style starts without overlays and without their images
         if (appliedOverlays.style !== current) {
             appliedOverlays.style = current
             appliedOverlays.specs = emptyList()
+            appliedOverlays.barbImages = null
         }
-        val failed = applyOverlayOps(current, OverlayLayers.reconcile(appliedOverlays.specs, overlays), currentScales)
+        val images = barbImages
+        // Barbs can't go in before their images, this effect runs again once they are ready
+        val wanted = if (images != null) overlays else overlays.filter { it.drawing !is OverlaySpec.Wind }
+        if (images != null && images !== appliedOverlays.barbImages && wanted.any { it.drawing is OverlaySpec.Wind }) {
+            current.addImages(HashMap(images), true)
+            appliedOverlays.barbImages = images
+        }
+        val failed = applyOverlayOps(current, OverlayLayers.reconcile(appliedOverlays.specs, wanted), currentScales)
         // Treated as new next time, so a later change tries them again
-        appliedOverlays.specs = overlays.filter { it.id !in failed }
+        appliedOverlays.specs = wanted.filter { it.id !in failed }
         reportCredits()
     }
 
@@ -1560,40 +1575,56 @@ private fun applyOverlayOps(style: Style, ops: List<OverlayOp>, scales: MapScale
         try {
             when (op) {
                 is OverlayOp.RemoveLayers -> spec.layerIds.forEach { style.removeLayer(it) }
-                is OverlayOp.RemoveSource -> style.removeSource(spec.sourceId)
-                is OverlayOp.AddSource -> style.addSource(overlaySource(spec))
+                is OverlayOp.RemoveSource -> spec.sourceIds.forEach { style.removeSource(it) }
+                is OverlayOp.AddSource -> overlaySources(spec).forEach { style.addSource(it) }
                 is OverlayOp.AddLayers -> {
                     // The overlay to go below may have failed and left no layer
                     val below = op.belowLayerId?.takeIf { style.getLayer(it) != null } ?: LAYER_WATCH_ZONE_FILL
                     overlayLayers(spec, scales).forEach { style.addLayerBelow(it, below) }
+                    jetLayer(spec)?.let { style.addLayerBelow(it, jetBelowLayerId(style)) }
                 }
             }
         } catch (e: Exception) {
             log(TAG, WARN) { "Overlay ${spec.id} failed at ${op::class.simpleName}: ${e.asLog()}" }
             failed += spec.id
-            try {
-                spec.layerIds.forEach { style.removeLayer(it) }
-                style.removeSource(spec.sourceId)
-            } catch (cleanup: Exception) {
-                log(TAG, WARN) { "Removing overlay ${spec.id} failed: ${cleanup.asLog()}" }
+            // One failing removal must not leave the rest of a partial install behind
+            val removals = spec.layerIds.map { id -> { style.removeLayer(id) } } +
+                spec.sourceIds.map { id -> { style.removeSource(id) } }
+            removals.forEach { remove ->
+                try {
+                    remove()
+                } catch (cleanup: Exception) {
+                    log(TAG, WARN) { "Removing overlay ${spec.id} failed: ${cleanup.asLog()}" }
+                }
             }
         }
     }
     return failed
 }
 
-private fun overlaySource(spec: OverlaySpec): Source {
-    val tileSet = TileSet(TILEJSON_VERSION, spec.tiles).apply {
-        setMinZoom(spec.minZoom.toFloat())
-        setMaxZoom(spec.maxZoom.toFloat())
-        spec.bounds?.let { setBounds(it.west.toFloat(), it.south.toFloat(), it.east.toFloat(), it.north.toFloat()) }
+private fun overlaySources(spec: OverlaySpec): List<Source> {
+    val tileSet = overlayTileSet(spec, spec.tiles, spec.minZoom, spec.maxZoom).apply {
         if (spec.attribution.isNotEmpty()) attribution = spec.attribution
     }
     return when (val drawing = spec.drawing) {
-        is OverlaySpec.Raster -> RasterSource(spec.sourceId, tileSet, drawing.tileSize)
-        is OverlaySpec.Vector -> VectorSource(spec.sourceId, tileSet)
+        is OverlaySpec.Raster -> listOf(RasterSource(spec.sourceId, tileSet, drawing.tileSize))
+        is OverlaySpec.Vector -> listOf(VectorSource(spec.sourceId, tileSet))
+        is OverlaySpec.Wind -> listOfNotNull(
+            VectorSource(spec.sourceId, tileSet),
+            // No attribution, the barb source's already goes into the credits
+            drawing.jet?.let { jet ->
+                RasterSource(spec.jetSourceId, overlayTileSet(spec, jet.tiles, jet.minZoom, jet.maxZoom), jet.tileSize)
+            },
+        )
     }
 }
+
+private fun overlayTileSet(spec: OverlaySpec, tiles: String, minZoom: Int, maxZoom: Int) =
+    TileSet(TILEJSON_VERSION, tiles).apply {
+        setMinZoom(minZoom.toFloat())
+        setMaxZoom(maxZoom.toFloat())
+        spec.bounds?.let { setBounds(it.west.toFloat(), it.south.toFloat(), it.east.toFloat(), it.north.toFloat()) }
+    }
 
 /** Bottom to top, as [OverlaySpec.layerIds]. */
 private fun overlayLayers(spec: OverlaySpec, scales: MapScales): List<Layer> = when (val drawing = spec.drawing) {
@@ -1634,6 +1665,37 @@ private fun overlayLayers(spec: OverlaySpec, scales: MapScales): List<Layer> = w
             },
         )
     }
+    is OverlaySpec.Wind -> listOf(
+        SymbolLayer(spec.barbLayerId, spec.sourceId)
+            .withSourceLayer(drawing.sourceLayer)
+            .withProperties(*WindBarbs.layerProperties(drawing)),
+    )
+}
+
+/** The jet's tiles carry their colours and opacity, it only fades out when zooming in. */
+private fun jetLayer(spec: OverlaySpec): Layer? {
+    if ((spec.drawing as? OverlaySpec.Wind)?.jet == null) return null
+    return RasterLayer(spec.jetLayerId, spec.jetSourceId)
+        // Fully faded, so MapLibre neither draws nor fetches it
+        .apply { setMaxZoom(JET_FADED_ZOOM) }
+        .withProperties(
+            PropertyFactory.rasterOpacity(
+                Expression.interpolate(
+                    Expression.linear(),
+                    Expression.zoom(),
+                    Expression.stop(JET_FADE_START_ZOOM, 1f),
+                    Expression.stop(JET_FADED_ZOOM, 0f),
+                )
+            ),
+            PropertyFactory.rasterFadeDuration(0f),
+            PropertyFactory.rasterResampling(Property.RASTER_RESAMPLING_LINEAR),
+        )
+}
+
+private fun jetBelowLayerId(style: Style): String {
+    val layers = style.layers
+    val symbols = layers.filterIsInstance<SymbolLayer>().mapTo(HashSet()) { it.id }
+    return OverlayLayers.jetBelowLayerId(layers.map { it.id }, symbols) ?: LAYER_WATCH_ZONE_FILL
 }
 
 private fun overlayLabelSize(scales: MapScales) = PropertyFactory.textSize(
@@ -2136,6 +2198,7 @@ private fun gapLayer(id: String, source: String): LineLayer = LineLayer(id, sour
 private class AppliedOverlays {
     var style: Style? = null
     var specs: List<OverlaySpec> = emptyList()
+    var barbImages: Map<String, Bitmap>? = null
 
     fun specsOn(current: Style): List<OverlaySpec> = if (style === current) specs else emptyList()
 }
@@ -2147,7 +2210,7 @@ private class ReportedCredits {
 
 /** The base map's sources in the style's order, then the overlays in [overlays]' order. */
 private fun styleCredits(style: Style, overlays: List<OverlaySpec>): List<String> {
-    val overlaySources = overlays.mapTo(HashSet()) { it.sourceId }
+    val overlaySources = overlays.flatMapTo(HashSet()) { it.sourceIds }
     val base = style.sources
         .filter { it.id !in APP_SOURCES && it.id !in overlaySources }
         .mapNotNull { it.attribution.takeIf(String::isNotEmpty) }
@@ -2589,6 +2652,10 @@ private const val OVERLAY_LABELS_MIN_ZOOM = 5.5f
 private const val OVERLAY_LABELS_FULL_SIZE_ZOOM = 7.5f
 private const val OVERLAY_LABEL_MIN_SIZE = 9f
 private const val OVERLAY_LABEL_SIZE = 11f
+
+/** MapLibre scale; the jet stream shading fades out between these, closer in barbs show the wind. */
+private const val JET_FADE_START_ZOOM = 4.5f
+private const val JET_FADED_ZOOM = 5.5f
 
 /** MapLibre scale, about an airport's apron. Closer, positions are less exact than the map shows them. */
 private const val MAX_ZOOM = 14.4

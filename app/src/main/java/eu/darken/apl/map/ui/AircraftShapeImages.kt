@@ -299,7 +299,7 @@ private fun edt1d(grid: DoubleArray, offset: Int, stride: Int, length: Int, f: D
 
 private const val SDF_RADIUS = 8.0
 private const val SDF_CUTOFF = 0.25
-private const val SDF_BUFFER = 3
+internal const val SDF_BUFFER = 3
 private const val FAR = 1e20
 
 private const val OPAQUE_ALPHA = 128

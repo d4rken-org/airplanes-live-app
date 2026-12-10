@@ -622,6 +622,26 @@
     <!-- Legend entry for the dashed blue outline of a location watch's area -->
     <string name="map_legend_watched_area_title">Watched area</string>
     <string name="map_legend_watched_area_text">An area you watch, with its label.</string>
+    <!-- Legend entry for the wind overlay's barbs. "kt" is knots; a barb's short and long lines and its filled triangle add up to the wind speed -->
+    <string name="map_legend_wind_title">Wind</string>
+    <string name="map_legend_wind_text">Barbs point to where the wind comes from: a half line is 5 kt, a full line 10 kt, a flag 50 kt.</string>
+    <!-- Line in the wind legend. FL340, FL180 and FL100 are flight levels, Surface is the wind at ground level as the label on the map names it -->
+    <string name="map_legend_wind_levels">The level follows the zoom: FL340 zoomed out, FL180 and FL100 over a country or region, Surface at city level.</string>
+    <!-- Label under the wind barb sample for no wind, a small circle -->
+    <string name="map_legend_wind_calm">Calm</string>
+    <!-- Label under a wind barb sample, %1$d is a wind speed in knots, e.g. "10 kt" -->
+    <string name="map_legend_wind_knots_x">%1$d kt</string>
+    <!-- Sub-heading in the wind legend for the coloured shading of the strongest winds high up -->
+    <string name="map_legend_wind_jet_title">Jet stream</string>
+    <!-- FL340 is flight level 340, about 34,000 ft -->
+    <string name="map_legend_wind_jet_text">Strongest winds at FL340, shown when zoomed out.</string>
+    <!-- Label beside a jet stream colour, %1$d and %2$d are wind speeds in knots, e.g. "70 to 100 kt" -->
+    <string name="map_legend_wind_jet_band_x_y">%1$d to %2$d kt</string>
+    <!-- Label beside the strongest jet stream colour, %1$d is a wind speed in knots, e.g. "160 kt and more" -->
+    <string name="map_legend_wind_jet_band_from_x">%1$d kt and more</string>
+    <!-- %1$s is the date and time the wind forecast is for, e.g. "Thu, Dec 10, 14:00" -->
+    <string name="map_legend_wind_valid_x">Forecast for %1$s</string>
+    <string name="map_legend_wind_disclaimer">Forecast, not for navigation</string>
     <!-- Note under a legend entry whose map option is switched off, %1$s is the option's name, e.g. "Highlight military" -->
     <string name="map_legend_switch_off_x">%1$s is off</string>
     <string name="map_options_section_display">Display</string>
@@ -640,6 +660,13 @@
     <string name="map_overlay_military_title">Military activity</string>
     <!-- AWACS are airborne early warning aircraft, keep the abbreviation as is -->
     <string name="map_overlay_military_summary">AWACS orbits and air refuelling areas</string>
+    <string name="map_overlay_wind_title">Wind</string>
+    <!-- Wind barbs are the standard aviation symbol for wind direction and speed; the jet stream is the band of strongest high-altitude wind -->
+    <string name="map_overlay_wind_summary">Forecast wind barbs and jet stream</string>
+    <!-- The wind at ground level, shown on the map in place of a flight level like FL100, e.g. "Wind Surface"; keep it short -->
+    <string name="map_overlay_wind_level_surface">Surface</string>
+    <!-- Small label on the map while it shows wind, %1$s is the level the wind barbs show, e.g. "Wind FL340" or "Wind Surface" -->
+    <string name="map_wind_level_label_x">Wind %1$s</string>
     <!-- A map overlay currently has nothing to show -->
     <string name="map_overlay_no_data">No data right now</string>
     <string name="map_control_military">Military</string>

@@ -1,5 +1,6 @@
 package eu.darken.apl.map.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -35,20 +38,31 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.toColorInt
 import eu.darken.apl.R
+import eu.darken.apl.common.time.bestDateTimeFormatter
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.text
+import eu.darken.apl.map.core.overlay.OverlaySpec
+import java.time.Instant
+import java.time.ZoneId
 
 internal const val MAP_LEGEND_MILITARY_TAG = "map_legend_military"
 internal const val MAP_LEGEND_WATCHED_TAG = "map_legend_watched"
 internal const val MAP_LEGEND_WATCHED_AREA_TAG = "map_legend_watched_area"
+internal const val MAP_LEGEND_WIND_TAG = "map_legend_wind"
 
 private const val DIMMED_ALPHA = 0.38f
 private val SAMPLE_WIDTH = 40.dp
@@ -58,6 +72,9 @@ private val LINE_SAMPLE_WIDTH = 36.dp
 private val SCALE_BAR_WIDTH = 12.dp
 private val SCALE_LABEL_MIN_HEIGHT = 20.dp
 private val SCALE_LABEL_GAP = 4.dp
+private val WIND_KEY_KNOTS = listOf(0, 5, 10, 50)
+private val WIND_KEY_SAMPLE_SIZE = 32.dp
+private val JET_SWATCH_WIDTH = 24.dp
 
 /** The altitude scale as (feet, colour), highest first. The ground colour has its own swatch. */
 internal fun altitudeLegendStops(): List<Pair<Int, Int>> =
@@ -65,11 +82,26 @@ internal fun altitudeLegendStops(): List<Pair<Int, Int>> =
 
 internal fun altitudeLegendGroundColor(): Int = altitudeColor(GROUND_ALTITUDE)
 
+/** [wind] while its barbs are drawn on the live map. */
+internal fun drawnWind(
+    wind: NativeMapViewModel.WindInfo?,
+    drawn: List<OverlaySpec>,
+    inHistory: Boolean,
+): NativeMapViewModel.WindInfo? = wind.takeIf { !inHistory && drawn.any { spec -> spec.drawing is OverlaySpec.Wind } }
+
+/** Only wind barbs on the live map get explained; without a forecast time there are none to explain. */
+internal fun legendWind(
+    wind: NativeMapViewModel.WindInfo?,
+    drawn: List<OverlaySpec>,
+    inHistory: Boolean,
+): NativeMapViewModel.WindInfo? = drawnWind(wind, drawn, inHistory)?.takeIf { it.validTime != null }
+
 @Composable
 internal fun MapLegendDialog(
     militaryHighlight: Boolean,
     watchHighlight: Boolean,
     onDismiss: () -> Unit,
+    wind: NativeMapViewModel.WindInfo? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -78,6 +110,7 @@ internal fun MapLegendDialog(
             MapLegendContent(
                 militaryHighlight = militaryHighlight,
                 watchHighlight = watchHighlight,
+                wind = wind,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
@@ -92,6 +125,7 @@ internal fun MapLegendDialog(
 internal fun MapLegendContent(
     militaryHighlight: Boolean,
     watchHighlight: Boolean,
+    wind: NativeMapViewModel.WindInfo? = null,
     modifier: Modifier = Modifier,
 ) {
     val militaryOff = stringResource(
@@ -145,6 +179,7 @@ internal fun MapLegendContent(
             note = watchOff.takeUnless { watchHighlight },
             modifier = Modifier.testTag(MAP_LEGEND_WATCHED_AREA_TAG),
         ) { WatchedAreaSample() }
+        if (wind != null) WindEntry(wind, Modifier.testTag(MAP_LEGEND_WIND_TAG))
     }
 }
 
@@ -304,6 +339,121 @@ private fun GroundRow() {
         Spacer(Modifier.width(SAMPLE_GAP))
         Text(
             text = stringResource(R.string.map_legend_altitude_ground),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** The barb key spans the whole width: at large font sizes its four labels don't fit beside a sample column. */
+@Composable
+private fun WindEntry(wind: NativeMapViewModel.WindInfo, modifier: Modifier = Modifier) {
+    val textIndent = Modifier.padding(start = SAMPLE_WIDTH + SAMPLE_GAP)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LegendEntry(
+            title = stringResource(R.string.map_legend_wind_title),
+            text = stringResource(R.string.map_legend_wind_text),
+        ) {}
+        Text(
+            text = stringResource(R.string.map_legend_wind_levels),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = textIndent,
+        )
+        WindBarbKey()
+        Column(textIndent) {
+            Text(stringResource(R.string.map_legend_wind_jet_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.map_legend_wind_jet_text), style = MaterialTheme.typography.bodyMedium)
+        }
+        wind.bands.forEachIndexed { index, band ->
+            val upper = wind.bands.getOrNull(index + 1)?.minKt
+            val label = if (upper != null) {
+                stringResource(R.string.map_legend_wind_jet_band_x_y, band.minKt, upper)
+            } else {
+                stringResource(R.string.map_legend_wind_jet_band_from_x, band.minKt)
+            }
+            JetBandRow(band, label)
+        }
+        Column(textIndent) {
+            wind.validTime?.let { validTime ->
+                Text(
+                    text = stringResource(R.string.map_legend_wind_valid_x, forecastTime(validTime)),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Text(
+                text = stringResource(R.string.map_legend_wind_disclaimer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun forecastTime(validTime: Long): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val is24Hour = DateFormat.is24HourFormat(LocalContext.current)
+    return remember(validTime, locale, is24Hour) {
+        bestDateTimeFormatter(locale, if (is24Hour) "EEEMMMdHm" else "EEEMMMdhm")
+            .format(Instant.ofEpochMilli(validTime).atZone(ZoneId.systemDefault()))
+    }
+}
+
+/** A barb image is square and mostly padding around its station, so it is scaled into a fixed box. */
+@Composable
+private fun WindBarbKey() {
+    val density = LocalDensity.current.density
+    val barbs = remember(density) {
+        WIND_KEY_KNOTS.map { WindBarbs.barb(it, density, southern = false).asImageBitmap() }
+    }
+    val tint = ColorFilter.tint(MaterialTheme.colorScheme.onSurface)
+    Row(modifier = Modifier.fillMaxWidth()) {
+        WIND_KEY_KNOTS.forEachIndexed { index, knots ->
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Image(
+                    bitmap = barbs[index],
+                    contentDescription = null,
+                    colorFilter = tint,
+                    modifier = Modifier.size(WIND_KEY_SAMPLE_SIZE),
+                )
+                Text(
+                    text = if (knots == 0) {
+                        stringResource(R.string.map_legend_wind_calm)
+                    } else {
+                        stringResource(R.string.map_legend_wind_knots_x, knots)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun JetBandRow(band: NativeMapViewModel.WindBand, label: String) {
+    // The colour comes from the server, a malformed one leaves the swatch empty
+    val color = remember(band.color, band.opacity) {
+        runCatching { Color(band.color.toColorInt()) }.getOrNull()
+            ?.copy(alpha = band.opacity.toFloat().coerceIn(0f, 1f))
+            ?: Color.Transparent
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(SAMPLE_WIDTH), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .size(width = JET_SWATCH_WIDTH, height = SCALE_BAR_WIDTH)
+                    .background(color, RoundedCornerShape(3.dp)),
+            )
+        }
+        Spacer(Modifier.width(SAMPLE_GAP))
+        Text(
+            text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

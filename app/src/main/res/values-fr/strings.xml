@@ -486,6 +486,17 @@
     <string name="map_legend_no_reception_text">Relie la dernière et la prochaine position connues. La route suivie entre les deux est inconnue.</string>
     <string name="map_legend_watched_area_title">Zone surveillée</string>
     <string name="map_legend_watched_area_text">Une zone que tu surveilles, avec son étiquette.</string>
+    <string name="map_legend_wind_title">Vent</string>
+    <string name="map_legend_wind_text">Les barbules pointent vers l’origine du vent : un demi-trait vaut 5 kt, un trait entier 10 kt, un fanion 50 kt.</string>
+    <string name="map_legend_wind_levels">Le niveau suit le zoom : FL340 quand la carte est dézoomée, FL180 et FL100 sur un pays ou une région, Sol à l’échelle d’une ville.</string>
+    <string name="map_legend_wind_calm">Calme</string>
+    <string name="map_legend_wind_knots_x">%1$d kt</string>
+    <string name="map_legend_wind_jet_title">Courant-jet</string>
+    <string name="map_legend_wind_jet_text">Les vents les plus forts au FL340, visibles quand la carte est dézoomée.</string>
+    <string name="map_legend_wind_jet_band_x_y">De %1$d à %2$d kt</string>
+    <string name="map_legend_wind_jet_band_from_x">%1$d kt et plus</string>
+    <string name="map_legend_wind_valid_x">Prévision pour %1$s</string>
+    <string name="map_legend_wind_disclaimer">Prévision, non destinée à la navigation</string>
     <string name="map_legend_switch_off_x">%1$s : désactivé</string>
     <string name="map_options_section_display">Affichage</string>
     <string name="map_options_section_selection">Sélection</string>
@@ -499,6 +510,10 @@
     <string name="map_overlay_restrictions_summary">Restrictions de vol temporaires</string>
     <string name="map_overlay_military_title">Activité militaire</string>
     <string name="map_overlay_military_summary">Orbites AWACS et zones de ravitaillement en vol</string>
+    <string name="map_overlay_wind_title">Vent</string>
+    <string name="map_overlay_wind_summary">Barbules de vent prévues et courant-jet</string>
+    <string name="map_overlay_wind_level_surface">Sol</string>
+    <string name="map_wind_level_label_x">Vent %1$s</string>
     <string name="map_overlay_no_data">Aucune donnée pour le moment</string>
 
     <string name="map_control_military">Militaire</string>

@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: cea6500b1821151f
+source_hash: ee619c2ff08bbacb
 ---
 # Carte
 {: #map }
@@ -38,7 +38,7 @@ Depuis les détails, vous pouvez :
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Les contrôles de la carte avec les options d’affichage et d’étiquettes"></a>
 
-**Légende de la carte**, tout en haut, explique les couleurs et les symboles de la carte : les couleurs d’altitude, les badges des militaires et des surveillés, la trajectoire parcourue, la ligne en pointillés sur un tronçon sans réception et les zones que vous surveillez.
+**Légende de la carte**, tout en haut, explique les couleurs et les symboles de la carte : les couleurs d’altitude, les badges des militaires et des surveillés, la trajectoire parcourue, la ligne en pointillés sur un tronçon sans réception et les zones que vous surveillez. Quand la carte en direct affiche le calque **Vent**, elle explique aussi les barbules de vent, le niveau qu’elles montrent et les couleurs du courant-jet.
 
 **Affichage**
 
@@ -52,6 +52,11 @@ Depuis les détails, vous pouvez :
 - **Drapeau du pays**, **Immatriculation** et **Compagnie** font partie du niveau Pro. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro). Une fois que l’application a chargé votre accès actuel, ces options apparaissent verrouillées au niveau gratuit. Appuyez sur l’une d’elles pour ouvrir l’écran de mise à niveau.
 - Le drapeau du pays où l’aéronef est immatriculé se place avant la première ligne de l’étiquette. Les aéronefs sans adresse OACI attribuée n’ont pas de drapeau. Le nom de la compagnie occupe sa propre ligne sous l’indicatif, abrégé s’il est long, et seuls les vols de compagnie en ont un. L’immatriculation se place sur la ligne du type d’aéronef, comme « A320 D-AIUA ».
 - Quand toutes sont désactivées, la carte n’affiche aucune étiquette d’aéronef, et un aéronef sur lequel vous appuyez affiche quand même son indicatif. Les étiquettes des zones que vous surveillez suivent **Mettre en évidence les surveillés**.
+
+**Calques**
+
+- Les calques affichent des informations météo et d’espace aérien sur la carte, comme **Radar de pluie** et **Espace aérien**. La section liste les calques proposés pour le moment, et ils ne sont pas disponibles partout. Certains calques font partie du niveau Pro. Si un calque affiche **MISE À NIVEAU**, appuyer dessus ouvre l’écran de mise à niveau. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro).
+- **Vent** : barbules de vent dont le niveau suit le zoom : FL340 carte dézoomée, FL180 et FL100 sur un pays ou une région, **Sol** à l’échelle d’une ville. Une petite étiquette en haut à gauche de la carte, là où s’affichent les crédits de la carte, indique le niveau, par exemple « Vent FL340 ». Carte dézoomée, des couleurs montrent le courant-jet, la bande des vents les plus forts au FL340. Le vent est une prévision, et **Légende de la carte** indique l’heure pour laquelle elle vaut. Ne l’utilisez pas pour la navigation.
 
 **Sélection**
 

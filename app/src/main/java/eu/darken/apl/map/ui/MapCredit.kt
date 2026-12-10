@@ -1,8 +1,10 @@
 package eu.darken.apl.map.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
@@ -47,7 +49,8 @@ internal val MAP_CREDIT_DURATION = 5.seconds
 /**
  * The [credits] not yet in [seenCredits] as text, until they have been on screen for [MAP_CREDIT_DURATION] or
  * the map is touched while they show. An overlay's credit shows only while it is in [enabledOverlayCredits], so a
- * switched-off overlay whose source stays on the map for a frame doesn't flash.
+ * switched-off overlay whose source stays on the map for a frame doesn't flash. [label] shows above them while
+ * both fit, gives way to them while they don't, and stays while it fits once they hide.
  */
 @Composable
 internal fun MapCredit(
@@ -62,6 +65,7 @@ internal fun MapCredit(
     room: Dp,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
+    label: String? = null,
     seenCredits: SeenMapCredits = SeenMapCredits.process,
 ) {
     val seen = seenCredits.seenWith(enabledOverlayCredits)
@@ -77,20 +81,31 @@ internal fun MapCredit(
     }
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
-        val fits = candidates.isNotEmpty() && with(density) {
-            val textWidth = if (constraints.hasBoundedWidth) {
+        val textWidth = with(density) {
+            if (constraints.hasBoundedWidth) {
                 (constraints.maxWidth - (CREDIT_PADDING_HORIZONTAL * 2).roundToPx()).coerceAtLeast(0)
             } else {
                 Constraints.Infinity
             }
-            val measured = textMeasurer.measure(
-                text = measureText,
-                style = textStyle,
-                constraints = Constraints(maxWidth = textWidth),
-            )
-            measured.size.height + (CREDIT_PADDING_VERTICAL * 2).roundToPx() <= room.roundToPx()
         }
-        val displayed = if (canShow && fits) candidates else emptyList()
+        val paddingPx = with(density) { (CREDIT_PADDING_VERTICAL * 2).roundToPx() }
+        val roomPx = with(density) { room.roundToPx() }
+        val creditHeight = if (candidates.isEmpty()) {
+            0
+        } else {
+            textMeasurer.measure(text = measureText, style = textStyle, constraints = Constraints(maxWidth = textWidth))
+                .size.height + paddingPx
+        }
+        val displayed = if (canShow && candidates.isNotEmpty() && creditHeight <= roomPx) candidates else emptyList()
+        val labelHeight = label?.let {
+            textMeasurer.measure(text = it, style = textStyle, constraints = Constraints(maxWidth = textWidth))
+                .size.height + paddingPx
+        }
+        val gapPx = with(density) { LABEL_GAP.roundToPx() }
+        val shownLabel = label.takeIf {
+            labelHeight != null && canShow && labelHeight <= roomPx &&
+                (displayed.isEmpty() || labelHeight + gapPx + creditHeight <= roomPx)
+        }
         SideEffect {
             seenCredits.updateEnabledOverlays(enabledOverlayCredits)
             seenCredits.displayed = displayed
@@ -98,34 +113,43 @@ internal fun MapCredit(
         DisposableEffect(seenCredits) {
             onDispose { seenCredits.displayed = emptyList() }
         }
-        if (displayed.isEmpty()) return@BoxWithConstraints
+        if (displayed.isEmpty() && shownLabel == null) return@BoxWithConstraints
 
-        // Leaves with the credit, a credit that couldn't show gets its full time the next time
-        LaunchedEffect(styleKey, displayed) {
-            delay(MAP_CREDIT_DURATION)
-            log(TAG) { "Map credit shown for its time (${displayed.size})" }
-            seenCredits.markSeen(displayed)
-        }
-        val currentOnOpenUrl by rememberUpdatedState(onOpenUrl)
-        val linkStyles = remember(textColor) {
-            TextLinkStyles(SpanStyle(color = textColor, textDecoration = TextDecoration.Underline))
-        }
-        val text = remember(displayed, overlayCredits, linkStyles) {
-            mapCreditText(displayed, overlayCredits, linkStyles) { currentOnOpenUrl(it) }
-        }
         val backdrop = if (darkStyle) Color.Black.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.75f)
-        Box(
-            modifier = Modifier
-                .background(backdrop, RoundedCornerShape(4.dp))
-                .padding(horizontal = CREDIT_PADDING_HORIZONTAL, vertical = CREDIT_PADDING_VERTICAL),
-        ) {
-            Text(text = text, style = textStyle)
+        val boxModifier = Modifier
+            .background(backdrop, RoundedCornerShape(4.dp))
+            .padding(horizontal = CREDIT_PADDING_HORIZONTAL, vertical = CREDIT_PADDING_VERTICAL)
+        Column(verticalArrangement = Arrangement.spacedBy(LABEL_GAP)) {
+            if (shownLabel != null) {
+                Box(modifier = boxModifier) {
+                    Text(text = shownLabel, style = textStyle)
+                }
+            }
+            if (displayed.isNotEmpty()) {
+                // Leaves with the credit, a credit that couldn't show gets its full time the next time
+                LaunchedEffect(styleKey, displayed) {
+                    delay(MAP_CREDIT_DURATION)
+                    log(TAG) { "Map credit shown for its time (${displayed.size})" }
+                    seenCredits.markSeen(displayed)
+                }
+                val currentOnOpenUrl by rememberUpdatedState(onOpenUrl)
+                val linkStyles = remember(textColor) {
+                    TextLinkStyles(SpanStyle(color = textColor, textDecoration = TextDecoration.Underline))
+                }
+                val text = remember(displayed, overlayCredits, linkStyles) {
+                    mapCreditText(displayed, overlayCredits, linkStyles) { currentOnOpenUrl(it) }
+                }
+                Box(modifier = boxModifier) {
+                    Text(text = text, style = textStyle)
+                }
+            }
         }
     }
 }
 
 private val CREDIT_PADDING_HORIZONTAL = 4.dp
 private val CREDIT_PADDING_VERTICAL = 2.dp
+private val LABEL_GAP = 4.dp
 
 /**
  * The map credits (raw attributions) that have been on screen, kept for the process: neither a new style

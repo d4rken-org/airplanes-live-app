@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: cea6500b1821151f
+source_hash: ee619c2ff08bbacb
 ---
 # Karte
 {: #map }
@@ -38,7 +38,7 @@ In den Details kannst du:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Die Kartensteuerung mit Optionen für Anzeige und Beschriftung"></a>
 
-**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest.
+**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest. Zeigt die Live-Karte die Ebene **Wind**, erklärt die Legende auch die Windpfeile, die Höhe, die sie zeigen, und die Farben des Jetstreams.
 
 **Anzeige**
 
@@ -52,6 +52,11 @@ In den Details kannst du:
 - **Länderflagge**, **Registrierung** und **Airline** gehören zur Pro-Stufe. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro). Sobald die App deinen aktuellen Zugang geladen hat, erscheinen diese Optionen in der kostenlosen Stufe gesperrt. Tippe auf eine, um den Upgrade-Bildschirm zu öffnen.
 - Die Flagge des Landes, in dem das Flugzeug registriert ist, steht vor der ersten Zeile der Beschriftung. Flugzeuge ohne zugewiesene ICAO-Adresse bekommen keine Flagge. Der Name der Airline steht in einer eigenen Zeile unter dem Rufzeichen, gekürzt, wenn er lang ist, und nur Flüge von Airlines haben eine. Die Registrierung steht in der Zeile des Flugzeugtyps, etwa „A320 D-AIUA“.
 - Sind alle aus, zeigt die Karte keine Flugzeugbeschriftungen, und ein angetipptes Flugzeug zeigt trotzdem sein Rufzeichen. Die Bezeichnungen der beobachteten Bereiche richten sich nach **Beobachtete hervorheben**.
+
+**Ebenen**
+
+- Ebenen zeigen Wetter- und Luftrauminformationen über der Karte, etwa **Regenradar** und **Luftraum**. Der Abschnitt listet die Ebenen, die gerade angeboten werden, und sie sind nicht überall verfügbar. Einige Ebenen gehören zur Pro-Stufe. Zeigt eine Ebene **UPGRADE**, öffnet ein Tippen darauf den Upgrade-Bildschirm. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro).
+- **Wind**: Windpfeile, deren Höhe dem Zoom folgt: FL340 bei herausgezoomter Karte, FL180 und FL100 über einem Land oder einer Region, **Boden** auf Stadtebene. Ein kleines Label oben links auf der Karte, wo die Quellenangaben der Karte erscheinen, nennt die Höhe, etwa „Wind FL340“. Bei herausgezoomter Karte zeigt eine farbige Fläche den Jetstream, das Band der stärksten Winde auf FL340. Der Wind ist eine Vorhersage, und die **Kartenlegende** zeigt, für welche Zeit sie gilt. Nutze sie nicht zur Navigation.
 
 **Auswahl**
 
