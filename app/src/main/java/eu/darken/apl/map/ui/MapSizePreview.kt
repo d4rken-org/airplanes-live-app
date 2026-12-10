@@ -185,7 +185,7 @@ internal fun MapSizePreview(
         } else {
             null
         }
-        val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density, 1f)
+        val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density)
         val result = trafficFeatures(PREVIEW_PLANES, drawn, labels, flagPx, flagImages)
         flagImages.addTo(current, result.flags)
         current.getSourceAs<GeoJsonSource>(SOURCE_TRAFFIC)?.setGeoJson(result.features)
