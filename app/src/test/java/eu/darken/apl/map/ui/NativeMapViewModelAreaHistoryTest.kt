@@ -149,6 +149,8 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         every { isRestoreLastViewEnabled } returns setting(false)
         every { isMilitaryOnlyEnabled } returns setting(false)
         every { aircraftKinds } returns setting(emptySet<AircraftKind>())
+        every { mapTextScale } returns setting(1f)
+        every { mapIconScale } returns setting(1f)
         every { nativeMapStyle } returns setting(NativeMapStyle.AUTO.key)
         every { labelFields } returns flowOf(MapLabelFields())
         every { isAllTracksEnabled } returns setting(false)
