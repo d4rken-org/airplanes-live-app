@@ -32,4 +32,15 @@ class CachedAircraftEntityTest {
         entity.copy(airlineName = null).toAircraft().airline.shouldBeNull()
         entity.copy(airlineDesignator = null).toAircraft().airline.shouldBeNull()
     }
+
+    @Test
+    fun `wind survives the cache`() {
+        val aircraft = FakeAircraft(windFromDegrees = 321.6, windSpeedKnots = 74.5, headwindKnots = -63.4)
+            .toEntity()
+            .toAircraft()
+
+        aircraft.windFromDegrees shouldBe 321.6
+        aircraft.windSpeedKnots shouldBe 74.5
+        aircraft.headwindKnots shouldBe -63.4
+    }
 }

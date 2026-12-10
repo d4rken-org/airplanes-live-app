@@ -47,6 +47,9 @@ class AircraftDatabaseTest {
         groundTrack: Float? = null,
         airlineDesignator: String? = null,
         airlineName: String? = null,
+        windFromDegrees: Double? = null,
+        windSpeedKnots: Double? = null,
+        headwindKnots: Double? = null,
     ) = CachedAircraftEntity(
         hex = hex,
         source = "adsb_icao",
@@ -63,6 +66,9 @@ class AircraftDatabaseTest {
         ladd = false,
         pia = false,
         outsideTemp = null,
+        windFromDegrees = windFromDegrees,
+        windSpeedKnots = windSpeedKnots,
+        headwindKnots = headwindKnots,
         altitudeFt = null,
         onGround = null,
         geometricAltitudeFt = null,
@@ -348,6 +354,27 @@ class AircraftDatabaseTest {
             callsign shouldBe "DEABC"
             airlineDesignator shouldBe null
             airlineName shouldBe null
+        }
+    }
+
+    @Test
+    fun `wind without a track of its own gets no component from the cached track`() = forEachUpsert { upsert ->
+        upsert(stored())
+
+        upsert(
+            entity(
+                messageSeenAt = Instant.ofEpochMilli(2_000),
+                windFromDegrees = 90.0,
+                windSpeedKnots = 40.0,
+                headwindKnots = null,
+            )
+        )
+
+        cached().apply {
+            shouldHaveStoredPosition()
+            windFromDegrees shouldBe 90.0
+            windSpeedKnots shouldBe 40.0
+            headwindKnots shouldBe null
         }
     }
 

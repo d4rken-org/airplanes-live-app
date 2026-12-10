@@ -42,4 +42,25 @@ class MapAircraftDetailsTest : BaseTest() {
         details.source.shouldBeNull()
         details.sourceType.shouldBeNull()
     }
+
+    @Test
+    fun `the details carry the aircraft's wind`() {
+        val details = MapAircraftDetails.from(
+            FakeAircraft(windFromDegrees = 321.6, windSpeedKnots = 74.5, headwindKnots = -63.4),
+            null,
+        )
+
+        details.windFromDegrees shouldBe 321.6
+        details.windSpeedKt shouldBe 74.5
+        details.headwindKt shouldBe -63.4
+    }
+
+    @Test
+    fun `an aircraft without wind gives details without wind`() {
+        val details = MapAircraftDetails.from(FakeAircraft(), null)
+
+        details.windFromDegrees.shouldBeNull()
+        details.windSpeedKt.shouldBeNull()
+        details.headwindKt.shouldBeNull()
+    }
 }

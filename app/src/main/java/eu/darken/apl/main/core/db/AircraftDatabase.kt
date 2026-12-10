@@ -40,6 +40,7 @@ class AircraftDatabase @Inject constructor(
                 AircraftRoomDb.MIGRATION_2_3,
                 AircraftRoomDb.MIGRATION_3_4,
                 AircraftRoomDb.MIGRATION_4_5,
+                AircraftRoomDb.MIGRATION_5_6,
             )
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onOpen(db: SupportSQLiteDatabase) = consumeSystemRestore(db)
