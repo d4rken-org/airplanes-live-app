@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
 import eu.darken.apl.common.serialization.SerializationModule
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.CoroutineScope
@@ -103,6 +104,39 @@ class MapLabelSettingsTest : BaseTest() {
             this[booleanPreferencesKey("map.native.labels.altitude")] shouldBe true
             this[booleanPreferencesKey("map.native.labels.speed")] shouldBe false
         }
+    }
+
+    @Test
+    fun `the Pro fields round-trip through their keys`() = runBlocking<Unit> {
+        val store = openStore()
+        val settings = MapSettings(store, json)
+
+        settings.setLabelField(MapLabelField.FLAG, true) shouldBe true
+        settings.setLabelField(MapLabelField.REGISTRATION, true) shouldBe true
+        settings.setLabelField(MapLabelField.AIRLINE, true) shouldBe true
+        settings.setLabelField(MapLabelField.REGISTRATION, false) shouldBe true
+
+        store.data.first().apply {
+            this[booleanPreferencesKey("map.native.labels.flag")] shouldBe true
+            this[booleanPreferencesKey("map.native.labels.registration")] shouldBe false
+            this[booleanPreferencesKey("map.native.labels.airline")] shouldBe true
+        }
+        settings.labelFields.first() shouldBe MapLabelFields(flag = true, airline = true)
+        MapSettings(store, json).labelFields.first() shouldBe MapLabelFields(flag = true, airline = true)
+    }
+
+    @Test
+    fun `a store from before the Pro fields reads them as off`() = runBlocking<Unit> {
+        val store = openStore()
+        store.edit {
+            it[booleanPreferencesKey("map.native.labels.callsign")] = true
+            it[booleanPreferencesKey("map.native.labels.type")] = true
+            it[booleanPreferencesKey("map.native.labels.altitude")] = false
+            it[booleanPreferencesKey("map.native.labels.speed")] = true
+            it[booleanPreferencesKey("map.native.labels.migrated")] = true
+        }
+
+        MapSettings(store, json).labelFields.first() shouldBe MapLabelFields(callsign = true, type = true, speed = true)
     }
 
     companion object {

@@ -4,7 +4,7 @@ description: "Instala la app de airplanes.live, aprende a moverte por sus pesta�
 permalink: /es/getting-started
 translation_key: getting-started
 lang: es
-source_hash: bfac366b301cb8e3
+source_hash: 88c9a8b3df82bad7
 ---
 # Primeros pasos
 {: #getting-started }
@@ -54,6 +54,7 @@ Pro desbloquea:
 - Modo, estilo y colores del tema, incluidos los tuyos
 - Estilos de mapa adicionales
 - Capas de mapa adicionales
+- Más etiquetas en el mapa: bandera del país, matrícula y aerolínea
 
 ### Vincula tu receptor
 {: #link-feeder }

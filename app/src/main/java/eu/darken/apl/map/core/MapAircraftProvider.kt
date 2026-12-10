@@ -59,6 +59,8 @@ class MapAircraftProvider @Inject constructor(
         val watches: MapWatches? = null,
         /** Only aircraft of these kinds are shown, empty shows all. */
         val kinds: Set<AircraftKind> = emptySet(),
+        /** Wire values of the label data the server is asked for, in [MapLabelField] order. */
+        val labelFields: List<String> = emptyList(),
     )
 
     data class Frame(
@@ -155,6 +157,7 @@ class MapAircraftProvider @Inject constructor(
         val pinned: List<AircraftHex>,
         val militaryOnly: Boolean,
         val kinds: List<String>,
+        val labelFields: List<String>,
     )
 
     private val viewport = MutableStateFlow<MapViewport?>(null)
@@ -455,9 +458,9 @@ class MapAircraftProvider @Inject constructor(
             viewport.filterNotNull(),
             selection,
             pinned,
-            filter.map { it.militaryOnly to it.kinds.toWire() }.distinctUntilChanged(),
-        ) { vp, sel, pins, (militaryOnly, kinds) -> QueryInputs(vp, sel, pins, militaryOnly, kinds) }
-            .scan<QueryInputs, Pair<AircraftRepo.ViewingQuery.Map, MapViewport>?>(null) { previous, (vp, sel, pins, militaryOnly, kinds) ->
+            filter.map { Triple(it.militaryOnly, it.kinds.toWire(), it.labelFields) }.distinctUntilChanged(),
+        ) { vp, sel, pins, (militaryOnly, kinds, labelFields) -> QueryInputs(vp, sel, pins, militaryOnly, kinds, labelFields) }
+            .scan<QueryInputs, Pair<AircraftRepo.ViewingQuery.Map, MapViewport>?>(null) { previous, (vp, sel, pins, militaryOnly, kinds, labelFields) ->
                 val selected = sel.hex?.lowercase()
                 val pinnedIds = pins.map { it.lowercase() }
                 if (previous != null) {
@@ -466,7 +469,8 @@ class MapAircraftProvider @Inject constructor(
                             query.selectionGeneration == sel.generation &&
                             query.pinned == pinnedIds &&
                             query.militaryOnly == militaryOnly &&
-                            query.kinds == kinds
+                            query.kinds == kinds &&
+                            query.labelFields == labelFields
                     val zoomedIntoCapped = synchronized(lock) { latest?.capped == true } &&
                             vp.zoom >= fetched.zoom + CAPPED_REFETCH_ZOOM
                     // Zoomed far in, the old area would keep bringing aircraft nobody sees
@@ -484,6 +488,7 @@ class MapAircraftProvider @Inject constructor(
                     selectionGeneration = sel.generation,
                     militaryOnly = militaryOnly,
                     kinds = kinds,
+                    labelFields = labelFields,
                 ) to area
             }
             .filterNotNull()

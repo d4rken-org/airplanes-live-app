@@ -852,6 +852,12 @@
     <string name="map_control_label_altitude_summary">Oculta para aeronaves lentas en tierra</string>
     <string name="map_control_label_speed">Velocidad</string>
     <string name="map_control_label_speed_summary">Velocidad respecto al suelo, oculta para aeronaves lentas en tierra</string>
+    <string name="map_control_label_flag">Bandera del país</string>
+    <string name="map_control_label_flag_summary">Dónde está matriculada la aeronave</string>
+    <string name="map_control_label_registration">Matrícula</string>
+    <string name="map_control_label_registration_summary">La matrícula de la aeronave, como D-AIUA</string>
+    <string name="map_control_label_airline">Aerolínea</string>
+    <string name="map_control_label_airline_summary">El nombre del operador, acortado si es largo</string>
     <string name="map_control_multiselect_summary">Al tocar aeronaves, se fijan en lugar de abrir sus detalles</string>
     <string name="map_control_isolate_clear_action">Dejar de mostrar solo las aeronaves seleccionadas y fijadas</string>
     <string name="map_control_unfollow">Dejar de seguir</string>
@@ -976,7 +982,7 @@
     <string name="upgrade_status_pro_feeder_and_subscription_thanks_msg">¿Antena y suscripción? Eres lo máximo ✈️❤️ Ya no tienes los límites del nivel gratuito.</string>
     <string name="upgrade_hero_infra_msg">airplanes.live lo gestiona la comunidad. La cobertura viene de personas que instalan una antena y ayudan a pagar la infraestructura, así que el acceso completo es para ellas.</string>
     <string name="upgrade_features_title">Lo que desbloqueas</string>
-    <string name="upgrade_features_msg">• Resultados de búsqueda completos y muchas más búsquedas y consultas al día\n• Actualizaciones más rápidas, en el mapa y en los seguimientos\n• Muchos más seguimientos, incluidos los de squawk y de ubicación\n• Un radio mayor para la búsqueda cercana y la vista AR\n• Historial de aeronaves\n• Modo, estilo y colores del tema, incluidos los tuyos\n• Estilos de mapa adicionales\n• Capas de mapa adicionales</string>
+    <string name="upgrade_features_msg">• Resultados de búsqueda completos y muchas más búsquedas y consultas al día\n• Actualizaciones más rápidas, en el mapa y en los seguimientos\n• Muchos más seguimientos, incluidos los de squawk y de ubicación\n• Un radio mayor para la búsqueda cercana y la vista AR\n• Historial de aeronaves\n• Modo, estilo y colores del tema, incluidos los tuyos\n• Estilos de mapa adicionales\n• Capas de mapa adicionales\n• Más etiquetas en el mapa: bandera del país, matrícula y aerolínea</string>
     <string name="upgrade_linked_feeder_title">Receptor vinculado</string>
     <string name="upgrade_linked_feeder_msg">Alimentar airplanes.live con este receptor le da Pro a esta instalación.</string>
     <string name="upgrade_linked_feeder_since_x">Vinculado %1$s</string>

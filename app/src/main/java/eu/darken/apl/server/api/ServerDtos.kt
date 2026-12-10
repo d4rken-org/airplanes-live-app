@@ -71,6 +71,8 @@ data class TierPolicy(
     val maxStoredWatches: Int? = null,
     val maxActiveFeederMonitors: Int? = null,
     val maxStoredFeederMonitors: Int? = null,
+    /** Label fields the tier may show on the map, e.g. "flag"; null from a server that predates them. */
+    val mapLabelFields: List<String>? = null,
 )
 
 @Serializable
@@ -147,6 +149,8 @@ data class MapRequest(
     val militaryOnly: Boolean = false,
     /** Aircraft kinds to include, e.g. "helicopter"; empty means all kinds. */
     val kinds: List<String> = emptyList(),
+    /** Extra label data to include per aircraft, e.g. "registration". */
+    val labelFields: List<String> = emptyList(),
 )
 
 @Serializable
@@ -303,6 +307,9 @@ data class MapAircraft(
     val category: String? = null,
     /** Aircraft kind, e.g. "helicopter" or "unknown"; older servers omit it. */
     val kind: String? = null,
+    /** Registration and [airline] are only sent when requested through [MapRequest.labelFields]. */
+    val registration: String? = null,
+    val airline: AircraftAirline? = null,
 )
 
 @Serializable

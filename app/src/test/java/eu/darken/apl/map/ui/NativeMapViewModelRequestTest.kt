@@ -96,6 +96,7 @@ class NativeMapViewModelRequestTest : BaseTest() {
 
     private val chosenKinds = MutableStateFlow(emptySet<AircraftKind>())
     private val militaryOnly = MutableStateFlow(false)
+    private val storedLabelFields = MutableStateFlow(MapLabelFields())
 
     private val mapSettings = mockk<MapSettings>(relaxed = true) {
         every { isRestoreLastViewEnabled } returns setting(false)
@@ -108,6 +109,7 @@ class NativeMapViewModelRequestTest : BaseTest() {
             }
         }
         every { aircraftKinds } returns mockk<DataStoreValue<Set<AircraftKind>>> { every { flow } returns chosenKinds }
+        every { labelFields } returns storedLabelFields
         coEvery { showAllAircraftKinds() } answers { chosenKinds.value = emptySet() }
     }
 
@@ -362,7 +364,7 @@ class NativeMapViewModelRequestTest : BaseTest() {
         every { aircraftRepo.cachedByHex(any()) } returns flowOf(null)
         every { upgradeRepo.upgradeInfo } returns flowOf(mockk(relaxed = true))
         every { mapSettings.nativeMapStyle } returns setting(NativeMapStyle.AUTO.key)
-        every { mapSettings.labelFields } returns flowOf(MapLabelFields())
+        every { mapSettings.labelFields } returns storedLabelFields
         every { mapSettings.isAllTracksEnabled } returns setting(false)
         every { mapSettings.isMilitaryHighlightEnabled } returns setting(true)
         every { mapSettings.isWatchHighlightEnabled } returns setting(true)
@@ -1016,5 +1018,56 @@ class NativeMapViewModelRequestTest : BaseTest() {
         history.day.date shouldBe newestDay
         history.cursor shouldBe later.from
         events.historyNotes() shouldBe emptyList()
+    }
+
+    // Label fields
+
+    private fun labelAccess(vararg allowed: String) = mockk<AccessState>(relaxed = true) {
+        every { mapLabelFields } returns allowed.toSet()
+    }
+
+    @Test
+    fun `label data is asked for only while the server allows the field`() = followTest {
+        storedLabelFields.value = MapLabelFields(flag = true, registration = true, airline = true)
+        val viewModel = followableViewModel()
+        viewModel.init()
+        val shown = { viewModel.state.value.shouldNotBeNull().toggles.shownLabelFields }
+
+        lastFilter().labelFields shouldBe emptyList()
+        shown() shouldBe MapLabelFields()
+
+        access.value = labelAccess("registration", "airline", "flag")
+        lastFilter().labelFields shouldBe listOf("registration", "airline")
+        shown() shouldBe MapLabelFields(flag = true, registration = true, airline = true)
+
+        access.value = labelAccess("flag")
+        lastFilter().labelFields shouldBe emptyList()
+        shown() shouldBe MapLabelFields(flag = true)
+
+        access.value = labelAccess("registration", "airline", "flag")
+        lastFilter().labelFields shouldBe listOf("registration", "airline")
+        shown() shouldBe MapLabelFields(flag = true, registration = true, airline = true)
+
+        coVerify(exactly = 0) { mapSettings.setLabelField(any(), any()) }
+    }
+
+    @Test
+    fun `an access update with the same label fields applies no new filter`() = followTest {
+        storedLabelFields.value = MapLabelFields(registration = true, airline = true)
+        access.value = labelAccess("registration", "airline")
+        val viewModel = followableViewModel()
+        viewModel.init()
+        val filters = mutableListOf<MapAircraftProvider.Filter>()
+        verify { provider.setFilter(capture(filters)) }
+        val before = filters.size
+        filters.last().labelFields shouldBe listOf("registration", "airline")
+
+        // Like a new usage count, the same list in a new policy
+        access.value = labelAccess("registration", "airline")
+
+        filters.clear()
+        verify { provider.setFilter(capture(filters)) }
+        filters.size shouldBe before
+        viewModel.state.value.shouldNotBeNull().toggles.shownLabelFields shouldBe MapLabelFields(registration = true, airline = true)
     }
 }

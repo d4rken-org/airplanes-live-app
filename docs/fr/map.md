@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 59a8d787ef72696a
+source_hash: cea6500b1821151f
 ---
 # Carte
 {: #map }
@@ -48,7 +48,9 @@ Depuis les détails, vous pouvez :
 
 **Étiquettes**
 
-- **Indicatif** (ou le code hex quand l’aéronef n’en émet pas), **Type d’aéronef**, **Altitude** et **Vitesse** choisissent ce qu’affichent les étiquettes. Chacune s’active ou se désactive indépendamment ; sur une nouvelle installation, toutes sont désactivées au départ.
+- **Indicatif** (ou le code hex quand l’aéronef n’en émet pas), **Type d’aéronef**, **Altitude**, **Vitesse**, **Drapeau du pays**, **Immatriculation** et **Compagnie** choisissent ce qu’affichent les étiquettes. Chacune s’active ou se désactive indépendamment ; sur une nouvelle installation, toutes sont désactivées au départ.
+- **Drapeau du pays**, **Immatriculation** et **Compagnie** font partie du niveau Pro. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro). Une fois que l’application a chargé votre accès actuel, ces options apparaissent verrouillées au niveau gratuit. Appuyez sur l’une d’elles pour ouvrir l’écran de mise à niveau.
+- Le drapeau du pays où l’aéronef est immatriculé se place avant la première ligne de l’étiquette. Les aéronefs sans adresse OACI attribuée n’ont pas de drapeau. Le nom de la compagnie occupe sa propre ligne sous l’indicatif, abrégé s’il est long, et seuls les vols de compagnie en ont un. L’immatriculation se place sur la ligne du type d’aéronef, comme « A320 D-AIUA ».
 - Quand toutes sont désactivées, la carte n’affiche aucune étiquette d’aéronef, et un aéronef sur lequel vous appuyez affiche quand même son indicatif. Les étiquettes des zones que vous surveillez suivent **Mettre en évidence les surveillés**.
 
 **Sélection**

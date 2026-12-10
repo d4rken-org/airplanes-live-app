@@ -62,9 +62,11 @@ class MapOptionsSheetTest : BaseComposeTest() {
         composeRule.onNodeWithText("Show labels").assertDoesNotExist()
     }
 
+    private val allPro = MapLabelField.entries.filter { it.isPro }.toSet()
+
     @Test
     fun `with all fields off every field can be switched on`() {
-        setSheet(NativeMapViewModel.Toggles(labelFields = MapLabelFields()))
+        setSheet(NativeMapViewModel.Toggles(labelFields = MapLabelFields(), labelFieldAccess = allPro))
 
         MapLabelField.entries.forEach { fieldSwitch(it).assertIsOff().assertIsEnabled() }
     }
@@ -88,6 +90,48 @@ class MapOptionsSheetTest : BaseComposeTest() {
         composeRule.onNodeWithText("Altitude").performSemanticsAction(SemanticsActions.OnClick)
 
         toggled shouldBe listOf(MapLabelField.ALTITUDE)
+    }
+
+    @Test
+    fun `without the server's list the Pro fields are not offered`() {
+        setSheet(NativeMapViewModel.Toggles(labelFields = MapLabelFields(flag = true, registration = true, airline = true)))
+
+        listOf(MapLabelField.FLAG, MapLabelField.REGISTRATION, MapLabelField.AIRLINE).forEach {
+            composeRule.onNodeWithTag(labelFieldTag(it)).assertDoesNotExist()
+        }
+        composeRule.onNodeWithText("Country flag").assertDoesNotExist()
+        fieldSwitch(MapLabelField.CALLSIGN).assertIsOff().assertIsEnabled()
+    }
+
+    @Test
+    fun `Pro fields missing from the list are locked and open the upgrade`() {
+        setSheet(
+            NativeMapViewModel.Toggles(
+                labelFields = MapLabelFields(flag = true, registration = true, airline = true),
+                labelFieldAccess = setOf(MapLabelField.FLAG),
+            ),
+        )
+
+        fieldSwitch(MapLabelField.FLAG).assertIsOn()
+        fieldSwitch(MapLabelField.REGISTRATION).assertIsOff()
+        fieldSwitch(MapLabelField.AIRLINE).assertIsOff()
+
+        composeRule.onNodeWithText("Registration").performSemanticsAction(SemanticsActions.OnClick)
+        fieldSwitch(MapLabelField.AIRLINE).performSemanticsAction(SemanticsActions.OnClick)
+
+        upgradeClicks shouldBe 2
+        toggled shouldBe emptyList()
+    }
+
+    @Test
+    fun `a Pro field in the list toggles`() {
+        setSheet(NativeMapViewModel.Toggles(labelFieldAccess = setOf(MapLabelField.FLAG)))
+
+        fieldSwitch(MapLabelField.FLAG).assertIsOff().assertIsEnabled()
+        composeRule.onNodeWithText("Country flag").performSemanticsAction(SemanticsActions.OnClick)
+
+        toggled shouldBe listOf(MapLabelField.FLAG)
+        upgradeClicks shouldBe 0
     }
 
     @Test

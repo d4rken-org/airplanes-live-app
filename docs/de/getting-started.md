@@ -4,7 +4,7 @@ description: "Installiere die airplanes.live-App, finde dich in ihren Tabs zurec
 permalink: /de/getting-started
 translation_key: getting-started
 lang: de
-source_hash: bfac366b301cb8e3
+source_hash: 88c9a8b3df82bad7
 ---
 # Erste Schritte
 {: #getting-started }
@@ -54,6 +54,7 @@ Pro schaltet frei:
 - Designmodus, Stil und Farben, auch eigene
 - Zusätzliche Kartenstile
 - Zusätzliche Kartenebenen
+- Mehr Kartenbeschriftungen: Länderflagge, Registrierung und Airline
 
 ### Empfänger verknüpfen
 {: #link-feeder }

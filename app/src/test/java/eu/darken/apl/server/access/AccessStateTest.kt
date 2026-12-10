@@ -1,6 +1,7 @@
 package eu.darken.apl.server.access
 
 import eu.darken.apl.common.serialization.SerializationModule
+import eu.darken.apl.map.core.MapLabelField
 import eu.darken.apl.server.ServerModule
 import eu.darken.apl.server.api.AccessResponse
 import eu.darken.apl.server.api.Allowance
@@ -322,6 +323,59 @@ class AccessStateTest : BaseTest() {
     @Test
     fun `a policy persisted before the subscription status decodes without one`() {
         appJson.decodeFromString(AccessState.serializer(), PERSISTED_BEFORE_WATCH_LISTS).subscription.shouldBeNull()
+    }
+
+    @Test
+    fun `a server without label fields sends no list`() {
+        stateOf(accessResponse(limitsExtra = "", operations = "[]")).mapLabelFields.shouldBeNull()
+    }
+
+    @Test
+    fun `an empty label field list allows none`() {
+        stateOf(accessResponse(limitsExtra = """, "mapLabelFields": []""", operations = "[]")).mapLabelFields shouldBe emptySet()
+    }
+
+    @Test
+    fun `a label field list is read as wire values`() {
+        stateOf(accessResponse(limitsExtra = """, "mapLabelFields": ["registration"]""", operations = "[]"))
+            .mapLabelFields shouldBe setOf(AccessState.LABEL_FIELD_REGISTRATION)
+    }
+
+    @Test
+    fun `unknown label fields are carried and the map ignores them`() {
+        val state = stateOf(
+            accessResponse(limitsExtra = """, "mapLabelFields": ["flag", "operator", "airline"]""", operations = "[]")
+        )
+
+        state.mapLabelFields shouldBe setOf("flag", "operator", "airline")
+        MapLabelField.fromWire(state.mapLabelFields) shouldBe setOf(MapLabelField.FLAG, MapLabelField.AIRLINE)
+    }
+
+    @Test
+    fun `a policy persisted before label fields decodes without a list`() {
+        appJson.decodeFromString(AccessState.serializer(), PERSISTED_BEFORE_WATCH_LISTS).mapLabelFields.shouldBeNull()
+    }
+
+    @Test
+    fun `a persisted policy with label fields round trips`() {
+        val state = stateOf(
+            accessResponse(limitsExtra = """, "mapLabelFields": ["flag", "registration", "airline"]""", operations = "[]")
+        )
+
+        val restored = appJson.decodeFromString(AccessState.serializer(), appJson.encodeToString(AccessState.serializer(), state))
+
+        restored shouldBe state
+        restored.mapLabelFields shouldBe setOf("flag", "registration", "airline")
+    }
+
+    @Test
+    fun `a persisted policy with an empty label field list round trips`() {
+        val state = stateOf(accessResponse(limitsExtra = """, "mapLabelFields": []""", operations = "[]"))
+
+        val restored = appJson.decodeFromString(AccessState.serializer(), appJson.encodeToString(AccessState.serializer(), state))
+
+        restored shouldBe state
+        restored.mapLabelFields shouldBe emptySet()
     }
 
     companion object {

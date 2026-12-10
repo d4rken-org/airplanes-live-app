@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 59a8d787ef72696a
+source_hash: cea6500b1821151f
 ---
 # Mapa
 {: #map }
@@ -48,7 +48,9 @@ Desde los detalles puedes:
 
 **Etiquetas**
 
-- **Indicativo** (o el código hex si la aeronave no envía ninguno), **Tipo de aeronave**, **Altitud** y **Velocidad** eligen lo que muestran las etiquetas. Cada una se activa o desactiva por separado; en una instalación nueva todas empiezan desactivadas.
+- **Indicativo** (o el código hex si la aeronave no envía ninguno), **Tipo de aeronave**, **Altitud**, **Velocidad**, **Bandera del país**, **Matrícula** y **Aerolínea** eligen lo que muestran las etiquetas. Cada una se activa o desactiva por separado; en una instalación nueva todas empiezan desactivadas.
+- **Bandera del país**, **Matrícula** y **Aerolínea** forman parte del plan Pro. Consulta [Gratis y Pro](/es/getting-started#free-and-pro). Una vez que la app ha cargado tu acceso actual, estas opciones aparecen bloqueadas en el plan gratuito. Toca una para abrir la pantalla de mejora.
+- La bandera del país donde está matriculada la aeronave va delante de la primera línea de la etiqueta. Las aeronaves sin una dirección ICAO asignada no tienen bandera. El nombre de la aerolínea va en su propia línea bajo el indicativo, acortado si es largo, y solo los vuelos de aerolínea lo tienen. La matrícula va en la línea del tipo de aeronave, como "A320 D-AIUA".
 - Con todas desactivadas, el mapa no muestra etiquetas de aeronaves, y una aeronave que toques sigue mostrando su indicativo. Las etiquetas de las áreas que sigues dependen de **Resaltar seguidas**.
 
 **Selección**

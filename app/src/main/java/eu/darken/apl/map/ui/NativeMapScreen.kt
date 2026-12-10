@@ -873,7 +873,7 @@ fun NativeMapScreenHost(
                                 startCamera = camera,
                                 frames = vm.frames,
                                 shapes = shapes,
-                                labelFields = current.toggles.labelFields,
+                                labelFields = current.toggles.shownLabelFields,
                                 militaryHighlight = current.toggles.militaryHighlight,
                                 // A replay draws the past, the watches are about now
                                 watches = mapWatches.takeIf { current.toggles.watchHighlight && !inHistory },

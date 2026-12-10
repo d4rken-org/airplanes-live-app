@@ -87,6 +87,22 @@ class HistoryTimelineTest : BaseTest() {
     }
 
     @Test
+    fun `a replayed plane carries the track's registration`() {
+        val timeline = HistoryTimeline(
+            AircraftHistoryTracks.Track(
+                points = listOf(point(at(10, 0)), point(at(10, 2))),
+                maxGapMs = 300_000L,
+                from = at(0, 0, day.minusDays(1)),
+                until = at(0, 0, day.plusDays(2)),
+                registration = "D-AIUA",
+            ),
+            berlin,
+        )
+
+        timeline.planeAt("3c65a3", at(10, 1))!!.registration shouldBe "D-AIUA"
+    }
+
+    @Test
     fun `across the antimeridian the short way is taken`() {
         val timeline = timeline(listOf(point(at(10, 0), lon = 179.5), point(at(10, 2), lon = -179.5)))
 

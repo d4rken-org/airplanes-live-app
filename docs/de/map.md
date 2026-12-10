@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 59a8d787ef72696a
+source_hash: cea6500b1821151f
 ---
 # Karte
 {: #map }
@@ -48,7 +48,9 @@ In den Details kannst du:
 
 **Beschriftungen**
 
-- **Rufzeichen** (oder der Hexcode, wenn das Flugzeug keines sendet), **Flugzeugtyp**, **Höhe** und **Geschwindigkeit** legen fest, was die Beschriftungen zeigen. Jedes lässt sich für sich ein- und ausschalten; bei einer Neuinstallation sind zu Beginn alle aus.
+- **Rufzeichen** (oder der Hexcode, wenn das Flugzeug keines sendet), **Flugzeugtyp**, **Höhe**, **Geschwindigkeit**, **Länderflagge**, **Registrierung** und **Airline** legen fest, was die Beschriftungen zeigen. Jedes lässt sich für sich ein- und ausschalten; bei einer Neuinstallation sind zu Beginn alle aus.
+- **Länderflagge**, **Registrierung** und **Airline** gehören zur Pro-Stufe. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro). Sobald die App deinen aktuellen Zugang geladen hat, erscheinen diese Optionen in der kostenlosen Stufe gesperrt. Tippe auf eine, um den Upgrade-Bildschirm zu öffnen.
+- Die Flagge des Landes, in dem das Flugzeug registriert ist, steht vor der ersten Zeile der Beschriftung. Flugzeuge ohne zugewiesene ICAO-Adresse bekommen keine Flagge. Der Name der Airline steht in einer eigenen Zeile unter dem Rufzeichen, gekürzt, wenn er lang ist, und nur Flüge von Airlines haben eine. Die Registrierung steht in der Zeile des Flugzeugtyps, etwa „A320 D-AIUA“.
 - Sind alle aus, zeigt die Karte keine Flugzeugbeschriftungen, und ein angetipptes Flugzeug zeigt trotzdem sein Rufzeichen. Die Bezeichnungen der beobachteten Bereiche richten sich nach **Beobachtete hervorheben**.
 
 **Auswahl**

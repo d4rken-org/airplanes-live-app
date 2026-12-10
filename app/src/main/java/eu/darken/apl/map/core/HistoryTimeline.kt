@@ -282,6 +282,7 @@ class HistoryTimeline(
             military = false,
             opacity = 1f,
             bearingDegrees = position.trackDegrees,
+            registration = track.registration,
         )
     }
 

@@ -597,6 +597,21 @@ class AircraftRepoViewingTest {
     }
 
     @Test
+    fun `the label data asked for travels with the map request`() {
+        runTest {
+            val repo = createRepo()
+            answerMapWith()
+
+            val query = mapQuery().copy(labelFields = listOf("registration", "airline"))
+            val job = launch { repo.mapViewing(flowOf(query), trailCursor = { AircraftRepo.TrailCursor(0L) }, pace = { Duration.ZERO }).collect { } }
+            advanceTimeBy(1_000)
+            job.cancel()
+
+            mapRequests.single().labelFields shouldBe listOf("registration", "airline")
+        }
+    }
+
+    @Test
     fun `a changed map query ends the interval wait`() {
         runTest {
             val repo = createRepo()

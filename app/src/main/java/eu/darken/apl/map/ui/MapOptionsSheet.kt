@@ -11,7 +11,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.twotone.OpenInNew
+import androidx.compose.material.icons.twotone.Badge
 import androidx.compose.material.icons.twotone.Block
+import androidx.compose.material.icons.twotone.Business
+import androidx.compose.material.icons.twotone.Flag
 import androidx.compose.material.icons.twotone.Flight
 import androidx.compose.material.icons.twotone.Height
 import androidx.compose.material.icons.twotone.Hexagon
@@ -111,14 +114,21 @@ internal fun MapOptionsSheet(
 
             Section(R.string.map_options_section_labels)
             MapLabelField.entries.forEach { field ->
-                Option(
-                    field.icon,
-                    field.titleRes,
-                    field.summaryRes,
-                    toggles.labelFields.isEnabled(field),
-                    modifier = Modifier.testTag(labelFieldTag(field)),
-                    onToggle = { onToggleLabelField(field) },
-                )
+                val access = toggles.labelFieldAccess
+                // Without the server's list the Pro fields aren't offered at all
+                if (field.isPro && access == null) return@forEach
+                if (field.isPro && field !in access.orEmpty()) {
+                    LockedLabelFieldRow(field, onUpgrade)
+                } else {
+                    Option(
+                        field.icon,
+                        field.titleRes,
+                        field.summaryRes,
+                        toggles.labelFields.isEnabled(field),
+                        modifier = Modifier.testTag(labelFieldTag(field)),
+                        onToggle = { onToggleLabelField(field) },
+                    )
+                }
             }
 
             if (overlays.isNotEmpty()) {
@@ -167,6 +177,9 @@ private val MapLabelField.icon: ImageVector
         MapLabelField.TYPE -> Icons.TwoTone.Flight
         MapLabelField.ALTITUDE -> Icons.TwoTone.Height
         MapLabelField.SPEED -> Icons.TwoTone.Speed
+        MapLabelField.FLAG -> Icons.TwoTone.Flag
+        MapLabelField.REGISTRATION -> Icons.TwoTone.Badge
+        MapLabelField.AIRLINE -> Icons.TwoTone.Business
     }
 
 @get:StringRes
@@ -176,6 +189,9 @@ private val MapLabelField.titleRes: Int
         MapLabelField.TYPE -> R.string.map_control_label_type
         MapLabelField.ALTITUDE -> R.string.map_control_label_altitude
         MapLabelField.SPEED -> R.string.map_control_label_speed
+        MapLabelField.FLAG -> R.string.map_control_label_flag
+        MapLabelField.REGISTRATION -> R.string.map_control_label_registration
+        MapLabelField.AIRLINE -> R.string.map_control_label_airline
     }
 
 @get:StringRes
@@ -185,6 +201,9 @@ private val MapLabelField.summaryRes: Int
         MapLabelField.TYPE -> R.string.map_control_label_type_summary
         MapLabelField.ALTITUDE -> R.string.map_control_label_altitude_summary
         MapLabelField.SPEED -> R.string.map_control_label_speed_summary
+        MapLabelField.FLAG -> R.string.map_control_label_flag_summary
+        MapLabelField.REGISTRATION -> R.string.map_control_label_registration_summary
+        MapLabelField.AIRLINE -> R.string.map_control_label_airline_summary
     }
 
 private val OverlayOption.icon: ImageVector
@@ -231,6 +250,21 @@ private fun OverlayRow(overlay: OverlayOption, onToggle: (String) -> Unit, onUpg
         requiresUpgrade = overlay.locked,
         onUpgrade = onUpgrade,
         onCheckedChange = { if (overlay.locked) onUpgrade() else onToggle(overlay.id) },
+    )
+}
+
+/** Like a locked overlay: shown off, a tap opens the upgrade. */
+@Composable
+private fun LockedLabelFieldRow(field: MapLabelField, onUpgrade: () -> Unit) {
+    SettingsSwitchItem(
+        title = stringResource(field.titleRes),
+        summary = stringResource(field.summaryRes),
+        checked = false,
+        modifier = Modifier.testTag(labelFieldTag(field)),
+        icon = field.icon,
+        requiresUpgrade = true,
+        onUpgrade = onUpgrade,
+        onCheckedChange = { onUpgrade() },
     )
 }
 
