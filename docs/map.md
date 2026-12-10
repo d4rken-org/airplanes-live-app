@@ -37,7 +37,7 @@ From the details you can:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="The map controls with display and label options"></a>
 
-**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the dashed line across a stretch without reception, and the areas you watch.
+**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the dashed line across a stretch without reception, and the areas you watch. When the live map shows the **Wind** overlay, the legend also explains the wind barbs, the level they show and the jet stream colours.
 
 **Display**
 
@@ -51,6 +51,11 @@ From the details you can:
 - **Country flag**, **Registration** and **Airline** are part of the Pro tier. See [Free and Pro](/getting-started#free-and-pro). Once the app has loaded your current access, these options appear locked on the free tier. Tap one to open the upgrade screen.
 - The flag of the country the aircraft is registered in goes before the label's first line. Aircraft without an assigned ICAO address get no flag. The airline's name gets its own line under the callsign, shortened when long, and only airline flights have one. The registration goes on the aircraft type's line, like "A320 D-AIUA".
 - With all of them off the map shows no aircraft labels, and a tapped aircraft still shows its callsign. The labels of the areas you watch follow **Highlight watched**.
+
+**Overlays**
+
+- Overlays draw weather and airspace information over the map, such as **Rain radar** and **Airspace**. The section lists the overlays currently offered, and they aren't available everywhere. Some overlays are part of the Pro tier. If an overlay shows **UPGRADE**, tapping it opens the upgrade screen. See [Free and Pro](/getting-started#free-and-pro).
+- **Wind**: wind barbs whose level follows the zoom: FL340 zoomed out, FL180 and FL100 over a country or region, **Surface** at city level. A small label at the top left of the map, where the map credits show, names the level, such as "Wind FL340". With the map zoomed out, coloured shading shows the jet stream, the band of the strongest winds at FL340. The wind is a forecast, and **Map legend** shows the time it's for. Don't use it for navigation.
 
 **Selection**
 

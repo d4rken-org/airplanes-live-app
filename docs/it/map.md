@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: cea6500b1821151f
+source_hash: ee619c2ff08bbacb
 ---
 # Mappa
 {: #map }
@@ -38,7 +38,7 @@ Dai dettagli puoi:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="I controlli della mappa con le opzioni di visualizzazione e delle etichette"></a>
 
-**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, la linea tratteggiata su un tratto senza ricezione e le aree che osservi.
+**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, la linea tratteggiata su un tratto senza ricezione e le aree che osservi. Quando la mappa dal vivo mostra la sovrapposizione **Vento**, spiega anche le barbe del vento, il livello che mostrano e i colori della corrente a getto.
 
 **Visualizzazione**
 
@@ -52,6 +52,11 @@ Dai dettagli puoi:
 - **Bandiera del paese**, **Registrazione** e **Compagnia aerea** fanno parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro). Quando l’app ha caricato il tuo accesso attuale, queste opzioni appaiono bloccate nel piano gratuito. Toccane una per aprire la schermata del piano.
 - La bandiera del paese in cui è registrato l’aeromobile va prima della prima riga dell’etichetta. Gli aeromobili senza un indirizzo ICAO assegnato non hanno bandiera. Il nome della compagnia aerea ha una riga propria sotto il nominativo, abbreviato se è lungo, e solo i voli delle compagnie aeree ce l’hanno. La registrazione va sulla riga del tipo di aeromobile, come "A320 D-AIUA".
 - Con tutti disattivati la mappa non mostra etichette degli aeromobili, e un aeromobile toccato mostra comunque il suo nominativo. Le etichette delle aree che osservi seguono **Evidenzia osservati**.
+
+**Sovrapposizioni**
+
+- Le sovrapposizioni mostrano informazioni meteo e sullo spazio aereo sopra la mappa, come **Radar pioggia** e **Spazio aereo**. La sezione elenca le sovrapposizioni offerte al momento, e non sono disponibili ovunque. Alcune sovrapposizioni fanno parte del piano Pro. Se una sovrapposizione mostra **PASSA A PRO**, toccandola si apre la schermata dell’upgrade. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
+- **Vento**: barbe del vento il cui livello segue lo zoom: FL340 con la mappa rimpicciolita, FL180 e FL100 sopra un paese o una regione, **Suolo** a livello di città. Una piccola etichetta in alto a sinistra sulla mappa, dove compaiono i crediti della mappa, indica il livello, per esempio "Vento FL340". Con la mappa rimpicciolita, un’ombreggiatura colorata mostra la corrente a getto, la fascia dei venti più forti a FL340. Il vento è una previsione, e **Legenda della mappa** mostra l’ora a cui si riferisce. Non usarla per la navigazione.
 
 **Selezione**
 

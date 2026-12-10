@@ -3,6 +3,7 @@ package eu.darken.apl.map.core.overlay
 import eu.darken.apl.map.core.overlay.OverlayLayersTest.Companion.military
 import eu.darken.apl.map.core.overlay.OverlayLayersTest.Companion.radar
 import eu.darken.apl.map.core.overlay.OverlayLayersTest.Companion.restrictions
+import eu.darken.apl.map.core.overlay.OverlayLayersTest.Companion.wind
 import eu.darken.apl.server.api.OverlayDto
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -18,13 +19,17 @@ class OverlayReconcileTest : BaseTest() {
         baseUrl = "https://api.example.test/",
     )
 
+    /** A wind overlay's jet stream shading isn't placed at the anchor, so the stack leaves it out. */
+    private val OverlaySpec.stackLayerIds: List<String>
+        get() = layerIds - jetLayerId
+
     /** Layer ids bottom to top, as MapLibre would stack them; [APP_LAYER] stands for the app's own lowest layer. */
     private fun MutableList<String>.applyOps(ops: List<OverlayOp>) = ops.forEach { op ->
         when (op) {
-            is OverlayOp.RemoveLayers -> removeAll(op.spec.layerIds)
+            is OverlayOp.RemoveLayers -> removeAll(op.spec.stackLayerIds)
             is OverlayOp.RemoveSource -> Unit
             is OverlayOp.AddSource -> Unit
-            is OverlayOp.AddLayers -> op.spec.layerIds.forEach { layer ->
+            is OverlayOp.AddLayers -> op.spec.stackLayerIds.forEach { layer ->
                 val below = op.belowLayerId ?: APP_LAYER
                 indexOf(below).also { check(it >= 0) { "$below is not on the map" } }
                 add(indexOf(below), layer)
@@ -32,7 +37,7 @@ class OverlayReconcileTest : BaseTest() {
         }
     }
 
-    private fun stackOf(specs: List<OverlaySpec>) = listOf(BASE_LAYER) + specs.flatMap { it.layerIds } + APP_LAYER
+    private fun stackOf(specs: List<OverlaySpec>) = listOf(BASE_LAYER) + specs.flatMap { it.stackLayerIds } + APP_LAYER
 
     @Test
     fun `equal overlays need nothing`() {
@@ -79,6 +84,26 @@ class OverlayReconcileTest : BaseTest() {
     }
 
     @Test
+    fun `an overlay switched on below wind goes below its barbs, not its jet stream shading`() {
+        val (radar, wind, restrictions) = specs(radar(), wind(), restrictions())
+
+        OverlayLayers.reconcile(listOf(wind, restrictions), listOf(radar, wind, restrictions)) shouldBe listOf(
+            OverlayOp.AddSource(radar),
+            OverlayOp.AddLayers(radar, belowLayerId = wind.barbLayerId),
+        )
+    }
+
+    @Test
+    fun `wind switched on goes below the next overlay in catalog order`() {
+        val (radar, wind, restrictions) = specs(radar(), wind(), restrictions())
+
+        OverlayLayers.reconcile(listOf(radar, restrictions), listOf(radar, wind, restrictions)) shouldBe listOf(
+            OverlayOp.AddSource(wind),
+            OverlayOp.AddLayers(wind, belowLayerId = "apl-overlay-restrictions-fill"),
+        )
+    }
+
+    @Test
     fun `catalog order holds after a change in the middle`() {
         val applied = specs(radar(), restrictions(), military())
         val wanted = specs(radar(), restrictions(frame = "b52d10f3c7a4"), military())
@@ -99,6 +124,25 @@ class OverlayReconcileTest : BaseTest() {
             specs(radar(frame = "7a1d02c3e9b8"), military()),
             specs(radar(frame = "7a1d02c3e9b8"), restrictions(), military(frame = "deadbeef0001")),
             specs(restrictions()),
+            emptyList(),
+        ).forEach { wanted ->
+            stack.applyOps(OverlayLayers.reconcile(applied, wanted))
+            stack shouldBe stackOf(wanted)
+            applied = wanted
+        }
+    }
+
+    @Test
+    fun `catalog order holds with wind among the overlays`() {
+        val stack = mutableListOf(BASE_LAYER, APP_LAYER)
+        var applied = emptyList<OverlaySpec>()
+        listOf(
+            specs(radar(), wind(), restrictions()),
+            specs(radar(frame = "7a1d02c3e9b8"), wind(frame = "6f9c2d1e3b88"), restrictions()),
+            specs(radar(frame = "7a1d02c3e9b8"), restrictions()),
+            specs(radar(), wind(withJetTiles = false), restrictions()),
+            specs(wind(), military()),
+            specs(radar(), wind()),
             emptyList(),
         ).forEach { wanted ->
             stack.applyOps(OverlayLayers.reconcile(applied, wanted))

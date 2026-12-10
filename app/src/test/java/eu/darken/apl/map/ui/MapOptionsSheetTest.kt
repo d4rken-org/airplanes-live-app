@@ -17,6 +17,8 @@ import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.map.core.MapLabelField
 import eu.darken.apl.map.core.MapLabelFields
 import eu.darken.apl.map.ui.NativeMapViewModel.OverlayOption
+import eu.darken.apl.map.ui.NativeMapViewModel.WindInfo
+import eu.darken.apl.map.ui.NativeMapViewModel.WindLevelOption
 import eu.darken.apl.server.api.OverlayDto
 import io.kotest.matchers.shouldBe
 import org.junit.Test
@@ -32,11 +34,13 @@ class MapOptionsSheetTest : BaseComposeTest() {
     private fun setSheet(
         toggles: NativeMapViewModel.Toggles,
         overlays: List<OverlayOption> = emptyList(),
+        legendWind: WindInfo? = null,
     ) = composeRule.setContent {
         PreviewWrapper {
             MapOptionsSheet(
                 toggles = toggles,
                 overlays = overlays,
+                legendWind = legendWind,
                 onToggleLabelField = { toggled.add(it) },
                 onToggleAllTracks = {},
                 onToggleMilitaryHighlight = {},
@@ -178,6 +182,32 @@ class MapOptionsSheetTest : BaseComposeTest() {
 
         composeRule.onNodeWithText("Highlight military is off").assertExists()
         composeRule.onNodeWithText("Highlight watched is off").assertDoesNotExist()
+    }
+
+    @Test
+    fun `without wind passed for the legend it has no wind entry`() {
+        setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_WIND, checked = true)), legendWind = null)
+        openLegend()
+
+        composeRule.onNodeWithText("Altitude colours").assertExists()
+        composeRule.onNodeWithTag(MAP_LEGEND_WIND_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `wind passed for the legend gets its wind entry`() {
+        setSheet(
+            NativeMapViewModel.Toggles(),
+            listOf(overlay(OverlayDto.ID_WIND, checked = true)),
+            legendWind = WindInfo(
+                levels = listOf(WindLevelOption(id = "fl340", title = "FL340")),
+                defaultLevel = "fl340",
+                validTime = 1_794_225_600_000L,
+                bands = emptyList(),
+            ),
+        )
+        openLegend()
+
+        composeRule.onNodeWithTag(MAP_LEGEND_WIND_TAG).assertExists()
     }
 
     private fun overlay(

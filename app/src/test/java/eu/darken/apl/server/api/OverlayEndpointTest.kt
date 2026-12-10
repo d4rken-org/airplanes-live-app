@@ -200,6 +200,148 @@ class OverlayEndpointTest : BaseTest() {
     }
 
     @Test
+    fun `an available wind overlay decodes its levels and jet stream shading`() = runTest {
+        mockWebServer.enqueue(MockResponse().setBody(WIND_CATALOG))
+
+        val response = endpoint.overlays("token")
+
+        response shouldBe OverlayCatalogResponse(
+            generatedAt = 1_794_225_640_000L,
+            overlays = listOf(
+                OverlayDto(
+                    id = OverlayDto.ID_WIND,
+                    kind = OverlayDto.KIND_WIND,
+                    category = OverlayDto.CATEGORY_WEATHER,
+                    coverage = listOf("World"),
+                    title = "Wind",
+                    forecast = true,
+                    attribution = listOf(
+                        OverlayAttributionDto(
+                            text = "NOAA GFS",
+                            url = "https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast",
+                        ),
+                    ),
+                    status = OverlayDto.STATUS_AVAILABLE,
+                    access = OverlayDto.ACCESS_ALLOWED,
+                    tiles = "/api/v1/overlays/wind/5e8b1c0d2a77/{z}/{x}/{y}.mvt",
+                    minZoom = 0,
+                    maxZoom = 7,
+                    tileSize = 512,
+                    bounds = listOf(-180.0, -85.0, 180.0, 85.0),
+                    frame = OverlayFrameDto(
+                        id = "5e8b1c0d2a77",
+                        time = 1_794_236_400_000L,
+                        parts = listOf(
+                            OverlayFramePartDto(id = "gfs", coverage = listOf("World"), time = 1_794_236_400_000L),
+                        ),
+                    ),
+                    refreshSeconds = 3600,
+                    sourceLayer = "wind",
+                    wind = OverlayWindDto(
+                        levels = listOf(
+                            OverlayWindLevelDto(
+                                id = "sfc",
+                                title = "Surface",
+                                aboveGroundM = 10,
+                                directionProperty = "sfc_dir",
+                                speedProperty = "sfc_kt",
+                            ),
+                            OverlayWindLevelDto(
+                                id = "fl100",
+                                title = "FL100",
+                                pressureHpa = 700,
+                                directionProperty = "fl100_dir",
+                                speedProperty = "fl100_kt",
+                            ),
+                            OverlayWindLevelDto(
+                                id = "fl180",
+                                title = "FL180",
+                                pressureHpa = 500,
+                                directionProperty = "fl180_dir",
+                                speedProperty = "fl180_kt",
+                            ),
+                            OverlayWindLevelDto(
+                                id = "fl340",
+                                title = "FL340",
+                                pressureHpa = 250,
+                                directionProperty = "fl340_dir",
+                                speedProperty = "fl340_kt",
+                            ),
+                        ),
+                        defaultLevel = "fl340",
+                        jet = OverlayWindJetDto(
+                            level = "fl340",
+                            tiles = "/api/v1/overlays/wind/5e8b1c0d2a77/{z}/{x}/{y}.png",
+                            minZoom = 0,
+                            maxZoom = 6,
+                            tileSize = 256,
+                            bands = listOf(
+                                OverlayWindBandDto(minKt = 70, color = "#FFD54F", opacity = 0.18),
+                                OverlayWindBandDto(minKt = 100, color = "#FFA726", opacity = 0.26),
+                                OverlayWindBandDto(minKt = 130, color = "#F4511E", opacity = 0.34),
+                                OverlayWindBandDto(minKt = 160, color = "#C62828", opacity = 0.42),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        response.overlays.single().isWind shouldBe true
+        response.overlays.single().style.shouldBeNull()
+    }
+
+    @Test
+    fun `a locked wind overlay keeps its levels but has no tiles`() = runTest {
+        mockWebServer.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "generatedAt": 1794225640000,
+                  "overlays": [
+                    {
+                      "id": "wind", "kind": "wind", "category": "weather",
+                      "coverage": ["World"],
+                      "title": "Wind", "forecast": true,
+                      "attribution": [{ "text": "NOAA GFS", "url": "https://www.ncei.noaa.gov/" }],
+                      "status": "available", "access": "upgrade_required",
+                      "minZoom": 0, "maxZoom": 7, "tileSize": 512,
+                      "bounds": [-180.0, -85.0, 180.0, 85.0],
+                      "refreshSeconds": 3600,
+                      "sourceLayer": "wind",
+                      "wind": {
+                        "levels": [
+                          { "id": "sfc", "title": "Surface", "aboveGroundM": 10,
+                            "directionProperty": "sfc_dir", "speedProperty": "sfc_kt" },
+                          { "id": "fl340", "title": "FL340", "pressureHpa": 250,
+                            "directionProperty": "fl340_dir", "speedProperty": "fl340_kt" }
+                        ],
+                        "defaultLevel": "fl340",
+                        "jet": {
+                          "level": "fl340",
+                          "minZoom": 0, "maxZoom": 6, "tileSize": 256,
+                          "bands": [{ "minKt": 70, "color": "#FFD54F", "opacity": 0.18 }]
+                        }
+                      }
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+
+        val overlay = endpoint.overlays("token").overlays.single()
+
+        overlay.isWind shouldBe true
+        overlay.isUpgradeRequired shouldBe true
+        overlay.tiles.shouldBeNull()
+        overlay.frame.shouldBeNull()
+        overlay.wind!!.levels.map { it.id } shouldBe listOf("sfc", "fl340")
+        overlay.wind.defaultLevel shouldBe "fl340"
+        overlay.wind.jet.tiles.shouldBeNull()
+        overlay.wind.jet.bands shouldBe listOf(OverlayWindBandDto(minKt = 70, color = "#FFD54F", opacity = 0.18))
+    }
+
+    @Test
     fun `a locked overlay decodes without tiles or frame but keeps its attribution`() = runTest {
         mockWebServer.enqueue(
             MockResponse().setBody(
@@ -356,6 +498,55 @@ class OverlayEndpointTest : BaseTest() {
     }
 
     companion object {
+        private val WIND_CATALOG = """
+            {
+              "generatedAt": 1794225640000,
+              "overlays": [
+                {
+                  "id": "wind", "kind": "wind", "category": "weather",
+                  "coverage": ["World"],
+                  "title": "Wind", "forecast": true,
+                  "attribution": [{ "text": "NOAA GFS",
+                                    "url": "https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast" }],
+                  "status": "available", "access": "allowed",
+                  "tiles": "/api/v1/overlays/wind/5e8b1c0d2a77/{z}/{x}/{y}.mvt",
+                  "minZoom": 0, "maxZoom": 7, "tileSize": 512,
+                  "bounds": [-180.0, -85.0, 180.0, 85.0],
+                  "frame": {
+                    "id": "5e8b1c0d2a77", "time": 1794236400000,
+                    "parts": [{ "id": "gfs", "coverage": ["World"], "time": 1794236400000 }]
+                  },
+                  "refreshSeconds": 3600,
+                  "sourceLayer": "wind",
+                  "wind": {
+                    "levels": [
+                      { "id": "sfc", "title": "Surface", "aboveGroundM": 10,
+                        "directionProperty": "sfc_dir", "speedProperty": "sfc_kt" },
+                      { "id": "fl100", "title": "FL100", "pressureHpa": 700,
+                        "directionProperty": "fl100_dir", "speedProperty": "fl100_kt" },
+                      { "id": "fl180", "title": "FL180", "pressureHpa": 500,
+                        "directionProperty": "fl180_dir", "speedProperty": "fl180_kt" },
+                      { "id": "fl340", "title": "FL340", "pressureHpa": 250,
+                        "directionProperty": "fl340_dir", "speedProperty": "fl340_kt" }
+                    ],
+                    "defaultLevel": "fl340",
+                    "jet": {
+                      "level": "fl340",
+                      "tiles": "/api/v1/overlays/wind/5e8b1c0d2a77/{z}/{x}/{y}.png",
+                      "minZoom": 0, "maxZoom": 6, "tileSize": 256,
+                      "bands": [
+                        { "minKt": 70, "color": "#FFD54F", "opacity": 0.18 },
+                        { "minKt": 100, "color": "#FFA726", "opacity": 0.26 },
+                        { "minKt": 130, "color": "#F4511E", "opacity": 0.34 },
+                        { "minKt": 160, "color": "#C62828", "opacity": 0.42 }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+
         private val FEEDER_CATALOG = """
             {
               "generatedAt": 1794225640000,

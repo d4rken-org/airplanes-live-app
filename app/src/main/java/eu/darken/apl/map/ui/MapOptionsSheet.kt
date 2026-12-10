@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.twotone.OpenInNew
+import androidx.compose.material.icons.twotone.Air
 import androidx.compose.material.icons.twotone.Badge
 import androidx.compose.material.icons.twotone.Block
 import androidx.compose.material.icons.twotone.Business
@@ -59,6 +60,7 @@ import eu.darken.apl.server.api.OverlayDto
 internal fun MapOptionsSheet(
     toggles: NativeMapViewModel.Toggles,
     overlays: List<OverlayOption>,
+    legendWind: NativeMapViewModel.WindInfo?,
     onToggleLabelField: (MapLabelField) -> Unit,
     onToggleAllTracks: () -> Unit,
     onToggleMilitaryHighlight: () -> Unit,
@@ -161,6 +163,7 @@ internal fun MapOptionsSheet(
             MapLegendDialog(
                 militaryHighlight = toggles.militaryHighlight,
                 watchHighlight = toggles.watchHighlight,
+                wind = legendWind,
                 onDismiss = { showLegend = false },
             )
         }
@@ -212,6 +215,7 @@ private val OverlayOption.icon: ImageVector
         OverlayDto.ID_AIRSPACE -> Icons.TwoTone.Hexagon
         OverlayDto.ID_RESTRICTIONS -> Icons.TwoTone.Block
         OverlayDto.ID_MILITARY -> Icons.TwoTone.Security
+        OverlayDto.ID_WIND -> Icons.TwoTone.Air
         else -> Icons.TwoTone.Layers
     }
 
@@ -222,6 +226,7 @@ private val OverlayOption.titleRes: Int?
         OverlayDto.ID_AIRSPACE -> R.string.map_overlay_airspace_title
         OverlayDto.ID_RESTRICTIONS -> R.string.map_overlay_restrictions_title
         OverlayDto.ID_MILITARY -> R.string.map_overlay_military_title
+        OverlayDto.ID_WIND -> R.string.map_overlay_wind_title
         else -> null
     }
 
@@ -232,6 +237,7 @@ private val OverlayOption.summaryRes: Int?
         OverlayDto.ID_AIRSPACE -> R.string.map_overlay_airspace_summary
         OverlayDto.ID_RESTRICTIONS -> R.string.map_overlay_restrictions_summary
         OverlayDto.ID_MILITARY -> R.string.map_overlay_military_summary
+        OverlayDto.ID_WIND -> R.string.map_overlay_wind_summary
         else -> null
     }
 

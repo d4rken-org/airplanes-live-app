@@ -122,6 +122,9 @@ import eu.darken.apl.main.ui.update.rememberUpdateRequiredNotice
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.core.overlay.OverlaySpec
+import eu.darken.apl.map.core.overlay.WIND_LEVEL_SURFACE
+import eu.darken.apl.map.core.overlay.resolveWindBand
+import eu.darken.apl.map.core.overlay.windBand
 import eu.darken.apl.server.status.rememberServerStatusNow
 import eu.darken.apl.server.status.serverStatusText
 import eu.darken.apl.server.status.until
@@ -864,6 +867,7 @@ fun NativeMapScreenHost(
                 ) { _ ->
                     Box(modifier = Modifier.fillMaxSize()) {
                         var mapCredits by remember { mutableStateOf<Pair<String?, List<String>>>(null to emptyList()) }
+                        var idleZoom by remember { mutableStateOf<Double?>(null) }
                         val camera = startCamera
                         val current = state
                         if (camera != null && current != null) {
@@ -891,7 +895,10 @@ fun NativeMapScreenHost(
                                 },
                                 // Like the watches, the overlays show the present
                                 overlays = current.overlaySpecs.takeIf { !inHistory }.orEmpty(),
-                                onCameraIdle = vm::onCameraIdle,
+                                onCameraIdle = { viewport, center ->
+                                    idleZoom = center.zoom.toMapLibreZoom()
+                                    vm.onCameraIdle(viewport, center)
+                                },
                                 onAircraftTapped = vm::onAircraftTapped,
                                 onAirportTapped = vm::onAirportTapped,
                                 onWatchZoneTapped = vm::onWatchZoneTapped,
@@ -1090,6 +1097,15 @@ fun NativeMapScreenHost(
                                 modifier = Modifier
                                     .align(Alignment.TopStart)
                                     .padding(start = 16.dp, top = creditTop, end = 16.dp + MapControlRailWidth + 8.dp),
+                                label = (idleZoom ?: camera?.zoom?.toMapLibreZoom())
+                                    ?.let { zoom ->
+                                        windLevelName(
+                                            wind = drawnWind(current?.wind, current?.overlaySpecs.orEmpty(), inHistory),
+                                            mapLibreZoom = zoom,
+                                            surfaceName = stringResource(R.string.map_overlay_wind_level_surface),
+                                        )
+                                    }
+                                    ?.let { stringResource(R.string.map_wind_level_label_x, it) },
                             )
 
                             if (sheetTop != null) HistoryShown(historyView) { scrubbed ->
@@ -1240,6 +1256,7 @@ fun NativeMapScreenHost(
         MapOptionsSheet(
             toggles = current?.toggles ?: NativeMapViewModel.Toggles(),
             overlays = current?.overlays.orEmpty(),
+            legendWind = legendWind(current?.wind, current?.overlaySpecs.orEmpty(), inHistory),
             onToggleLabelField = { vm.toggleLabelField(it) },
             onToggleAllTracks = { vm.toggleAllTracks() },
             onToggleMilitaryHighlight = { vm.toggleMilitaryHighlight() },
@@ -1282,6 +1299,13 @@ internal fun mapCreditRoom(statusRoom: Dp, creditTop: Dp, statusHeight: Dp): Dp 
     return (bottom - 8.dp - creditTop).coerceAtLeast(0.dp)
 }
 
+/** The name of the level whose barbs [wind] shows at [mapLibreZoom]; null without [wind] or levels. */
+internal fun windLevelName(wind: NativeMapViewModel.WindInfo?, mapLibreZoom: Double, surfaceName: String): String? {
+    if (wind == null) return null
+    val id = resolveWindBand(windBand(mapLibreZoom), wind.levels.map { it.id }, wind.defaultLevel) ?: return null
+    return if (id == WIND_LEVEL_SURFACE) surfaceName else wind.levels.first { it.id == id }.title
+}
+
 // Material's expanded width and medium height classes, which leave the map 480dp beside the list
 private val DOCKED_LIST_MIN_WIDTH = 840.dp
 private val DOCKED_LIST_MIN_HEIGHT = 480.dp
@@ -1299,6 +1323,7 @@ private data class ScreenState(
     val toggles: NativeMapViewModel.Toggles,
     val overlays: List<NativeMapViewModel.OverlayOption>,
     val overlaySpecs: List<OverlaySpec>,
+    val wind: NativeMapViewModel.WindInfo?,
     val selection: NativeMapViewModel.Selected?,
     val myLocation: Pair<Double, Double>?,
     val pinned: List<AircraftHex>,
@@ -1316,6 +1341,7 @@ private data class ScreenState(
         toggles = state.toggles,
         overlays = state.overlays,
         overlaySpecs = state.overlaySpecs,
+        wind = state.wind,
         selection = state.selection,
         myLocation = state.myLocation,
         pinned = state.pinned,

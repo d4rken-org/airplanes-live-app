@@ -35,6 +35,7 @@ class MapCreditTest : BaseComposeTest() {
     private var enabled by mutableStateOf<Set<String>?>(emptySet())
     private var canShow by mutableStateOf(true)
     private var room by mutableStateOf(1000.dp)
+    private var label by mutableStateOf<String?>(null)
 
     private val opened = mutableListOf<String>()
 
@@ -51,6 +52,7 @@ class MapCreditTest : BaseComposeTest() {
                         darkStyle = false,
                         room = room,
                         onOpenUrl = { opened += it },
+                        label = label,
                         seenCredits = seenCredits,
                     )
                 }
@@ -444,6 +446,71 @@ class MapCreditTest : BaseComposeTest() {
         advance(duration - 1000)
         assertShown("OpenStreetMap")
         advance(1100)
+        assertHidden()
+    }
+
+    @Test
+    fun `the label stays after the credits hide`() {
+        label = "Wind FL340"
+        setCredit()
+        assertShown("OpenStreetMap")
+        assertShown("Wind FL340")
+
+        showToEnd()
+        assertShown("Wind FL340")
+        composeRule.onNodeWithText("OpenStreetMap").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the label hides while nothing can show`() {
+        label = "Wind FL340"
+        canShow = false
+        setCredit()
+        assertHidden()
+
+        canShow = true
+        frame()
+        assertShown("Wind FL340")
+    }
+
+    @Test
+    fun `credits take precedence over the wind label when both don't fit`() {
+        label = "Wind FL340"
+        setCredit()
+        assertShown("Wind FL340")
+        val creditTextPx = composeRule.onNodeWithText("OpenStreetMap").fetchSemanticsNode().size.height
+        val creditTextHeight = with(composeRule.density) { creditTextPx.toDp() }
+
+        // The credit's box (text + 2 x 2 dp padding) plus 2 dp slack: room for the credits alone,
+        // far below label box + 4 dp gap + credit box
+        room = creditTextHeight + 4.dp + 2.dp
+        frame()
+
+        assertShown("OpenStreetMap")
+        seenCredits.displayed shouldContainExactly listOf(base)
+    }
+
+    @Test
+    fun `the wind label returns once the credits that took its room are seen`() {
+        label = "Wind FL340"
+        setCredit()
+        val creditTextPx = composeRule.onNodeWithText("OpenStreetMap").fetchSemanticsNode().size.height
+        val creditTextHeight = with(composeRule.density) { creditTextPx.toDp() }
+        room = creditTextHeight + 4.dp + 2.dp
+        frame()
+        assertShown("OpenStreetMap")
+        composeRule.onNodeWithText("Wind FL340").assertDoesNotExist()
+
+        showToEnd()
+        assertShown("Wind FL340")
+        composeRule.onNodeWithText("OpenStreetMap").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a label taller than its room doesn't show`() {
+        label = "Wind FL340"
+        room = 1.dp
+        setCredit()
         assertHidden()
     }
 }
