@@ -448,6 +448,14 @@
     <string name="map_status_allowance_used_up">Limite quotidienne de consultation atteinte, réinitialisation %1$s</string>
     <string name="map_status_positions_outdated">Les positions peuvent être obsolètes</string>
     <string name="map_history_action">Historique</string>
+    <plurals name="map_history_action_pinned">
+        <item quantity="one">Historique +%d épinglé</item>
+        <item quantity="other">Historique +%d épinglés</item>
+    </plurals>
+    <plurals name="map_history_pinned_action">
+        <item quantity="one">Historique de %d épinglé</item>
+        <item quantity="other">Historique des %d épinglés</item>
+    </plurals>
     <string name="map_history_loading">Chargement de l’historique</string>
     <string name="map_history_failed">Impossible de charger l’historique</string>
     <string name="map_history_no_access">L’historique fait partie de Pro</string>
@@ -464,8 +472,14 @@
     <string name="map_history_timeline">Heure de la journée</string>
     <string name="map_history_not_seen">Non vu à ce moment</string>
     <string name="map_history_not_recorded">Rien n’a été enregistré à ce moment</string>
+    <string name="map_history_not_loaded">Cette heure est encore en cours de chargement</string>
     <string name="map_history_omitted">Trop ancien pour être conservé sur cet appareil</string>
     <string name="map_history_estimated">Vitesse et cap estimés à partir des positions</string>
+    <string name="map_history_retry">Réessayer de charger l’historique</string>
+    <string name="map_history_buffering">Chargement de cette partie de l’historique</string>
+    <string name="map_history_reduced_detail">Traces simplifiées, trop nombreuses pour être affichées en entier</string>
+    <string name="map_history_airborne_only">Aéronefs en vol uniquement</string>
+    <string name="map_history_full_flight_action">Vol complet</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
     <string name="map_history_time_in_zone_x">%1$s %2$s</string>
@@ -838,6 +852,7 @@
     <string name="watch_details_hour_select_action">Afficher les aéronefs d’une heure</string>
     <string name="watch_details_hour_replay_hint">Touche une heure pour la rejouer sur la carte.</string>
     <string name="watch_details_hour_replay_action">Rejouer une heure sur la carte</string>
+    <string name="watch_details_hour_replay_all_action">Tout rejouer</string>
     <string name="watch_details_hour_range_x">%1$s %2$s–%3$s</string>
     <string name="watch_details_hour_previous_action">Heure précédente</string>
     <string name="watch_details_hour_next_action">Heure suivante</string>

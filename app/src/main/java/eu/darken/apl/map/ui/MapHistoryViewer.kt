@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
 import androidx.compose.material.icons.twotone.Close
 import androidx.compose.material.icons.twotone.Pause
 import androidx.compose.material.icons.twotone.PlayArrow
+import androidx.compose.material.icons.twotone.Refresh
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +101,7 @@ internal fun HistoryDateBar(
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                 )
-                val time = Instant.ofEpochMilli(view.cursor).atZone(view.timeline.zone)
+                val time = Instant.ofEpochMilli(view.cursor).atZone(view.zone)
                 // The offset tells the repeated hour of a clock change apart
                 val zone = time.offset.takeIf { it != ZoneOffset.UTC }?.id
                     ?.let { stringResource(R.string.map_history_zone_utc_offset_x, it) }
@@ -135,6 +137,8 @@ internal fun HistoryScrubber(
     onTogglePlaying: () -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleFollow: () -> Unit,
+    /** Asks again for the hours of the shown day that failed to load, or after a problem held all loading. */
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,8 +148,27 @@ internal fun HistoryScrubber(
             onTogglePlaying = onTogglePlaying,
             onCycleSpeed = onCycleSpeed,
             onToggleFollow = onToggleFollow,
+            onRetry = onRetry,
         )
+        if (view.airborneOnly) HistoryBarNote(stringResource(R.string.map_history_airborne_only))
+        if (view.reducedDetail) HistoryBarNote(stringResource(R.string.map_history_reduced_detail))
         HistoryDayTimeline(view = view, onSeek = onSeek)
+    }
+}
+
+@Composable
+private fun HistoryBarNote(text: String) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 4.dp,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -157,8 +180,10 @@ private fun HistoryControls(
     onTogglePlaying: () -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleFollow: () -> Unit,
+    onRetry: () -> Unit,
 ) {
     val speedDescription = stringResource(R.string.map_history_speed_description, view.speed)
+    val bufferingDescription = stringResource(R.string.map_history_buffering)
 
     @Composable
     fun ControlsRow(compact: Boolean) {
@@ -176,10 +201,19 @@ private fun HistoryControls(
                             .clip(CircleShape)
                             .clickable(role = Role.Button, onClick = onTogglePlaying),
                     ) {
+                        // Around the icon, which still pauses
+                        if (view.buffering) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .semantics { contentDescription = bufferingDescription },
+                            )
+                        }
                         Icon(
                             if (view.playing) Icons.TwoTone.Pause else Icons.TwoTone.PlayArrow,
                             contentDescription = stringResource(if (view.playing) R.string.map_history_pause else R.string.map_history_play),
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(if (view.buffering) 16.dp else 20.dp),
                         )
                     }
                     Text(
@@ -193,12 +227,30 @@ private fun HistoryControls(
                             .semantics { contentDescription = speedDescription }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     )
+                    if (view.showRetry) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button, onClick = onRetry),
+                        ) {
+                            Icon(
+                                Icons.TwoTone.Refresh,
+                                contentDescription = stringResource(R.string.map_history_retry),
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
                 }
             }
             FollowToggle(
                 follow = follow,
                 compact = compact,
                 onToggle = onToggleFollow,
+                // Only a highlighted aircraft can be followed
+                enabled = view.hex != null,
             )
         }
     }
@@ -213,9 +265,10 @@ private fun HistoryControls(
 }
 
 /**
- * The shown day from 00:00 to 24:00: bars where the aircraft has positions, labelled with its
- * callsign, ticks for single sightings, and shading where nothing could be seen. Tap or drag to
- * move the cursor.
+ * The shown day from 00:00 to 24:00: bars where the highlighted aircraft has positions, labelled with
+ * its callsign, ticks for single sightings, and shading where nothing could be seen. Below them a
+ * lighter band where any aircraft of the session has positions, hatched where the day is not loaded
+ * yet. Tap or drag to move the cursor.
  */
 @Composable
 private fun HistoryDayTimeline(
@@ -248,7 +301,7 @@ private fun HistoryDayTimeline(
         ) {
             val day = view.day
             val fraction = ((view.cursor - day.start).toFloat() / (day.end - day.start)).coerceIn(0f, 1f)
-            val timeLabel = Instant.ofEpochMilli(view.cursor).atZone(view.timeline.zone).format(formats.time)
+            val timeLabel = Instant.ofEpochMilli(view.cursor).atZone(view.zone).format(formats.time)
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -283,20 +336,49 @@ private fun HistoryDayTimeline(
                     size = Size(size.width, barHeight),
                     cornerRadius = CornerRadius(barHeight / 2),
                 )
-                day.spans.forEach { gap ->
+                // Without a highlighted aircraft, the session's own hours say what was not recorded
+                val spans = if (view.aircraftDay == null) view.coverage.spans else view.aircraftSpans
+                spans.forEach { gap ->
                     val left = x(gap.start)
                     val width = (x(gap.end) - left).coerceAtLeast(1f)
                     val color = when (gap.kind) {
                         HistoryTimeline.SpanKind.PARTIAL -> colors.onSurfaceVariant.copy(alpha = 0.12f)
                         HistoryTimeline.SpanKind.NOT_RECORDED -> colors.error.copy(alpha = 0.25f)
+                        HistoryTimeline.SpanKind.NOT_LOADED -> colors.onSurfaceVariant.copy(alpha = 0.2f)
                         HistoryTimeline.SpanKind.OMITTED -> colors.tertiary.copy(alpha = 0.3f)
                         HistoryTimeline.SpanKind.OUTSIDE -> colors.onSurfaceVariant.copy(alpha = 0.35f)
                     }
                     drawRect(color, topLeft = Offset(left, barTop), size = Size(width, barHeight))
                     if (gap.kind == HistoryTimeline.SpanKind.NOT_RECORDED) hatch(left, barTop, width, barHeight, color)
                 }
+                val notLoadedColor = colors.onSurfaceVariant.copy(alpha = 0.2f)
+                view.coverage.notLoaded.forEach { (start, end) ->
+                    val left = x(start)
+                    val width = (x(end) - left).coerceAtLeast(1f)
+                    // The highlighted aircraft's spans already shade it
+                    if (view.aircraftDay == null) drawRect(notLoadedColor, topLeft = Offset(left, barTop), size = Size(width, barHeight))
+                    hatch(left, barTop, width, barHeight, notLoadedColor)
+                }
+                // A single aircraft's own bars would cover all of it
+                if (view.aircraftDay == null || view.aircraftCount > 1) {
+                    val coverageColor = colors.primary.copy(alpha = 0.35f)
+                    view.coverage.stretches.forEach { (start, end) ->
+                        val left = x(start)
+                        drawRoundRect(
+                            color = coverageColor,
+                            topLeft = Offset(left, barTop),
+                            size = Size((x(end) - left).coerceAtLeast(2f), barHeight),
+                            cornerRadius = CornerRadius(barHeight / 4),
+                        )
+                    }
+                    view.coverage.sightings.forEach { time ->
+                        val at = x(time)
+                        drawLine(coverageColor, Offset(at, barTop), Offset(at, barTop + barHeight), strokeWidth = 2.dp.toPx())
+                    }
+                }
+                val aircraftDay = view.aircraftDay
                 var labelsEnd = Float.NEGATIVE_INFINITY
-                day.stretches.forEach { stretch ->
+                aircraftDay?.stretches?.forEach { stretch ->
                     val left = x(stretch.start)
                     val width = (x(stretch.end) - left).coerceAtLeast(2f)
                     drawRoundRect(
@@ -314,7 +396,7 @@ private fun HistoryDayTimeline(
                         labelsEnd = labelX + text.size.width
                     }
                 }
-                day.sightings.forEach { sighting ->
+                aircraftDay?.sightings?.forEach { sighting ->
                     val at = x(sighting.observedAt)
                     drawLine(colors.primary, Offset(at, barTop), Offset(at, barTop + barHeight), strokeWidth = 2.dp.toPx())
                 }
@@ -342,8 +424,8 @@ private fun HourLabels(view: NativeMapViewModel.HistoryView, style: TextStyle, f
         val day = view.day
         val span = (day.end - day.start).toFloat()
         (0..4).forEach { index ->
-            val time = if (index == 4) day.end else day.date.atTime(index * 6, 0).atZone(view.timeline.zone).toInstant().toEpochMilli()
-            val label = if (index == 4) formats.endOfDay else Instant.ofEpochMilli(time).atZone(view.timeline.zone).format(formats.hour)
+            val time = if (index == 4) day.end else day.date.atTime(index * 6, 0).atZone(view.zone).toInstant().toEpochMilli()
+            val label = if (index == 4) formats.endOfDay else Instant.ofEpochMilli(time).atZone(view.zone).format(formats.hour)
             val text = measurer.measure(label, style = style.copy(color = color))
             val x = ((time - day.start) / span * size.width - text.size.width / 2f)
                 .coerceIn(0f, (size.width - text.size.width).coerceAtLeast(0f))

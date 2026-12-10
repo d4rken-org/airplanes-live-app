@@ -568,6 +568,16 @@
     <string name="map_status_connection_problem">Connection problem, positions may be outdated</string>
     <string name="map_status_positions_outdated">Positions may be outdated</string>
     <string name="map_history_action">History</string>
+    <!-- History chip on the selected aircraft's sheet when pinned aircraft are replayed along with it, %d pinned besides the selection -->
+    <plurals name="map_history_action_pinned">
+        <item quantity="one">History +%d pinned</item>
+        <item quantity="other">History +%d pinned</item>
+    </plurals>
+    <!-- Button above the map while nothing is selected: replays the %d pinned aircraft -->
+    <plurals name="map_history_pinned_action">
+        <item quantity="one">History of %d pinned</item>
+        <item quantity="other">History of %d pinned</item>
+    </plurals>
     <string name="map_history_loading">Loading the history</string>
     <string name="map_history_failed">Could not load the history</string>
     <string name="map_history_no_access">The history is part of Pro</string>
@@ -584,8 +594,14 @@
     <string name="map_history_timeline">Time of day</string>
     <string name="map_history_not_seen">Not seen at this time</string>
     <string name="map_history_not_recorded">Nothing was recorded at this time</string>
+    <string name="map_history_not_loaded">This hour is still loading</string>
     <string name="map_history_omitted">Too far back to keep on this device</string>
     <string name="map_history_estimated">Speed and track estimated from positions</string>
+    <string name="map_history_retry">Retry loading the history</string>
+    <string name="map_history_buffering">Loading this part of the history</string>
+    <string name="map_history_reduced_detail">Tracks simplified, too many to draw in full</string>
+    <string name="map_history_airborne_only">Airborne aircraft only</string>
+    <string name="map_history_full_flight_action">Full flight</string>
     <!-- Time zone of the flight history time, when it is UTC itself -->
     <string name="map_history_zone_utc">UTC</string>
     <!-- Time zone of the flight history time as an offset from UTC, %1$s is e.g. "+02:00" -->
@@ -1293,6 +1309,7 @@
     <string name="watch_details_hour_select_action">Show the aircraft of an hour</string>
     <string name="watch_details_hour_replay_hint">Tap an hour to replay it on the map.</string>
     <string name="watch_details_hour_replay_action">Replay an hour on the map</string>
+    <string name="watch_details_hour_replay_all_action">Replay all</string>
     <string name="watch_details_hour_range_x">%1$s %2$s–%3$s</string>
     <string name="watch_details_hour_previous_action">Previous hour</string>
     <string name="watch_details_hour_next_action">Next hour</string>

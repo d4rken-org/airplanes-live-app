@@ -236,6 +236,7 @@ fun WatchDetailsSheetHost(
                 onCloseHour = vm::clearHourSelection,
                 onRetryHour = vm::retryHourAircraft,
                 onHourAircraftClick = vm::showHourAircraft,
+                onReplayAllHour = vm::replayAll,
                 onCopy = copyToClipboard,
             )
             SheetActionsAnchor(sheetState = sheetState, label = watchTitle(currentState), onDismiss = { vm.navUp() })
@@ -320,6 +321,7 @@ internal fun WatchDetailsContent(
     onCloseHour: () -> Unit = {},
     onRetryHour: () -> Unit = {},
     onHourAircraftClick: (HourAircraft) -> Unit = {},
+    onReplayAllHour: () -> Unit = {},
     onCopy: (String) -> Unit = {},
 ) {
     val now = state.now
@@ -412,6 +414,7 @@ internal fun WatchDetailsContent(
                 onClose = onCloseHour,
                 onRetry = onRetryHour,
                 onAircraftClick = onHourAircraftClick,
+                onReplayAll = onReplayAllHour,
             ),
             modifier = SectionPadding.padding(top = 16.dp),
         )
@@ -937,6 +940,7 @@ private class HourCallbacks(
     val onClose: () -> Unit,
     val onRetry: () -> Unit,
     val onAircraftClick: (HourAircraft) -> Unit,
+    val onReplayAll: () -> Unit,
 )
 
 private fun isSeen(slot: WatchActivityGrid.Slot): Boolean = slot.state == WatchActivityGrid.State.ACTIVE
@@ -949,7 +953,13 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
     val activity = state.activityState
     Column(modifier = modifier) {
         SectionTitle(stringResource(R.string.watch_details_activity_title))
-        if (selection != null && selection.selected.isEmpty()) Caption(stringResource(R.string.watch_details_hour_hint))
+        if (selection != null && selection.selected.isEmpty()) {
+            Caption(
+                stringResource(
+                    if (selection.listsAircraft) R.string.watch_details_hour_hint else R.string.watch_details_hour_replay_hint
+                )
+            )
+        }
         if (replay && activity is ChartState.Ready && activity.data.days.any { day -> day.slots.any(::isSeen) }) {
             Caption(stringResource(R.string.watch_details_hour_replay_hint))
         }
@@ -998,7 +1008,7 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
             )
         }
 
-        if (selection != null && selection.aircraft != null) {
+        if (selection != null && selection.selected.isNotEmpty()) {
             HourAircraftSection(
                 selection = selection,
                 grid = grid,
@@ -1007,6 +1017,7 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
                 onClose = hours.onClose,
                 onRetry = hours.onRetry,
                 onAircraftClick = hours.onAircraftClick,
+                onReplayAll = hours.onReplayAll,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),

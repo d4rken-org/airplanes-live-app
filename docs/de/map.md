@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: ee619c2ff08bbacb
+source_hash: d09990af8f43d715
 ---
 # Karte
 {: #map }
@@ -78,6 +78,12 @@ Den Grundstil der Karte legst du unter **Einstellungen** › **Karte** › **Kar
 {: #history }
 
 **Verlauf** spielt ab, wo ein Flugzeug in den letzten 7 Tagen geflogen ist. Blättere mit **Vorheriger Tag** und **Nächster Tag** durch die Tage, ziehe den Schieberegler **Tageszeit** oder tippe auf **Abspielen** und wähle eine Wiedergabegeschwindigkeit.
+
+Sind Flugzeuge angeheftet, heißt die Schaltfläche des ausgewählten Flugzeugs **Verlauf +N angeheftet** und spielt die angehefteten Flugzeuge mit ab. Ist nichts ausgewählt, spielt **Verlauf von N angehefteten** auf der Karte nur die angehefteten ab. Das ausgewählte Flugzeug ist zu Beginn hervorgehoben. Tippe auf ein anderes Flugzeug, um stattdessen dieses hervorzuheben, oder tippe auf die Karte, um die Hervorhebung aufzuheben. Ohne Hervorhebung zeigt jede Spur ihre Höhenfarben; ist eines hervorgehoben, werden die anderen Spuren grau. Ein Verlauf, der aus einem Alarm oder einer Stunde einer Beobachtung geöffnet wird, zeigt nur dieses Flugzeug.
+
+Der Verlauf lädt Stunde für Stunde. Teile des Tages, die noch laden, erscheinen auf der Zeitleiste schraffiert, und wenn das Laden fehlschlägt, erscheint eine Schaltfläche für einen neuen Versuch. Bei sehr vielen Flugzeugen werden die Spuren vereinfacht, und die Wiedergabe zeigt „Spuren vereinfacht, zu viele für eine vollständige Darstellung“.
+
+Um alle Flugzeuge im Bereich einer Standortbeobachtung abzuspielen, siehe [Details einer Beobachtung](/de/watchlist#details).
 
 Der Verlauf gehört zur Pro-Stufe. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro).
 

@@ -768,6 +768,14 @@
     <string name="map_status_allowance_used_up">Límite diario de datos de aeronaves alcanzado, se restablece %1$s</string>
     <string name="map_status_positions_outdated">Las posiciones pueden estar desactualizadas</string>
     <string name="map_history_action">Historial</string>
+    <plurals name="map_history_action_pinned">
+        <item quantity="one">Historial +%d fijada</item>
+        <item quantity="other">Historial +%d fijadas</item>
+    </plurals>
+    <plurals name="map_history_pinned_action">
+        <item quantity="one">Historial de %d fijada</item>
+        <item quantity="other">Historial de %d fijadas</item>
+    </plurals>
     <string name="map_history_loading">Cargando el historial</string>
     <string name="map_history_failed">No se pudo cargar el historial</string>
     <string name="map_history_no_access">El historial forma parte de Pro</string>
@@ -784,8 +792,14 @@
     <string name="map_history_timeline">Hora del día</string>
     <string name="map_history_not_seen">No visto a esta hora</string>
     <string name="map_history_not_recorded">No se registró nada a esta hora</string>
+    <string name="map_history_not_loaded">Esta hora aún se está cargando</string>
     <string name="map_history_omitted">Demasiado antiguo para guardarlo en este dispositivo</string>
     <string name="map_history_estimated">Velocidad y trayectoria estimadas a partir de las posiciones</string>
+    <string name="map_history_retry">Reintentar cargar el historial</string>
+    <string name="map_history_buffering">Cargando esta parte del historial</string>
+    <string name="map_history_reduced_detail">Trayectorias simplificadas, son demasiadas para dibujarlas completas</string>
+    <string name="map_history_airborne_only">Solo aeronaves en vuelo</string>
+    <string name="map_history_full_flight_action">Vuelo completo</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
     <string name="map_history_time_in_zone_x">%1$s %2$s</string>
@@ -1191,6 +1205,7 @@
     <string name="watch_details_hour_select_action">Mostrar las aeronaves de una hora</string>
     <string name="watch_details_hour_replay_hint">Toca una hora para reproducirla en el mapa.</string>
     <string name="watch_details_hour_replay_action">Reproducir una hora en el mapa</string>
+    <string name="watch_details_hour_replay_all_action">Reproducir todas</string>
     <string name="watch_details_hour_range_x">%1$s %2$s–%3$s</string>
     <string name="watch_details_hour_previous_action">Hora anterior</string>
     <string name="watch_details_hour_next_action">Hora siguiente</string>

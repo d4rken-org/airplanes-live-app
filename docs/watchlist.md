@@ -73,6 +73,8 @@ Tap a watch to see:
 - **Peak aircraft per hour, 30 days**: for squawk and location watches, one column per day with the most aircraft the server counted in any hour of that day. The busiest hour of the 30 days is shown above the chart.
 - **Area**: for location watches, the center, radius and altitude range. Tap **Edit** to change them.
 
+For a location watch, tap an hour in **Activity, last 7 days**, then **Replay all**. The map opens at that hour and replays every aircraft that flew inside the watch's circle on that day. The replay says "Airborne aircraft only": aircraft parked in the area aren't replayed. Tap an aircraft to highlight it, then **Full flight** shows its whole flight, also outside the circle. Back returns to the area replay at the same time. **Replay all** is part of the Pro tier. See [Free and Pro](/getting-started#free-and-pro).
+
 The **More** menu has **Edit note**, **Edit area** for location watches, and **Delete watch**.
 
 ## Limits

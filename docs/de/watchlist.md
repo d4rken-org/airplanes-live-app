@@ -4,7 +4,7 @@ description: "Beobachte Flugzeuge, Flüge, Squawk-Codes und Bereiche und erhalte
 permalink: /de/watchlist
 translation_key: watchlist
 lang: de
-source_hash: 633654381b442165
+source_hash: 680ac8c50f95e2b7
 ---
 # Merkliste und Alarme
 {: #watchlist }
@@ -73,6 +73,8 @@ Tippe auf eine Beobachtung, um Folgendes zu sehen:
 - **Aktivität, letzte 7 Tage**: ein stündliches Raster, wann die Beobachtung etwas gesehen hat.
 - **Höchstzahl an Flugzeugen pro Stunde, 30 Tage**: bei Squawk- und Standortbeobachtungen eine Säule pro Tag mit den meisten Flugzeugen, die der Server in einer Stunde dieses Tages gezählt hat. Über dem Diagramm steht die stärkste Stunde der 30 Tage.
 - **Bereich**: bei Standortbeobachtungen Mittelpunkt, Radius und Höhenbereich. Tippe auf **Bearbeiten**, um sie zu ändern.
+
+Tippe bei einer Standortbeobachtung auf eine Stunde in **Aktivität, letzte 7 Tage** und dann auf **Alle abspielen**. Die Karte öffnet sich zu dieser Stunde und spielt alle Flugzeuge ab, die an diesem Tag innerhalb des Kreises der Beobachtung geflogen sind. Die Wiedergabe zeigt „Nur Flugzeuge in der Luft“: Im Bereich geparkte Flugzeuge werden nicht abgespielt. Tippe auf ein Flugzeug, um es hervorzuheben; **Ganzer Flug** zeigt dann seinen ganzen Flug, auch außerhalb des Kreises. Zurück führt zur Wiedergabe des Bereichs zur selben Zeit zurück. **Alle abspielen** gehört zur Pro-Stufe. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro).
 
 Das Menü **Mehr** enthält **Notiz bearbeiten**, **Bereich bearbeiten** für Standortbeobachtungen und **Beobachtung löschen**.
 

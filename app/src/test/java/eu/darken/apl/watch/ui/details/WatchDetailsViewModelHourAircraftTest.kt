@@ -367,6 +367,10 @@ class WatchDetailsViewModelHourAircraftTest {
         every { maxLocationWatchRadiusKm } returns 25
         every { hasAircraftHistory } returns false
         every { offersAircraftHistory } returns false
+        every { hasHistoryTracks } returns false
+        every { offersHistoryTracks } returns false
+        every { hasHistoryAreaTracks } returns false
+        every { offersHistoryAreaTracks } returns false
     }
 
     private fun slot(vararg hours: Instant, state: WatchActivityGrid.State = WatchActivityGrid.State.ACTIVE) =

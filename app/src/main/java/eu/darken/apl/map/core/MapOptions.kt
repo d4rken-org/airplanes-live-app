@@ -29,6 +29,11 @@ data class MapOptions(
      * live, or at the position closest to it. Says so when the history can't be shown. The website gets no history.
      */
     val replayWindow: ReplayWindow? = null,
+    /**
+     * Replays a location watch's area on the local day of [AreaReplay.at], keeping what the map selected and
+     * pinned. The website gets no history.
+     */
+    val areaReplay: AreaReplay? = null,
 ) : Parcelable {
 
     /** Server epoch ms, `[from, until)`. */
@@ -37,6 +42,26 @@ data class MapOptions(
     data class ReplayWindow(
         val from: Long,
         val until: Long,
+    ) : Parcelable
+
+    /**
+     * [hours] are the picked UTC hours (epoch ms), two for the repeated hour of a clock change; the replay opens at
+     * [at], one of them. The watch fields identify the server watch and revision the hours belong to, [zone] is the
+     * zone id whose local day is replayed, and the circle is that revision's area.
+     */
+    @Parcelize
+    @Serializable
+    data class AreaReplay(
+        val hours: List<Long>,
+        val at: Long,
+        val localId: String,
+        val serverWatchId: String,
+        val revision: Long,
+        val installationId: String,
+        val zone: String,
+        val latitude: Double,
+        val longitude: Double,
+        val radiusMeters: Float,
     ) : Parcelable
 
     @Parcelize

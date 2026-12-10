@@ -78,6 +78,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -181,6 +182,8 @@ internal fun AircraftDetailsSheetContent(
     onCopy: ((String) -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
     heightAboveAirport: HeightAboveAirport? = null,
+    /** Opens the replayed aircraft's whole flight, null where there is none to open. */
+    onFullFlight: (() -> Unit)? = null,
 ) {
     val openingDrag = rememberSheetOpeningDrag(progress)
     var explained by remember(details.hex) { mutableStateOf<ExplainedSection?>(null) }
@@ -231,6 +234,7 @@ internal fun AircraftDetailsSheetContent(
                 serverNow = serverNow,
                 onAirportClick = onAirportClick,
                 onSquawkExplain = { explained = ExplainedSection.SQUAWK },
+                onFullFlight = onFullFlight,
             )
         }
 
@@ -664,6 +668,7 @@ private fun AircraftGlance(
     serverNow: () -> Long = System::currentTimeMillis,
     onAirportClick: ((Airport) -> Unit)? = null,
     onSquawkExplain: (() -> Unit)? = null,
+    onFullFlight: (() -> Unit)? = null,
 ) {
     val currentProgress by rememberUpdatedState(progress)
     // Gone once the text has dropped below the photo, the labelled actions below the glance take over
@@ -732,6 +737,8 @@ private fun AircraftGlance(
             details.operator?.let { GlanceOwnerLine(it) }
             glanceRegistrationCountry(details.registration.takeIf { it != headline }, details.country, flag)
                 ?.let { GlanceOwnerLine(it.visible, spoken = it.spoken) }
+            // In the glance, a replay keeps the sheet at its peek
+            onFullFlight?.let { FullFlightChip(onClick = it) }
         },
         status = {
             GlanceStatus(
@@ -750,6 +757,21 @@ private fun AircraftGlance(
                     modifier = Modifier.graphicsLayer { alpha = 1f - actionFade() },
                 )
             }
+        },
+    )
+}
+
+@Composable
+private fun FullFlightChip(onClick: () -> Unit) {
+    AssistChip(
+        onClick = onClick,
+        label = { Text(stringResource(R.string.map_history_full_flight_action)) },
+        leadingIcon = {
+            Icon(
+                Icons.TwoTone.History,
+                contentDescription = null,
+                modifier = Modifier.size(AssistChipDefaults.IconSize),
+            )
         },
     )
 }
@@ -1033,6 +1055,8 @@ internal fun SheetFloatingActions(
     modifier: Modifier = Modifier,
     /** Null when there is no history to offer. */
     history: NativeMapViewModel.HistoryAction? = null,
+    /** Pinned aircraft the history replays along. */
+    historyPinned: Int = 0,
     onHistory: () -> Unit = {},
     /** Null when there is nothing to center on. */
     onCenter: (() -> Unit)? = null,
@@ -1053,7 +1077,11 @@ internal fun SheetFloatingActions(
                 compact = compact && !locked,
                 modifier = Modifier.fading(mapFade),
             ) {
-                val label = stringResource(R.string.map_history_action)
+                val label = if (historyPinned > 0) {
+                    pluralStringResource(R.plurals.map_history_action_pinned, historyPinned, historyPinned)
+                } else {
+                    stringResource(R.string.map_history_action)
+                }
                 if (history == NativeMapViewModel.HistoryAction.LOADING) {
                     CircularProgressIndicator(
                         modifier = Modifier
@@ -1185,10 +1213,12 @@ internal fun FollowToggle(
     compact: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Surface(
         checked = follow,
         onCheckedChange = { onToggle() },
+        enabled = enabled,
         shape = CircleShape,
         color = if (follow) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = if (follow) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,

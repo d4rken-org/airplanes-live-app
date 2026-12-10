@@ -181,7 +181,12 @@ fun NativeMapScreenHost(
     val mapWatches by vm.mapWatches.collectAsStateWithLifecycle()
     val watchZones by vm.watchZones.collectAsStateWithLifecycle()
     val watchMatches by vm.selectedWatchMatches.collectAsStateWithLifecycle()
+    val historyOpening by vm.historyOpening.collectAsStateWithLifecycle()
     val inHistory by remember { derivedStateOf { historyView.value != null } }
+    // The history's sheet describes its highlighted aircraft, without one it is hidden
+    val historyHighlighted by remember { derivedStateOf { historyView.value?.hex != null } }
+    // An aircraft highlighted in an area replay can be opened on its own
+    val fullFlightOffered by remember { derivedStateOf { historyView.value?.fullFlightOffered == true } }
     val updateNotice = rememberUpdateRequiredNotice()
     val areaDraft by vm.areaDraft.collectAsStateWithLifecycle()
     val areaMaxRadiusKm by vm.areaMaxRadiusKm.collectAsStateWithLifecycle()
@@ -297,16 +302,16 @@ fun NativeMapScreenHost(
                         followJump?.cancel()
                         historyLayout.fit?.cancel()
                         historyLayout.fit = scope.launch {
-                            // Once the date bar, the timeline and the resting sheet are laid out
+                            // Once the date bar, the timeline and the sheet, resting or hidden, are laid out
                             withTimeoutOrNull(HISTORY_FIT_WAIT) {
                                 snapshotFlow {
-                                    historyLayout.ready && sheetState.currentValue == SheetValue.PartiallyExpanded &&
-                                            sheetState.targetValue == SheetValue.PartiallyExpanded
+                                    val rest = if (historyHighlighted) SheetValue.PartiallyExpanded else SheetValue.Hidden
+                                    historyLayout.ready && sheetState.currentValue == rest && sheetState.targetValue == rest
                                 }.first { it }
                             }
                             withFrameNanos { }
-                            // Closed or opened again meanwhile, these bounds belong to another history
-                            if (!vm.isShowing(event.aroundHistory)) return@launch
+                            // Closed, opened again, fit again or touched meanwhile: these bounds are out of date
+                            if (!vm.isFitCurrent(event)) return@launch
                             controller.fitBounds(
                                 event.south,
                                 event.west,
@@ -333,6 +338,9 @@ fun NativeMapScreenHost(
                             NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED -> R.string.map_history_limit_reached
                             NativeMapEvents.HistoryUnavailable.Reason.UPDATE_REQUIRED -> R.string.map_history_update_required
                             NativeMapEvents.HistoryUnavailable.Reason.FAILED -> R.string.map_history_failed
+                            NativeMapEvents.HistoryUnavailable.Reason.WATCH_CHANGED -> R.string.watch_details_hour_changed
+                            NativeMapEvents.HistoryUnavailable.Reason.WATCH_UNAVAILABLE -> R.string.watch_details_hour_not_available
+                            NativeMapEvents.HistoryUnavailable.Reason.OUT_OF_RANGE -> R.string.watch_details_hour_out_of_range
                         }
                         snackbarHostState.showSnackbar(context.getString(text))
                     }
@@ -396,7 +404,8 @@ fun NativeMapScreenHost(
     val details = remember {
         derivedStateOf {
             val freshDetails = fullState.value?.details
-            val last = lastDetails
+            // A replay's sheet never shows what the live map left, nor the other way round
+            val last = lastDetails?.takeIf { it.isHistorical == inHistory }
             when {
                 freshDetails == null -> last
                 freshDetails.isPartial && last?.let {
@@ -431,6 +440,8 @@ fun NativeMapScreenHost(
     }
     val airportInSheet by remember {
         derivedStateOf {
+            // A replay's sheet is its highlighted aircraft's; the airport selection waits for the live map
+            if (inHistory) return@derivedStateOf false
             when (state?.selection) {
                 is NativeMapViewModel.Selected.Airport -> true
                 is NativeMapViewModel.Selected.Aircraft -> false
@@ -469,13 +480,14 @@ fun NativeMapScreenHost(
     }
     // Back belongs to a sheet opened over the map, also before it has drawn its own window
     val coveredBySheet = LocalCoveredBySheet.current
-    BackHandler(enabled = selection != null && !inHistory && !coveredBySheet) { vm.onBack() }
+    BackHandler(enabled = selection != null && !inHistory && !historyOpening && !coveredBySheet) { vm.onBack() }
     // Registered later, so it goes first: back collapses an expanded sheet before it closes
     BackHandler(enabled = selection != null && sheetState.currentValue == SheetValue.Expanded && !coveredBySheet) {
         scope.launch { sheetState.partialExpand() }
     }
-    // Registered later, so it goes first: back from the history is back to the live map
-    BackHandler(enabled = inHistory && !coveredBySheet) { vm.closeHistory() }
+    // Registered later, so it goes first: back from the history is back to the live map, or from a Full flight to its
+    // area. While a history opens it stops only that, the selection stays
+    BackHandler(enabled = (inHistory || historyOpening) && !coveredBySheet) { vm.historyBack() }
     // Large enough, the list stays beside the map instead of covering it. A phone in landscape is wide enough,
     // but the map beside the list would be a strip under the app bar.
     val configuration = LocalConfiguration.current
@@ -547,12 +559,17 @@ fun NativeMapScreenHost(
     SideEffect { followInsetPx = restingSheetInset }
     // Set while a sheet opened over the map, e.g. the watch details, stands in for the aircraft's sheet: whether to expand it again
     var restoreExpanded by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    // In the history the sheet follows the highlight, not the selection
+    val sheetWanted = if (inHistory) historyHighlighted else selection != null
+    val currentSheetWanted by rememberUpdatedState(sheetWanted)
     // The peek grows while the details load, each change cancels the running settle, so every change settles again
-    LaunchedEffect(selection, peekPx, coveredBySheet) {
-        if (selection == null) {
+    LaunchedEffect(selection, sheetWanted, peekPx, coveredBySheet) {
+        if (!sheetWanted) {
             sheetState.hide()
-            lastDetails = null
-            lastAirport = null
+            if (selection == null) {
+                lastDetails = null
+                lastAirport = null
+            }
         } else if (!coveredBySheet && restoreExpanded == null && sheetState.targetValue != SheetValue.Expanded) {
             // The sheet needs its content laid out before it can peek
             withFrameNanos { }
@@ -577,6 +594,8 @@ fun NativeMapScreenHost(
         restoreExpanded = null
         // Requested since, the request places the sheet
         if (sheetRequests.holds(selection)) return@LaunchedEffect
+        // As the settling decides: a replay without a highlight shows no sheet
+        if (!currentSheetWanted) return@LaunchedEffect
         if (expand) sheetState.expand() else sheetState.partialExpand()
     }
     // After each composition: a request applies once its selection is shown, whether the event or the state came first
@@ -639,7 +658,8 @@ fun NativeMapScreenHost(
             sheetShown = true
             return@LaunchedEffect
         }
-        if (sheetShown && restoreExpanded == null && vm.state.value?.selection != null) vm.deselect()
+        // Hidden by the history's cleared highlight, the selection waits for the live map
+        if (sheetShown && restoreExpanded == null && !inHistory && vm.state.value?.selection != null) vm.deselect()
         sheetShown = false
     }
     // Decided here and not in the lazy item: the sheet lays that out also while collapsed or covered
@@ -729,6 +749,13 @@ fun NativeMapScreenHost(
             } else {
                 0
             }
+            val pinnedHistory = state?.pinnedHistory?.takeIf {
+                selection == null && !inHistory && !listOverlaid && !coveredBySheet && areaDraft == null
+            }
+            // Until the button is measured, about the height of its pill
+            var pinnedHistoryHeight by remember { mutableIntStateOf(with(density) { 40.dp.roundToPx() }) }
+            // Where the floating actions sit above a resting sheet, the button sits above the map's bottom
+            val pinnedHistorySpace = if (pinnedHistory != null) pinnedHistoryHeight + with(density) { 12.dp.roundToPx() } else 0
 
             val listActions = remember(vm, listDocked) {
                 MapListActions(
@@ -834,6 +861,11 @@ fun NativeMapScreenHost(
                             watchMatches = watchMatches.takeIf { !inHistory }.orEmpty(),
                             onOpenWatch = vm::openWatch,
                             onAirportClick = { vm.showAirport(it, controller.camera()) },
+                            onFullFlight = if (fullFlightOffered) {
+                                { vm.openFullFlight(controller.camera()) }
+                            } else {
+                                null
+                            },
                             onTypeClick = vm::searchForType,
                             onAirlineClick = vm::searchForAirline,
                             onSquawkClick = vm::searchForSquawk,
@@ -889,7 +921,8 @@ fun NativeMapScreenHost(
                                 followInset = { followInsetPx },
                                 myLocation = current.myLocation,
                                 lastSeen = current.lastSeenMark,
-                                airport = airportSheet.value?.best,
+                                // Like the airport sheet, the selected airport shows on the live map only
+                                airport = airportSheet.value?.best?.takeIf { !inHistory },
                                 area = areaDraft?.let { draft ->
                                     areaRadius?.let { AreaCircle(draft.latitude, draft.longitude, it) }
                                 },
@@ -905,7 +938,10 @@ fun NativeMapScreenHost(
                                 onMapTapped = vm::onMapTapped,
                                 onMapLongPressed = vm::onMapLongPressed,
                                 onCreditsChanged = { url, credits -> mapCredits = url to credits },
-                                onMapTouched = SeenMapCredits.process::markDisplayedSeen,
+                                onMapTouched = {
+                                    SeenMapCredits.process.markDisplayedSeen()
+                                    vm.onMapTouched()
+                                },
                                 modifier = Modifier.fillMaxSize(),
                             )
                         }
@@ -931,6 +967,7 @@ fun NativeMapScreenHost(
                         } else {
                             mapSize.height.toFloat()
                         }.coerceAtMost((mapSize.height - areaCoveredPx).toFloat())
+                            .coerceAtMost((mapSize.height - pinnedHistorySpace).toFloat())
                         historyLayout.mapHeight = mapSize.height
                         historyLayout.coveredBottom = sheetTop
                             ?.let { (mapSize.height - (it - floatingActionsSpace - historyBarSpace)).roundToInt() }
@@ -1034,6 +1071,7 @@ fun NativeMapScreenHost(
                                         ?.let { (it - floatingActionsSpace - historyBarSpace).coerceAtMost(mapSize.height.toFloat()) }
                                         ?: mapSize.height.toFloat()
                                     ).coerceAtMost((mapSize.height - areaCoveredPx).toFloat())
+                                .coerceAtMost((mapSize.height - pinnedHistorySpace).toFloat())
                             val statusRoom = with(density) { (statusBottomPx - insetTopPx).toDp() }
                             // 0 while neither the status nor the update card shows
                             var statusHeightPx by remember { mutableIntStateOf(0) }
@@ -1117,6 +1155,7 @@ fun NativeMapScreenHost(
                                     onTogglePlaying = vm::toggleHistoryPlaying,
                                     onCycleSpeed = vm::cycleHistorySpeed,
                                     onToggleFollow = vm::toggleFollow,
+                                    onRetry = vm::retryHistory,
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(horizontal = 12.dp)
@@ -1127,6 +1166,18 @@ fun NativeMapScreenHost(
                                             val bottom = sheetTop - floatingActionsSpace - with(density) { 8.dp.roundToPx() }
                                             IntOffset(0, -(mapSize.height - bottom).roundToInt())
                                         },
+                                )
+                            }
+
+                            if (pinnedHistory != null) {
+                                PinnedHistoryButton(
+                                    action = pinnedHistory,
+                                    count = state?.pinnedCount ?: 0,
+                                    onClick = vm::openPinnedHistory,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(12.dp)
+                                        .onSizeChanged { pinnedHistoryHeight = it.height },
                                 )
                             }
 
@@ -1194,6 +1245,7 @@ fun NativeMapScreenHost(
                         },
                         onClose = { vm.deselect() },
                         history = state?.historyAction.takeIf { !airportSelected },
+                        historyPinned = state?.historyPinned ?: 0,
                         onHistory = { vm.openHistory() },
                         onCenter = if (airportSelected && airportSheet.value?.display?.hasPosition == true) {
                             vm::centerOnAirport
@@ -1329,6 +1381,8 @@ private data class ScreenState(
     val pinned: List<AircraftHex>,
     val isolating: Boolean,
     val historyAction: NativeMapViewModel.HistoryAction?,
+    val historyPinned: Int,
+    val pinnedHistory: NativeMapViewModel.HistoryAction?,
     val lastSeenMark: NativeMapViewModel.LastSeenMark?,
 ) {
     val selectedHex: AircraftHex? get() = (selection as? NativeMapViewModel.Selected.Aircraft)?.hex
@@ -1347,6 +1401,8 @@ private data class ScreenState(
         pinned = state.pinned,
         isolating = state.isolating,
         historyAction = state.historyAction,
+        historyPinned = state.historyPinned,
+        pinnedHistory = state.pinnedHistory,
         lastSeenMark = state.lastSeenMark,
     )
 }
@@ -1439,6 +1495,7 @@ private val NativeMapViewModel.HistoryNote.textRes: Int
     get() = when (this) {
         NativeMapViewModel.HistoryNote.NOT_SEEN -> R.string.map_history_not_seen
         NativeMapViewModel.HistoryNote.NOT_RECORDED -> R.string.map_history_not_recorded
+        NativeMapViewModel.HistoryNote.NOT_LOADED -> R.string.map_history_not_loaded
         NativeMapViewModel.HistoryNote.OMITTED -> R.string.map_history_omitted
         NativeMapViewModel.HistoryNote.ESTIMATED -> R.string.map_history_estimated
     }

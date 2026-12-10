@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: ee619c2ff08bbacb
+source_hash: d09990af8f43d715
 ---
 # Mapa
 {: #map }
@@ -78,6 +78,12 @@ El estilo base del mapa se elige en **Configuración** › **Mapa** › **Estilo
 {: #history }
 
 **Historial** reproduce por dónde voló una aeronave durante los últimos 7 días. Avanza por los días con **Día anterior** y **Día siguiente**, arrastra el control **Hora del día** o toca **Reproducir** y elige una velocidad de reproducción.
+
+Con aeronaves fijadas, el botón de la aeronave seleccionada dice **Historial +N fijadas** y reproduce las aeronaves fijadas junto con ella. Sin nada seleccionado, **Historial de N fijadas** en el mapa reproduce solo las fijadas. La aeronave seleccionada empieza resaltada. Toca otra aeronave para resaltarla en su lugar, o toca el mapa para quitar el resaltado. Sin nada resaltado, cada trayectoria muestra sus colores de altitud; con una resaltada, las demás trayectorias se vuelven grises. El historial que se abre desde una alerta o desde una hora de un seguimiento muestra solo esa aeronave.
+
+El historial se carga hora a hora. Las partes del día que aún se están cargando aparecen rayadas en la línea de tiempo, y si la carga falla aparece un botón para reintentarlo. Con muchísimas aeronaves, las trayectorias se simplifican y la reproducción indica "Trayectorias simplificadas, son demasiadas para dibujarlas completas".
+
+Para reproducir todas las aeronaves del área de un seguimiento de ubicación, consulta [Detalles del seguimiento](/es/watchlist#details).
 
 El historial forma parte del plan Pro. Consulta [Gratis y Pro](/es/getting-started#free-and-pro).
 

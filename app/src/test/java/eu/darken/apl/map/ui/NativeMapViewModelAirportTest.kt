@@ -245,6 +245,9 @@ class NativeMapViewModelAirportTest : BaseTest() {
         monotonicClock = object : MonotonicClock {
             override fun elapsed(): Long = 0L
         },
+        aircraftSources = mockk(relaxed = true),
+        watchAreaSources = mockk(relaxed = true),
+        requestCoordinator = mockk(relaxed = true),
         serverStatusTracker = mockk<ServerStatusTracker> {
             every { status } returns MutableStateFlow(ServerStatus.Ok)
         },

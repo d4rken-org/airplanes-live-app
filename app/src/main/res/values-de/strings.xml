@@ -781,6 +781,14 @@
     <string name="map_status_connection_problem">Verbindungsproblem, Positionen sind möglicherweise veraltet</string>
     <string name="map_status_positions_outdated">Positionen sind möglicherweise veraltet</string>
     <string name="map_history_action">Verlauf</string>
+    <plurals name="map_history_action_pinned">
+        <item quantity="one">Verlauf +%d angeheftet</item>
+        <item quantity="other">Verlauf +%d angeheftet</item>
+    </plurals>
+    <plurals name="map_history_pinned_action">
+        <item quantity="one">Verlauf von %d angeheftetem</item>
+        <item quantity="other">Verlauf von %d angehefteten</item>
+    </plurals>
     <string name="map_history_loading">Verlauf wird geladen</string>
     <string name="map_history_failed">Verlauf konnte nicht geladen werden</string>
     <string name="map_history_no_access">Der Verlauf gehört zu Pro</string>
@@ -797,8 +805,14 @@
     <string name="map_history_timeline">Tageszeit</string>
     <string name="map_history_not_seen">Zu dieser Zeit nicht gesehen</string>
     <string name="map_history_not_recorded">Zu dieser Zeit wurde nichts aufgezeichnet</string>
+    <string name="map_history_not_loaded">Diese Stunde wird noch geladen</string>
     <string name="map_history_omitted">Zu weit zurückliegend, um es auf diesem Gerät zu speichern</string>
     <string name="map_history_estimated">Geschwindigkeit und Kurs aus den Positionen geschätzt</string>
+    <string name="map_history_retry">Laden des Verlaufs erneut versuchen</string>
+    <string name="map_history_buffering">Dieser Teil des Verlaufs wird geladen</string>
+    <string name="map_history_reduced_detail">Spuren vereinfacht, zu viele für eine vollständige Darstellung</string>
+    <string name="map_history_airborne_only">Nur Flugzeuge in der Luft</string>
+    <string name="map_history_full_flight_action">Ganzer Flug</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
     <string name="map_history_time_in_zone_x">%1$s %2$s</string>
@@ -1176,6 +1190,7 @@
     <string name="watch_details_hour_select_action">Flugzeuge einer Stunde anzeigen</string>
     <string name="watch_details_hour_replay_hint">Tippe auf eine Stunde, um sie auf der Karte abzuspielen.</string>
     <string name="watch_details_hour_replay_action">Eine Stunde auf der Karte abspielen</string>
+    <string name="watch_details_hour_replay_all_action">Alle abspielen</string>
     <string name="watch_details_hour_range_x">%1$s %2$s–%3$s</string>
     <string name="watch_details_hour_previous_action">Vorherige Stunde</string>
     <string name="watch_details_hour_next_action">Nächste Stunde</string>

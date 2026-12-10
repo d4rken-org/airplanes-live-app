@@ -74,6 +74,59 @@ class AccessStateTest : BaseTest() {
     }
 
     @Test
+    fun `track replays are offered with their operations and history replay`() {
+        val state = stateOf(
+            accessResponse(
+                limitsExtra = """, "historyReplay": true""",
+                operations = """["map", "history_aircraft", "history_tracks", "history_area_tracks"]""",
+            )
+        )
+
+        state.hasHistoryTracks shouldBe true
+        state.offersHistoryTracks shouldBe true
+        state.hasHistoryAreaTracks shouldBe true
+        state.offersHistoryAreaTracks shouldBe true
+    }
+
+    @Test
+    fun `track replays are listed but not offered without history replay`() {
+        val state = stateOf(
+            accessResponse(
+                limitsExtra = """, "historyReplay": false""",
+                operations = """["map", "history_tracks", "history_area_tracks"]""",
+            )
+        )
+
+        state.hasHistoryTracks shouldBe true
+        state.offersHistoryTracks shouldBe false
+        state.hasHistoryAreaTracks shouldBe true
+        state.offersHistoryAreaTracks shouldBe false
+    }
+
+    @Test
+    fun `each track replay needs its own operation`() {
+        val byAircraft = stateOf(
+            accessResponse(limitsExtra = """, "historyReplay": true""", operations = """["history_tracks"]""")
+        )
+        byAircraft.offersHistoryTracks shouldBe true
+        byAircraft.hasHistoryAreaTracks shouldBe false
+        byAircraft.offersHistoryAreaTracks shouldBe false
+
+        val area = stateOf(
+            accessResponse(limitsExtra = """, "historyReplay": true""", operations = """["history_area_tracks"]""")
+        )
+        area.hasHistoryTracks shouldBe false
+        area.offersHistoryTracks shouldBe false
+        area.offersHistoryAreaTracks shouldBe true
+
+        val neither = stateOf(
+            accessResponse(limitsExtra = """, "historyReplay": true""", operations = """["history_aircraft"]""")
+        )
+        neither.offersHistoryTracks shouldBe false
+        neither.offersHistoryAreaTracks shouldBe false
+    }
+
+    @Test
     fun `route lookup is not offered without the operation`() {
         val state = stateOf(accessResponse(limitsExtra = "", operations = """["search", "ar", "map", "watches"]"""))
 

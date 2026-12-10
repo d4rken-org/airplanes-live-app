@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
 import androidx.compose.material.icons.twotone.Close
+import androidx.compose.material.icons.twotone.History
 import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -95,8 +96,8 @@ internal fun hourRangeText(context: Context, first: Instant, last: Instant, zone
 }
 
 /**
- * The aircraft that passed the watch in the hour picked in the activity grid, in a card as wide as [grid]'s rows
- * whose caret points at the picked cell.
+ * The hour picked in the activity grid with the aircraft that passed the watch in it, where they are listed, in a card
+ * as wide as [grid]'s rows whose caret points at the picked cell.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -109,8 +110,10 @@ internal fun HourAircraftSection(
     onRetry: () -> Unit,
     onAircraftClick: (HourAircraft) -> Unit,
     modifier: Modifier = Modifier,
+    onReplayAll: () -> Unit = {},
 ) {
-    val aircraftState = selection.aircraft ?: return
+    val aircraftState = selection.aircraft
+    if (aircraftState == null && !selection.replayAll) return
     val first = selection.selected.firstOrNull() ?: return
     val last = selection.selected.last()
     val context = LocalContext.current
@@ -158,9 +161,24 @@ internal fun HourAircraftSection(
                 )
             }
         }
-        HourNote(stringResource(R.string.watch_details_hour_note), icon = true, modifier = Modifier.padding(top = 8.dp))
+        if (selection.replayAll) {
+            TextButton(onClick = onReplayAll, enabled = selection.canReplayAll) {
+                Icon(
+                    imageVector = Icons.TwoTone.History,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.watch_details_hour_replay_all_action))
+            }
+        }
+        if (aircraftState != null) {
+            HourNote(stringResource(R.string.watch_details_hour_note), icon = true, modifier = Modifier.padding(top = 8.dp))
+        }
 
         when (aircraftState) {
+            null -> Unit
+
             is HourAircraftState.Loading -> {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

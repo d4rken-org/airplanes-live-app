@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: ee619c2ff08bbacb
+source_hash: d09990af8f43d715
 ---
 # Carte
 {: #map }
@@ -78,6 +78,12 @@ Le style de base de la carte se règle dans **Paramètres** › **Carte** › **
 {: #history }
 
 **Historique** rejoue les trajets d’un aéronef au cours des 7 derniers jours. Passez d’un jour à l’autre avec **Jour précédent** et **Jour suivant**, faites glisser le curseur **Heure de la journée**, ou appuyez sur **Lecture** et choisissez une vitesse de lecture.
+
+Avec des aéronefs épinglés, le bouton de l’aéronef sélectionné affiche **Historique +N épinglés** et rejoue les aéronefs épinglés avec lui. Sans sélection, **Historique des N épinglés** sur la carte rejoue uniquement les aéronefs épinglés. L’aéronef sélectionné est mis en évidence au départ. Appuyez sur un autre aéronef pour le mettre en évidence à sa place, ou appuyez sur la carte pour retirer la mise en évidence. Sans mise en évidence, chaque trace garde ses couleurs d’altitude ; quand un aéronef est mis en évidence, les autres traces deviennent grises. L’historique ouvert depuis une alerte ou une heure d’une surveillance ne montre que cet aéronef.
+
+L’historique se charge heure par heure. Les parties de la journée encore en chargement apparaissent hachurées sur la frise, et un bouton pour réessayer apparaît quand le chargement échoue. Avec un très grand nombre d’aéronefs, les traces sont simplifiées et la lecture affiche « Traces simplifiées, trop nombreuses pour être affichées en entier ».
+
+Pour rejouer tous les aéronefs de la zone d’une surveillance de position, voir [Détails d’une surveillance](/fr/watchlist#details).
 
 L’historique fait partie du niveau Pro. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro).
 

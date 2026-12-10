@@ -15,13 +15,20 @@ data class TrailGap(val from: TrailPoint, val to: TrailPoint) {
 
     /** The great circle from [from] to [to], a point about every [PATH_STEP_M], as latitude to longitude. */
     fun path(): List<Pair<Double, Double>> {
-        val distance = Spherical.haversineDistanceM(from.latitude, from.longitude, to.latitude, to.longitude)
-        val steps = ceil(distance / PATH_STEP_M).toInt().coerceAtLeast(1)
+        val steps = steps()
         // The ends exactly, so the line meets the trail on both sides
         val between = (1 until steps).map { step ->
             Spherical.intermediate(from.latitude, from.longitude, to.latitude, to.longitude, step.toDouble() / steps)
         }
         return listOf(from.latitude to from.longitude) + between + (to.latitude to to.longitude)
+    }
+
+    /** How many points [path] has, without computing them. */
+    fun pathSize(): Int = steps() + 1
+
+    private fun steps(): Int {
+        val distance = Spherical.haversineDistanceM(from.latitude, from.longitude, to.latitude, to.longitude)
+        return ceil(distance / PATH_STEP_M).toInt().coerceAtLeast(1)
     }
 
     companion object {

@@ -78,6 +78,12 @@ The map's base style is set in **Settings** › **Map** › **Map style**. **Aut
 
 **History** replays where an aircraft flew during the past 7 days. Step through days with **Previous day** and **Next day**, drag the **Time of day** slider, or tap **Play** and pick a playback speed.
 
+With aircraft pinned, the selected aircraft's button reads **History +N pinned** and replays the pinned aircraft along with it. With nothing selected, **History of N pinned** on the map replays just the pinned ones. The selected aircraft starts highlighted. Tap another aircraft to highlight it instead, or tap the map to clear the highlight. With nothing highlighted, every trail shows its altitude colours; with one highlighted, the other trails turn grey. History opened from an alert or a watch's hour shows only that aircraft.
+
+History loads hour by hour. Parts of the day still loading show hatched on the timeline, and a retry button appears when loading fails. With very many aircraft the trails are simplified and the replay says "Tracks simplified, too many to draw in full".
+
+To replay every aircraft in a location watch's area, see [Watch details](/watchlist#details).
+
 History is part of the Pro tier. See [Free and Pro](/getting-started#free-and-pro).
 
 ## Watch an area

@@ -159,6 +159,40 @@ class MapOptionsTest : BaseTest() {
             options.createUrl()
     }
 
+    private val areaReplay = MapOptions.AreaReplay(
+        hours = listOf(1_793_062_800_000L, 1_793_066_400_000L),
+        at = 1_793_066_400_000L,
+        localId = "location-1",
+        serverWatchId = "server-1",
+        revision = 3,
+        installationId = "install-1",
+        zone = "Europe/Berlin",
+        latitude = 52.5,
+        longitude = 13.4,
+        radiusMeters = 25_000f,
+    )
+
+    @Test
+    fun `an area replay survives a serialization round trip`() {
+        val options = MapOptions(areaReplay = areaReplay)
+
+        val decoded = json.decodeFromString(MapOptions.serializer(), json.encodeToString(MapOptions.serializer(), options))
+
+        decoded shouldBe options
+    }
+
+    @Test
+    fun `options stored without an area replay decode without one`() {
+        val stored = """{"filter":{"selected":["3C65A3"]}}"""
+
+        json.decodeFromString(MapOptions.serializer(), stored).areaReplay.shouldBeNull()
+    }
+
+    @Test
+    fun `the website gets no area replay`() {
+        MapOptions(areaReplay = areaReplay).createUrl() shouldBe MapOptions().createUrl()
+    }
+
     @Test
     fun `the website gets no airport`() {
         val camera = MapOptions.Camera(lat = 50.0, lon = 8.5, zoom = 9.0)

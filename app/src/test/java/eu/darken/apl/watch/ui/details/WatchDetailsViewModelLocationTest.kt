@@ -42,6 +42,10 @@ class WatchDetailsViewModelLocationTest : BaseTest() {
             every { offersWatchHourAircraft } returns false
             every { hasAircraftHistory } returns false
             every { offersAircraftHistory } returns false
+            every { hasHistoryTracks } returns false
+            every { offersHistoryTracks } returns false
+            every { hasHistoryAreaTracks } returns false
+            every { offersHistoryAreaTracks } returns false
         }
         every { accessRepo.state } returns MutableStateFlow(access)
         storeWatch(minAltitudeFt = null, maxAltitudeFt = null)
