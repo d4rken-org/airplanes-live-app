@@ -40,6 +40,8 @@ class MapSettings internal constructor(
     val isMilitaryHighlightEnabled = dataStore.createValue("map.native.military.highlight.enabled", true)
     val isWatchHighlightEnabled = dataStore.createValue("map.native.watch.highlight.enabled", true)
     val isRestoreLastViewEnabled = dataStore.createValue("map.restore.last.view.enabled", true)
+    val mapTextScale = dataStore.createValue("map.native.text.scale", 1f)
+    val mapIconScale = dataStore.createValue("map.native.icon.scale", 1f)
     val lastCamera = dataStore.createJsonValue<SavedCamera?>("map.last.camera", null, json)
 
     /** Empty means all kinds, a choice of every kind reads as empty too. */

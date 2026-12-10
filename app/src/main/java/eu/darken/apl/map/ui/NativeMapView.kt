@@ -40,6 +40,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonPrimitive
 import dagger.hilt.EntryPoint
@@ -235,6 +237,15 @@ internal interface NativeMapEntryPoint {
     fun overlayTileClient(): OverlayTileClient
 }
 
+/** Call before creating a [MapView]. */
+internal fun initMapLibre(context: Context) {
+    MapLibre.getInstance(context.applicationContext)
+    // Not earlier: MapLibre Android 13.6.1, HttpRequestImpl's static init reads MapLibre's application context
+    EntryPointAccessors.fromApplication(context.applicationContext, NativeMapEntryPoint::class.java)
+        .overlayTileClient()
+        .install()
+}
+
 @Composable
 internal fun NativeMapView(
     controller: NativeMapController,
@@ -244,6 +255,9 @@ internal fun NativeMapView(
     shapes: AircraftShapes?,
     labelFields: MapLabelFields,
     militaryHighlight: Boolean,
+    /** The factors of [MapScales]. */
+    textScale: Float,
+    iconScale: Float,
     /** Null draws no watch badges. */
     watches: MapWatches?,
     pinned: List<AircraftHex>,
@@ -279,11 +293,7 @@ internal fun NativeMapView(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val mapView = remember {
-        MapLibre.getInstance(context.applicationContext)
-        // Not earlier: MapLibre Android 13.6.1, HttpRequestImpl's static init reads MapLibre's application context
-        EntryPointAccessors.fromApplication(context.applicationContext, NativeMapEntryPoint::class.java)
-            .overlayTileClient()
-            .install()
+        initMapLibre(context)
         MapView(context).apply { onCreate(null) }
     }
 
@@ -323,6 +333,7 @@ internal fun NativeMapView(
     val fadeStates = remember { FadeStates() }
     val historyProgress = remember { HistoryProgress() }
     val appliedOverlays = remember { AppliedOverlays() }
+    val baseMapSizes = remember { BaseMapSizes() }
     val reportedCredits = remember { ReportedCredits() }
     fun reportCredits() {
         // MapLibre Android 13.6.1, a style that is no longer fully loaded throws on reading its sources
@@ -351,14 +362,25 @@ internal fun NativeMapView(
     val density = LocalDensity.current.density
     val silhouettes = remember(density, shapes) { HashMap<String, ImageBitmap>() }
     val flagImages = remember(density) { FlagImages(density) }
-    val trafficFlagPx = flagImagePx(LABEL_SIZE, density)
-    val selectedFlagPx = flagImagePx(SELECTED_LABEL_SIZE, density)
     val militaryBadge = remember(context) { militaryBadge(context).asImageBitmap() }
     val watchBadge = remember(context) { watchBadge(context).asImageBitmap() }
     val shapeImages by produceState<ShapeImages?>(null, shapes, density) {
         value = shapes?.let { withContext(Dispatchers.Default) { renderShapeImages(it, density) } }
     }
     val genericReach = remember(context, density) { aircraftIcon(context).farthestOpaqueDp(density) }
+    // The same as the frame effect's keys, so the images it adds and the halos sized here always match
+    val reach = remember(shapes, shapeImages, genericReach) {
+        val rendered = shapeImages
+        if (shapes != null && rendered != null) {
+            HaloReach(genericReach, rendered.farthestDp, shapes.maxScale())
+        } else {
+            HaloReach(genericReach)
+        }
+    }
+    val currentReach by rememberUpdatedState(reach)
+    val scales = rememberMapScales(textScale, iconScale)
+    // Read where the followed mark, new layers and label flags are built, so a size change does not restart drawing the frames
+    val currentScales by rememberUpdatedState(scales)
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -611,7 +633,7 @@ internal fun NativeMapView(
             while (true) {
                 val loaded = loadStyle(mapView, map, styleUrl)
                 if (loaded != null) {
-                    installLayers(context, loaded, HaloReach(genericReach))
+                    installLayers(context, loaded, currentReach, currentScales)
                     style = loaded
                     loadedStyleUrl = styleUrl
                     reportCredits()
@@ -715,10 +737,18 @@ internal fun NativeMapView(
             appliedOverlays.style = current
             appliedOverlays.specs = emptyList()
         }
-        val failed = applyOverlayOps(current, OverlayLayers.reconcile(appliedOverlays.specs, overlays))
+        val failed = applyOverlayOps(current, OverlayLayers.reconcile(appliedOverlays.specs, overlays), currentScales)
         // Treated as new next time, so a later change tries them again
         appliedOverlays.specs = overlays.filter { it.id !in failed }
         reportCredits()
+    }
+
+    LaunchedEffect(style, reach, scales) {
+        val current = style ?: return@LaunchedEffect
+        if (!current.isFullyLoaded) return@LaunchedEffect
+        current.applyScales(reach, scales)
+        current.applyBaseMapScales(scales, baseMapSizes)
+        current.applyOverlayScales(appliedOverlays.specsOn(current), scales)
     }
 
     LaunchedEffect(style, shapes, shapeImages, genericReach) {
@@ -731,12 +761,6 @@ internal fun NativeMapView(
         } else {
             null
         }
-        val reach = if (shapes != null && rendered != null) {
-            HaloReach(genericReach, rendered.farthestDp, shapes.maxScale())
-        } else {
-            HaloReach(genericReach)
-        }
-        current.sizeHalos(reach)
         // A new style starts with fresh sources that carry no state, new shapes on the same one do not
         if (fadeStates.style !== current) {
             fadeStates.style = current
@@ -768,7 +792,9 @@ internal fun NativeMapView(
             }
 
             fun markOf(plane: MapPlane): FollowedMark {
-                val size = zoomScale(target.cameraPosition.zoom, SELECTED_ICON_FACTOR)
+                val zoom = target.cameraPosition.zoom
+                val iconFactor = currentScales.icon
+                val size = zoomScale(zoom, SELECTED_ICON_FACTOR, iconFactor)
                 val icon = plane.icon(drawn)
                 val silhouette = silhouettes.getOrPut(icon.image) {
                     (icon.shape?.let { renderShapeSilhouette(it, density) } ?: aircraftIcon(context)).asImageBitmap()
@@ -776,12 +802,12 @@ internal fun NativeMapView(
                 val center = target.projection.toScreenLocation(LatLng(plane.latitude, plane.longitude))
                 val radius = reach.radius(icon.image, icon.scale)
                 val ringRadius = size * radius
-                val badgeSize = zoomScale(target.cameraPosition.zoom, SELECTED_ICON_FACTOR, ::badgeSize)
+                val badgeScale = zoomScale(zoom, SELECTED_ICON_FACTOR, iconFactor) { badgeSize(it, iconFactor) }
                 val badgeOffset = SELECTED_BADGE_OFFSET_PER_RADIUS * ringRadius * density
                 fun badge(image: ImageBitmap, side: Float) = FollowedMark.Badge(
                     image = image,
-                    width = image.width * badgeSize,
-                    height = image.height * badgeSize,
+                    width = image.width * badgeScale,
+                    height = image.height * badgeScale,
                     offset = Offset(side * badgeOffset, -badgeOffset),
                 )
                 return FollowedMark(
@@ -789,7 +815,7 @@ internal fun NativeMapView(
                     center = Offset(center.x, center.y),
                     ringRadius = ringRadius * density,
                     shadowRadius = (ringRadius + SELECTED_SHADOW_WIDTH) * density,
-                    shadowBlur = zoomScale(target.cameraPosition.zoom, SELECTED_ICON_FACTOR) { selectedShadowBlur(it * radius) },
+                    shadowBlur = zoomScale(zoom, SELECTED_ICON_FACTOR, iconFactor) { selectedShadowBlur(it * radius) },
                     silhouette = silhouette,
                     iconWidth = silhouette.width * size * icon.scale,
                     iconHeight = silhouette.height * size * icon.scale,
@@ -806,7 +832,8 @@ internal fun NativeMapView(
             }
 
             fun selectedFeature(plane: MapPlane, labels: MapLabelText): Feature {
-                val label = labelProperties(labels.label(plane, selected = true), selectedFlagPx)
+                val flagPx = flagImagePx(currentScales.textSize(SELECTED_LABEL_SIZE), density, 1f)
+                val label = labelProperties(labels.label(plane, selected = true), flagPx)
                 label.flagImage?.let { flagImages.addTo(current, it) }
                 return plane.toFeature(drawn, label)
             }
@@ -953,7 +980,8 @@ internal fun NativeMapView(
                     fadeStates.retiring = emptySet()
                 }
                 val trafficUpdate = if (frame.trafficVersion != trafficVersion) {
-                    withContext(Dispatchers.Default) { trafficFeatures(frame.traffic, drawn, frameLabels, trafficFlagPx, flagImages) }
+                    val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density, 1f)
+                    withContext(Dispatchers.Default) { trafficFeatures(frame.traffic, drawn, frameLabels, flagPx, flagImages) }
                 } else {
                     null
                 }
@@ -1131,12 +1159,12 @@ internal fun NativeMapView(
 
     Box(modifier) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
-        FollowedMarkOverlay(followedMark, Modifier.fillMaxSize())
+        FollowedMarkOverlay(followedMark, scales, Modifier.fillMaxSize())
     }
 }
 
 /** Null when MapLibre reports the load failed, e.g. without a connection at start. */
-private suspend fun loadStyle(mapView: MapView, map: MapLibreMap, url: String): Style? =
+internal suspend fun loadStyle(mapView: MapView, map: MapLibreMap, url: String): Style? =
     suspendCancellableCoroutine { cont ->
         lateinit var failure: MapView.OnDidFailLoadingMapListener
         failure = MapView.OnDidFailLoadingMapListener {
@@ -1202,7 +1230,8 @@ private fun MapLibreMap.currentView(): Pair<MapViewport, MapOptions.Camera> {
     return viewport to MapOptions.Camera(target.latitude, MapViewport.normalizeLongitude(target.longitude), zoom)
 }
 
-private fun installLayers(context: Context, style: Style, halo: HaloReach) {
+/** The app's own layers on a freshly loaded [style]. Their sizes are left to [applyScales]. */
+internal fun installLayers(context: Context, style: Style, halo: HaloReach, scales: MapScales) {
     style.addImage(IMAGE_AIRCRAFT, aircraftIcon(context).toDistanceField(), true)
     style.addImage(IMAGE_MILITARY, militaryBadge(context))
     style.addImage(IMAGE_WATCH, watchBadge(context))
@@ -1247,7 +1276,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     // Where a long-press edits the watch and a tap opens it
     style.addLayer(
         CircleLayer(LAYER_WATCH_ZONE_CENTER, SOURCE_WATCH_ZONE_CENTERS).withProperties(
-            PropertyFactory.circleRadius(WATCH_ZONE_CENTER_RADIUS),
             PropertyFactory.circleColor(WATCH_ZONE_COLOR),
             PropertyFactory.circleStrokeColor(Color.WHITE),
             PropertyFactory.circleStrokeWidth(WATCH_ZONE_CENTER_STROKE_WIDTH),
@@ -1262,7 +1290,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             .withProperties(
                 PropertyFactory.textField(Expression.get(PROP_ZONE_LABEL)),
                 PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-                PropertyFactory.textSize(LABEL_SIZE),
                 PropertyFactory.textVariableAnchor(
                     arrayOf(
                         Property.TEXT_ANCHOR_TOP,
@@ -1271,7 +1298,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
                         Property.TEXT_ANCHOR_RIGHT,
                     )
                 ),
-                PropertyFactory.textRadialOffset(WATCH_ZONE_LABEL_OFFSET),
                 PropertyFactory.textJustify(Property.TEXT_JUSTIFY_AUTO),
                 PropertyFactory.textMaxWidth(LABEL_MAX_WIDTH),
                 PropertyFactory.textAllowOverlap(false),
@@ -1376,9 +1402,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
                 Expression.concat(Expression.get(PROP_CODE), Expression.literal("\n"), Expression.get(PROP_NAME))
             ),
             PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-            PropertyFactory.textSize(SELECTED_LABEL_SIZE),
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-            PropertyFactory.textOffset(arrayOf(0f, AIRPORT_LABEL_OFFSET)),
             PropertyFactory.textMaxWidth(AIRPORT_LABEL_MAX_WIDTH),
             PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT),
             PropertyFactory.textAllowOverlap(true),
@@ -1391,7 +1415,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     // Fades out from the ring's edge, so it lifts the ring off light and dark maps alike
     style.addLayer(
         CircleLayer(LAYER_SELECTED_SHADOW, SOURCE_SELECTED).withProperties(
-            *haloShadow(halo),
             PropertyFactory.circleColor(Color.BLACK),
             PropertyFactory.circleOpacity(SELECTED_SHADOW_OPACITY),
         )
@@ -1399,7 +1422,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     // Like the selected aircraft, dimmed and grey: the selection where it was last seen
     style.addLayer(
         CircleLayer(LAYER_LAST_SEEN_RING, SOURCE_LAST_SEEN).withProperties(
-            haloRing(halo),
             PropertyFactory.circleColor(Color.WHITE),
             PropertyFactory.circleOpacity(SELECTED_RING_OPACITY * LAST_SEEN_OPACITY),
         )
@@ -1411,7 +1433,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
-            PropertyFactory.iconSize(aircraftIconSize(SELECTED_ICON_FACTOR)),
             PropertyFactory.iconColor(altitudeColor()),
             PropertyFactory.iconOpacity(LAST_SEEN_OPACITY),
         )
@@ -1420,9 +1441,7 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
         SymbolLayer(LAYER_LAST_SEEN_LABEL, SOURCE_LAST_SEEN).withProperties(
             PropertyFactory.textField(Expression.get(PROP_LABEL)),
             PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-            PropertyFactory.textSize(SELECTED_LABEL_SIZE),
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-            haloLabelOffset(halo),
             PropertyFactory.textAllowOverlap(true),
             PropertyFactory.textIgnorePlacement(true),
             PropertyFactory.textColor(Color.BLACK),
@@ -1433,7 +1452,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     )
     style.addLayer(
         CircleLayer(LAYER_SELECTED_RING, SOURCE_SELECTED).withProperties(
-            haloRing(halo),
             PropertyFactory.circleColor(Color.WHITE),
             PropertyFactory.circleOpacity(SELECTED_RING_OPACITY),
         )
@@ -1441,7 +1459,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     // MapLibre strokes a circle outside its radius, so the edge starts where the ring's stroke ends
     style.addLayer(
         CircleLayer(LAYER_PINNED_EDGE, SOURCE_TRAFFIC).withProperties(
-            pinnedEdge(halo),
             PropertyFactory.circleOpacity(0f),
             PropertyFactory.circleStrokeWidth(PINNED_EDGE_WIDTH),
             PropertyFactory.circleStrokeColor(Color.BLACK),
@@ -1450,7 +1467,6 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     )
     style.addLayer(
         CircleLayer(LAYER_PINNED_RING, SOURCE_TRAFFIC).withProperties(
-            pinnedRing(halo),
             PropertyFactory.circleOpacity(0f),
             PropertyFactory.circleStrokeWidth(PINNED_RING_WIDTH),
             PropertyFactory.circleStrokeColor(Color.WHITE),
@@ -1464,28 +1480,18 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
-            PropertyFactory.iconSize(aircraftIconSize(1f)),
             PropertyFactory.iconColor(altitudeColor()),
             PropertyFactory.iconOpacity(fadeOpacity()),
         )
     )
-    style.addLayer(badgeLayer(LAYER_MILITARY, SOURCE_TRAFFIC, IMAGE_MILITARY, 1f, fadeOpacity(), *trafficBadgeOffset(MILITARY_BADGE_SIDE)))
-    style.addLayer(badgeLayer(LAYER_WATCH, SOURCE_TRAFFIC, IMAGE_WATCH, 1f, fadeOpacity(), *trafficBadgeOffset(WATCH_BADGE_SIDE)))
+    style.addLayer(badgeLayer(LAYER_MILITARY, SOURCE_TRAFFIC, IMAGE_MILITARY, fadeOpacity()))
+    style.addLayer(badgeLayer(LAYER_WATCH, SOURCE_TRAFFIC, IMAGE_WATCH, fadeOpacity()))
     style.addLayer(
         SymbolLayer(LAYER_LABELS, SOURCE_TRAFFIC).apply { setMinZoom(LABELS_MIN_ZOOM) }.withProperties(
             PropertyFactory.textField(flagLabelField()),
             PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-            PropertyFactory.textSize(
-                Expression.interpolate(
-                    Expression.linear(),
-                    Expression.zoom(),
-                    Expression.stop(LABELS_MIN_ZOOM, LABEL_MIN_SIZE),
-                    Expression.stop(LABELS_FULL_SIZE_ZOOM, LABEL_SIZE),
-                )
-            ),
-            // More lines go downwards, the first one's centre stays 1.6 ems below the aircraft
+            // More lines go downwards, the first one stays where it is
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-            PropertyFactory.textOffset(arrayOf(0f, 1.0f)),
             PropertyFactory.textMaxWidth(LABEL_MAX_WIDTH),
             PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT),
             PropertyFactory.textAllowOverlap(false),
@@ -1503,40 +1509,19 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
             PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.iconIgnorePlacement(true),
-            PropertyFactory.iconSize(aircraftIconSize(SELECTED_ICON_FACTOR)),
             PropertyFactory.iconColor(altitudeColor()),
             PropertyFactory.iconOpacity(Expression.get(PROP_OPACITY)),
         )
     )
-    style.addLayer(
-        badgeLayer(
-            LAYER_SELECTED_MILITARY,
-            SOURCE_SELECTED,
-            IMAGE_MILITARY,
-            SELECTED_ICON_FACTOR,
-            Expression.get(PROP_OPACITY),
-            selectedBadgeOffset(halo, MILITARY_BADGE_SIDE),
-        )
-    )
-    style.addLayer(
-        badgeLayer(
-            LAYER_SELECTED_WATCH,
-            SOURCE_SELECTED,
-            IMAGE_WATCH,
-            SELECTED_ICON_FACTOR,
-            Expression.get(PROP_OPACITY),
-            selectedBadgeOffset(halo, WATCH_BADGE_SIDE),
-        )
-    )
+    style.addLayer(badgeLayer(LAYER_SELECTED_MILITARY, SOURCE_SELECTED, IMAGE_MILITARY, Expression.get(PROP_OPACITY)))
+    style.addLayer(badgeLayer(LAYER_SELECTED_WATCH, SOURCE_SELECTED, IMAGE_WATCH, Expression.get(PROP_OPACITY)))
     // Its own layer, so tapping the label does not count as tapping the aircraft
     style.addLayer(
         SymbolLayer(LAYER_SELECTED_LABEL, SOURCE_SELECTED).withProperties(
             PropertyFactory.textField(flagLabelField()),
             PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-            PropertyFactory.textSize(SELECTED_LABEL_SIZE),
             // Just below the ring, which shrinks with the zoom
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-            haloLabelOffset(halo),
             PropertyFactory.textMaxWidth(LABEL_MAX_WIDTH),
             PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT),
             PropertyFactory.textAllowOverlap(true),
@@ -1557,17 +1542,17 @@ private fun installLayers(context: Context, style: Style, halo: HaloReach) {
     )
     style.addLayer(
         CircleLayer(LAYER_ME, SOURCE_ME).withProperties(
-            PropertyFactory.circleRadius(7f),
             PropertyFactory.circleColor(Color.parseColor("#1E88E5")),
             PropertyFactory.circleStrokeColor(Color.WHITE),
             PropertyFactory.circleStrokeWidth(2.5f),
         )
     )
+    style.applyScales(halo, scales)
     log(TAG) { "Layers installed" }
 }
 
 /** Returns the ids of the overlays that failed, what they had on the map is removed again. */
-private fun applyOverlayOps(style: Style, ops: List<OverlayOp>): Set<String> {
+private fun applyOverlayOps(style: Style, ops: List<OverlayOp>, scales: MapScales): Set<String> {
     val failed = mutableSetOf<String>()
     ops.forEach { op ->
         val spec = op.spec
@@ -1580,7 +1565,7 @@ private fun applyOverlayOps(style: Style, ops: List<OverlayOp>): Set<String> {
                 is OverlayOp.AddLayers -> {
                     // The overlay to go below may have failed and left no layer
                     val below = op.belowLayerId?.takeIf { style.getLayer(it) != null } ?: LAYER_WATCH_ZONE_FILL
-                    overlayLayers(spec).forEach { style.addLayerBelow(it, below) }
+                    overlayLayers(spec, scales).forEach { style.addLayerBelow(it, below) }
                 }
             }
         } catch (e: Exception) {
@@ -1611,7 +1596,7 @@ private fun overlaySource(spec: OverlaySpec): Source {
 }
 
 /** Bottom to top, as [OverlaySpec.layerIds]. */
-private fun overlayLayers(spec: OverlaySpec): List<Layer> = when (val drawing = spec.drawing) {
+private fun overlayLayers(spec: OverlaySpec, scales: MapScales): List<Layer> = when (val drawing = spec.drawing) {
     is OverlaySpec.Raster -> listOf(
         RasterLayer(spec.rasterLayerId, spec.sourceId)
             .withProperties(PropertyFactory.rasterOpacity(drawing.opacity.toFloat())),
@@ -1640,14 +1625,7 @@ private fun overlayLayers(spec: OverlaySpec): List<Layer> = when (val drawing = 
                     .withProperties(
                         PropertyFactory.textField(Expression.get(property)),
                         PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-                        PropertyFactory.textSize(
-                            Expression.interpolate(
-                                Expression.linear(),
-                                Expression.zoom(),
-                                Expression.stop(OVERLAY_LABELS_MIN_ZOOM, OVERLAY_LABEL_MIN_SIZE),
-                                Expression.stop(OVERLAY_LABELS_FULL_SIZE_ZOOM, OVERLAY_LABEL_SIZE),
-                            )
-                        ),
+                        overlayLabelSize(scales),
                         PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT),
                         PropertyFactory.textColor(lineColor),
                         PropertyFactory.textHaloColor(Color.WHITE),
@@ -1655,6 +1633,22 @@ private fun overlayLayers(spec: OverlaySpec): List<Layer> = when (val drawing = 
                     )
             },
         )
+    }
+}
+
+private fun overlayLabelSize(scales: MapScales) = PropertyFactory.textSize(
+    Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(OVERLAY_LABELS_MIN_ZOOM, scales.textSize(OVERLAY_LABEL_MIN_SIZE)),
+        Expression.stop(OVERLAY_LABELS_FULL_SIZE_ZOOM, scales.textSize(OVERLAY_LABEL_SIZE)),
+    )
+)
+
+/** For the overlays already on the map, those added later are built at the current sizes. */
+private fun Style.applyOverlayScales(overlays: List<OverlaySpec>, scales: MapScales) {
+    overlays.filter { it.drawing is OverlaySpec.Vector }.forEach { spec ->
+        getLayer(spec.labelLayerId)?.setProperties(overlayLabelSize(scales))
     }
 }
 
@@ -1680,7 +1674,7 @@ private fun flagLabelField(): Expression {
     )
 }
 
-private fun aircraftIcon(context: Context): Bitmap =
+internal fun aircraftIcon(context: Context): Bitmap =
     AppCompatResources.getDrawable(context, R.drawable.ic_map_aircraft)!!.toBitmap()
 
 private fun militaryBadge(context: Context): Bitmap =
@@ -1740,14 +1734,11 @@ private fun worldAirportLayer(id: String, codeProperty: String, minZoom: Float, 
         }
         .withProperties(
             PropertyFactory.iconImage(IMAGE_AIRPORT),
-            PropertyFactory.iconSize(WORLD_AIRPORT_ICON_SIZE),
             // Aircraft labels are placed before these layers and would otherwise hide airports with ground traffic
             PropertyFactory.iconAllowOverlap(true),
             PropertyFactory.textField(Expression.get(codeProperty)),
             PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-            PropertyFactory.textSize(WORLD_AIRPORT_LABEL_SIZE),
             PropertyFactory.textAnchor(Property.TEXT_ANCHOR_TOP),
-            PropertyFactory.textOffset(arrayOf(0f, WORLD_AIRPORT_LABEL_OFFSET)),
             // A crowded spot still shows the airport, without its code
             PropertyFactory.textOptional(true),
             PropertyFactory.textColor(Color.BLACK),
@@ -1779,7 +1770,6 @@ private fun closeAirportNameLayer(layer: SymbolLayer, text: Expression): SymbolL
     .withProperties(
         PropertyFactory.textField(text),
         PropertyFactory.textFont(arrayOf(LABEL_FONT)),
-        PropertyFactory.textSize(CLOSE_AIRPORT_LABEL_SIZE),
         PropertyFactory.textMaxWidth(AIRPORT_LABEL_MAX_WIDTH),
         PropertyFactory.textLineHeight(LABEL_LINE_HEIGHT),
         // Neither hides the aircraft labels nor is hidden by them
@@ -1845,42 +1835,168 @@ private fun Feature.tileString(property: String): String? = (getProperty(propert
     ?.asString
 
 /**
- * Upright above the aircraft whatever its heading, placed by [offset]. The settings hide it by filter,
+ * Every size of the app's own layers that follows [scales], and the halos, which follow each aircraft's image and
+ * icon scale and are set again when the shape images load. A layer the style lacks is skipped.
+ */
+internal fun Style.applyScales(halo: HaloReach, scales: MapScales) {
+    val icon = scales.icon
+    fun size(id: String, vararg properties: PropertyValue<*>) {
+        getLayer(id)?.setProperties(*properties)
+    }
+    val selectedLabelSize = PropertyFactory.textSize(scales.textSize(SELECTED_LABEL_SIZE))
+
+    size(LAYER_WATCH_ZONE_CENTER, PropertyFactory.circleRadius(WATCH_ZONE_CENTER_RADIUS * icon))
+    size(
+        LAYER_WATCH_ZONE_LABEL,
+        PropertyFactory.textSize(scales.textSize(LABEL_SIZE)),
+        PropertyFactory.textRadialOffset(scales.em(WATCH_ZONE_LABEL_OFFSET, LABEL_SIZE)),
+    )
+    listOf(LAYER_WORLD_AIRPORTS, LAYER_WORLD_AIRPORTS_ICAO).forEach {
+        size(
+            it,
+            PropertyFactory.iconSize(WORLD_AIRPORT_ICON_SIZE * icon),
+            PropertyFactory.textSize(scales.textSize(WORLD_AIRPORT_LABEL_SIZE)),
+            PropertyFactory.textOffset(arrayOf(0f, scales.em(WORLD_AIRPORT_LABEL_OFFSET, WORLD_AIRPORT_LABEL_SIZE))),
+        )
+    }
+    listOf(LAYER_WORLD_AIRPORT_NAMES, LAYER_WORLD_AIRPORT_NAMES_ICAO, LAYER_AIRPORT_NAME).forEach {
+        size(it, PropertyFactory.textSize(scales.textSize(CLOSE_AIRPORT_LABEL_SIZE)))
+    }
+    size(
+        LAYER_AIRPORT,
+        PropertyFactory.iconSize(icon),
+        selectedLabelSize,
+        PropertyFactory.textOffset(arrayOf(0f, scales.em(AIRPORT_LABEL_OFFSET, SELECTED_LABEL_SIZE))),
+    )
+    size(LAYER_SELECTED_SHADOW, *haloShadow(halo, icon))
+    size(LAYER_LAST_SEEN_RING, haloRing(halo, icon))
+    size(LAYER_LAST_SEEN, PropertyFactory.iconSize(aircraftIconSize(SELECTED_ICON_FACTOR, icon)))
+    size(LAYER_LAST_SEEN_LABEL, selectedLabelSize, haloLabelOffset(halo, scales))
+    size(LAYER_SELECTED_RING, haloRing(halo, icon))
+    size(LAYER_PINNED_EDGE, pinnedEdge(halo, icon))
+    size(LAYER_PINNED_RING, pinnedRing(halo, icon))
+    size(LAYER_TRAFFIC, PropertyFactory.iconSize(aircraftIconSize(1f, icon)))
+    size(LAYER_MILITARY, badgeIconSize(1f, icon), *trafficBadgeOffset(MILITARY_BADGE_SIDE, icon))
+    size(LAYER_WATCH, badgeIconSize(1f, icon), *trafficBadgeOffset(WATCH_BADGE_SIDE, icon))
+    size(LAYER_LABELS, labelTextSize(scales), labelTextOffset(scales))
+    size(LAYER_SELECTED, PropertyFactory.iconSize(aircraftIconSize(SELECTED_ICON_FACTOR, icon)))
+    size(
+        LAYER_SELECTED_MILITARY,
+        badgeIconSize(SELECTED_ICON_FACTOR, icon),
+        selectedBadgeOffset(halo, MILITARY_BADGE_SIDE, icon),
+    )
+    size(
+        LAYER_SELECTED_WATCH,
+        badgeIconSize(SELECTED_ICON_FACTOR, icon),
+        selectedBadgeOffset(halo, WATCH_BADGE_SIDE, icon),
+    )
+    size(LAYER_SELECTED_LABEL, selectedLabelSize, haloLabelOffset(halo, scales))
+    size(LAYER_ME, PropertyFactory.circleRadius(ME_RADIUS * icon))
+}
+
+/** The base map's symbol sizes as its style set them, so sizing the same style again starts from those. */
+internal class BaseMapSizes {
+    var style: Style? = null
+    val layers = mutableMapOf<String, BaseSymbolSizes>()
+}
+
+/**
+ * Sizes the base map's own labels by [scales], and the icons their text sits on (road shields). Other base map
+ * icons keep their size. [sizes] keeps the style's original sizes, one holder per map.
+ */
+internal fun Style.applyBaseMapScales(scales: MapScales, sizes: BaseMapSizes) {
+    if (sizes.style !== this) {
+        sizes.style = this
+        sizes.layers.clear()
+    }
+    layers.filterIsInstance<SymbolLayer>().filterNot { isAppLayer(it.id) }.forEach { layer ->
+        try {
+            val original = sizes.layers[layer.id]
+                ?: layer.baseSymbolSizes()?.also { sizes.layers[layer.id] = it }
+                ?: return@forEach
+            val scaled = original.scaled(scales)
+            val properties = listOfNotNull(
+                scaled.textSize?.toSizeProperty({ PropertyFactory.textSize(it) }, { PropertyFactory.textSize(it) }),
+                scaled.iconSize?.toSizeProperty({ PropertyFactory.iconSize(it) }, { PropertyFactory.iconSize(it) }),
+            )
+            if (properties.isNotEmpty()) layer.setProperties(*properties.toTypedArray())
+        } catch (e: Exception) {
+            log(TAG, WARN) { "Base map layer ${layer.id} keeps its sizes: ${e.asLog()}" }
+        }
+    }
+}
+
+/** Null without text. */
+private fun SymbolLayer.baseSymbolSizes(): BaseSymbolSizes? {
+    val text = textField.raw ?: return null
+    return BaseSymbolSizes(
+        textSize = textSize.raw,
+        iconSize = iconSize.raw,
+        textOnIcon = isTextOnIcon(
+            iconImage = iconImage.raw,
+            textField = text,
+            textAnchor = textAnchor.raw,
+            textOffset = textOffset.raw,
+        ),
+    )
+}
+
+/** An expression arrives as JSON whatever the property's type, so the value is read untyped. */
+private val PropertyValue<*>.raw: Any?
+    get() = value
+
+private fun JsonElement.toSizeProperty(
+    constant: (Float) -> PropertyValue<Float>,
+    expression: (Expression) -> PropertyValue<Expression>,
+): PropertyValue<*>? = when {
+    this is JsonPrimitive && isNumber -> constant(asFloat)
+    this is JsonArray -> expression(Expression.Converter.convert(this))
+    else -> null
+}
+
+/** The aircraft labels' size, which shrinks further out. */
+private fun labelTextSize(scales: MapScales) = PropertyFactory.textSize(
+    // MapLibre takes a zoom interpolation only at the top of an expression, so each stop is scaled on its own
+    Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(LABELS_MIN_ZOOM, scales.textSize(LABEL_MIN_SIZE)),
+        Expression.stop(LABELS_FULL_SIZE_ZOOM, scales.textSize(LABEL_SIZE)),
+    )
+)
+
+private fun labelTextOffset(scales: MapScales) = PropertyFactory.textOffset(arrayOf(0f, aircraftLabelOffsetEm(scales)))
+
+/**
+ * Upright above the aircraft whatever its heading, sized and placed by [applyScales]. The settings hide it by filter,
  * visibility is what hides the selected layers under the follow mark.
  */
-private fun badgeLayer(
-    id: String,
-    source: String,
-    image: String,
-    factor: Float,
-    opacity: Expression,
-    vararg offset: PropertyValue<*>,
-): SymbolLayer = SymbolLayer(id, source)
+private fun badgeLayer(id: String, source: String, image: String, opacity: Expression): SymbolLayer = SymbolLayer(id, source)
     .withFilter(Expression.literal(false))
     .withProperties(
         PropertyFactory.iconImage(image),
         PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_VIEWPORT),
         PropertyFactory.iconAllowOverlap(true),
         PropertyFactory.iconIgnorePlacement(true),
-        PropertyFactory.iconSize(zoomScaled(factor) { Expression.literal(badgeSize(it)) }),
         PropertyFactory.iconOpacity(opacity),
-        *offset,
     )
 
+private fun badgeIconSize(factor: Float, icon: Float) =
+    PropertyFactory.iconSize(zoomScaled(factor, icon) { Expression.literal(badgeSize(it, icon)) })
+
 /** On the right for [side] 1 and the left for -1. */
-private fun trafficBadgeOffset(side: Float): Array<PropertyValue<*>> = arrayOf(
-    PropertyFactory.iconTranslate(zoomScaled(1f) { Expression.literal(arrayOf(side * BADGE_OFFSET * it, -BADGE_OFFSET * it)) }),
+private fun trafficBadgeOffset(side: Float, icon: Float): Array<PropertyValue<*>> = arrayOf(
+    PropertyFactory.iconTranslate(
+        zoomScaled(1f, icon) { Expression.literal(arrayOf(side * trafficBadgeShift(it), -trafficBadgeShift(it))) }
+    ),
     PropertyFactory.iconTranslateAnchor(Property.ICON_TRANSLATE_ANCHOR_VIEWPORT),
 )
 
-/**
- * On the right for [side] 1 and the left for -1, at the halo's edge. icon-translate takes no feature data, so
- * this is an icon-offset, which MapLibre multiplies by the icon size.
- */
-private fun selectedBadgeOffset(halo: HaloReach, side: Float) = PropertyFactory.iconOffset(
-    zoomScaled(SELECTED_ICON_FACTOR) { size ->
+/** On the right for [side] 1 and the left for -1, at the halo's edge. icon-translate takes no feature data. */
+private fun selectedBadgeOffset(halo: HaloReach, side: Float, icon: Float) = PropertyFactory.iconOffset(
+    zoomScaled(SELECTED_ICON_FACTOR, icon) { size ->
         halo.offsets { radius ->
-            val offset = SELECTED_BADGE_OFFSET_PER_RADIUS * radius * size / badgeSize(size)
+            val offset = selectedBadgeIconOffset(size, icon, radius)
             arrayOf(side * offset, -offset)
         }
     }
@@ -1892,47 +2008,40 @@ private fun selectedShadowBlur(radius: Float): Float = SELECTED_SHADOW_WIDTH / (
  * How far the aircraft images reach from their centres in dp: the generic image, and the shape images by
  * name. [maxScale] is the largest icon scale the shape images are drawn at.
  */
-private class HaloReach(val generic: Float, val shapes: Map<String, Float> = emptyMap(), val maxScale: Float = 1f) {
+internal class HaloReach(val generic: Float, val shapes: Map<String, Float> = emptyMap(), val maxScale: Float = 1f) {
     fun radius(image: String, iconScale: Float): Float = haloRadius(shapes[image] ?: generic, iconScale)
 }
 
-/** Set again when the shape images load, these follow each aircraft's image and icon scale. */
-private fun Style.sizeHalos(halo: HaloReach) {
-    getLayer(LAYER_SELECTED_SHADOW)?.setProperties(*haloShadow(halo))
-    getLayer(LAYER_SELECTED_RING)?.setProperties(haloRing(halo))
-    getLayer(LAYER_LAST_SEEN_RING)?.setProperties(haloRing(halo))
-    getLayer(LAYER_PINNED_RING)?.setProperties(pinnedRing(halo))
-    getLayer(LAYER_PINNED_EDGE)?.setProperties(pinnedEdge(halo))
-    getLayer(LAYER_SELECTED_LABEL)?.setProperties(haloLabelOffset(halo))
-    getLayer(LAYER_LAST_SEEN_LABEL)?.setProperties(haloLabelOffset(halo))
-    getLayer(LAYER_SELECTED_MILITARY)?.setProperties(selectedBadgeOffset(halo, MILITARY_BADGE_SIDE))
-    getLayer(LAYER_SELECTED_WATCH)?.setProperties(selectedBadgeOffset(halo, WATCH_BADGE_SIDE))
-}
+private fun haloRing(halo: HaloReach, icon: Float) =
+    PropertyFactory.circleRadius(zoomScaled(SELECTED_ICON_FACTOR, icon) { halo.radiusAt(it) })
 
-private fun haloRing(halo: HaloReach) = PropertyFactory.circleRadius(zoomScaled(SELECTED_ICON_FACTOR) { halo.radiusAt(it) })
+private fun pinnedRing(halo: HaloReach, icon: Float) = PropertyFactory.circleRadius(zoomScaled(1f, icon) { halo.radiusAt(it) })
 
-private fun pinnedRing(halo: HaloReach) = PropertyFactory.circleRadius(zoomScaled(1f) { halo.radiusAt(it) })
-
-private fun pinnedEdge(halo: HaloReach) = PropertyFactory.circleRadius(
-    zoomScaled(1f) { Expression.sum(halo.radiusAt(it), Expression.literal(PINNED_RING_WIDTH)) }
+private fun pinnedEdge(halo: HaloReach, icon: Float) = PropertyFactory.circleRadius(
+    zoomScaled(1f, icon) { Expression.sum(halo.radiusAt(it), Expression.literal(PINNED_RING_WIDTH)) }
 )
 
 // counterpart: selectedShadowBlur
-private fun haloShadow(halo: HaloReach): Array<PropertyValue<*>> {
+private fun haloShadow(halo: HaloReach, icon: Float): Array<PropertyValue<*>> {
     fun shadowRadius(size: Float) = Expression.sum(halo.radiusAt(size), Expression.literal(SELECTED_SHADOW_WIDTH))
     return arrayOf(
-        PropertyFactory.circleRadius(zoomScaled(SELECTED_ICON_FACTOR) { shadowRadius(it) }),
+        PropertyFactory.circleRadius(zoomScaled(SELECTED_ICON_FACTOR, icon) { shadowRadius(it) }),
         PropertyFactory.circleBlur(
-            zoomScaled(SELECTED_ICON_FACTOR) { Expression.division(Expression.literal(SELECTED_SHADOW_WIDTH), shadowRadius(it)) }
+            zoomScaled(SELECTED_ICON_FACTOR, icon) {
+                Expression.division(Expression.literal(SELECTED_SHADOW_WIDTH), shadowRadius(it))
+            }
         ),
     )
 }
 
-private fun haloLabelOffset(halo: HaloReach) = PropertyFactory.textOffset(
-    zoomScaled(SELECTED_ICON_FACTOR) { size ->
-        halo.offsets { radius -> arrayOf(0f, (size * radius + SELECTED_LABEL_GAP) / SELECTED_LABEL_SIZE) }
-    }
-)
+private fun haloLabelOffset(halo: HaloReach, scales: MapScales): PropertyValue<*> {
+    val labelSize = scales.textSize(SELECTED_LABEL_SIZE)
+    return PropertyFactory.textOffset(
+        zoomScaled(SELECTED_ICON_FACTOR, scales.icon) { size ->
+            halo.offsets { radius -> arrayOf(0f, haloLabelOffsetEm(size, radius, labelSize)) }
+        }
+    )
+}
 
 /** Each feature's halo radius at icon [size]. */
 // counterpart: haloRadius
@@ -1972,9 +2081,6 @@ private fun HaloReach.offsets(offset: (radius: Float) -> Array<Float>): Expressi
     )
 }
 
-/** Far out the aircraft get too small to carry a readable badge at their scale. */
-private fun badgeSize(iconSize: Float): Float = maxOf(iconSize, BADGE_MIN_SIZE)
-
 // counterpart: MapWatches.matches, for the followed mark
 private fun watchFilter(watches: MapWatches?): Expression {
     if (watches == null || watches.isEmpty) return Expression.literal(false)
@@ -1990,33 +2096,15 @@ private fun watchFilter(watches: MapWatches?): Expression {
 }
 
 /** Whole continents at once need small icons, or they merge into one surface. */
-private fun aircraftIconSize(factor: Float): Expression =
-    zoomScaled(factor) { Expression.product(Expression.literal(it), Expression.get(PROP_ICON_SCALE)) }
+private fun aircraftIconSize(factor: Float, icon: Float): Expression =
+    zoomScaled(factor, icon) { Expression.product(Expression.literal(it), Expression.get(PROP_ICON_SCALE)) }
 
-private fun zoomScaled(factor: Float, value: (Float) -> Expression): Expression = Expression.interpolate(
+// counterpart: zoomScale, for drawing outside the map
+private fun zoomScaled(factor: Float, icon: Float, value: (Float) -> Expression): Expression = Expression.interpolate(
     Expression.linear(),
     Expression.zoom(),
-    *ZOOM_SCALES.map { (zoom, scale) -> Expression.stop(zoom, value(scale * factor)) }.toTypedArray(),
+    *zoomStops(factor, icon).map { (zoom, size) -> Expression.stop(zoom, value(size)) }.toTypedArray(),
 )
-
-/**
- * What [zoomScaled] gives at [zoom], for drawing outside the map. Like the map, it interpolates [value]
- * between the stops, which is not [value] of the interpolated scale.
- */
-private fun zoomScale(zoom: Double, factor: Float, value: (Float) -> Float = { it }): Float {
-    val (firstZoom, firstScale) = ZOOM_SCALES.first()
-    if (zoom <= firstZoom) return value(firstScale * factor)
-    ZOOM_SCALES.zipWithNext().forEach { (from, to) ->
-        if (zoom <= to.first) {
-            val fraction = ((zoom - from.first) / (to.first - from.first)).toFloat()
-            val start = value(from.second * factor)
-            return start + (value(to.second * factor) - start) * fraction
-        }
-    }
-    return value(ZOOM_SCALES.last().second * factor)
-}
-
-private val ZOOM_SCALES = listOf(2.0 to 0.35f, 6.0 to 0.6f, 9.0 to 0.8f)
 
 /** Fading reaches the traffic layer as feature state between rebuilds, see [MapAircraftProvider.Frame.fades]. */
 private fun fadeOpacity(): Expression = Expression.coalesce(
@@ -2080,7 +2168,7 @@ private class Followed {
 }
 
 /** The silhouettes the current style has images for. */
-private class DrawnShapes(val shapes: AircraftShapes, val images: Set<String>)
+internal class DrawnShapes(val shapes: AircraftShapes, val images: Set<String>)
 
 /** [shape] is null for the generic aircraft image. */
 private class AircraftIcon(val image: String, val shape: AircraftShapes.Shape?, val scale: Float, val rotates: Boolean)
@@ -2135,10 +2223,10 @@ private fun areaFeature(area: AreaCircle): Feature {
     return Feature.fromGeometry(Polygon.fromLngLats(listOf(points)))
 }
 
-private class TrafficFeatures(val features: FeatureCollection, val flags: Set<FlagImage>)
+internal class TrafficFeatures(val features: FeatureCollection, val flags: Set<FlagImage>)
 
 /** Also renders the flags the labels show, so the main thread only has to add them. */
-private fun trafficFeatures(
+internal fun trafficFeatures(
     planes: List<MapPlane>,
     drawn: DrawnShapes?,
     labels: MapLabelText,
@@ -2313,7 +2401,7 @@ private const val IMAGE_AIRCRAFT = "apl-aircraft"
 private const val IMAGE_MILITARY = "apl-military"
 private const val IMAGE_WATCH = "apl-watch"
 private const val IMAGE_AIRPORT = "apl-airport-icon"
-private const val SOURCE_TRAFFIC = "apl-traffic"
+internal const val SOURCE_TRAFFIC = "apl-traffic"
 private const val SOURCE_SELECTED = "apl-selected"
 private const val SOURCE_TRAIL = "apl-trail"
 private const val SOURCE_TRAIL_HEAD = "apl-trail-head"
@@ -2463,19 +2551,11 @@ private const val CLOSE_AIRPORT_LABEL_NAMES = true
 private const val SELECTED_AIRPORT_NAME_FONT = "Noto Sans Bold"
 private const val TAP_SLOP_DP = 16
 internal const val ATTRIBUTION_MARGIN_DP = 8
-private const val SELECTED_ICON_FACTOR = 1.25f
 private const val SELECTED_SHADOW_WIDTH = 4f
-private const val SELECTED_LABEL_GAP = 4f
 private const val PINNED_RING_WIDTH = 1.5f
 private const val PINNED_EDGE_WIDTH = 1f
 private const val PINNED_EDGE_OPACITY = 0.5f
-
-/** Badge centre from the aircraft's, in the aircraft image's dp at icon size 1, both ways. */
-private const val BADGE_OFFSET = 10f
-
-/** A selected badge's centre from the aircraft's per dp of halo radius, both ways: [BADGE_OFFSET] beside a 15 dp halo. */
-private const val SELECTED_BADGE_OFFSET_PER_RADIUS = BADGE_OFFSET / 15f
-private const val BADGE_MIN_SIZE = 0.6f
+private const val ME_RADIUS = 7f
 private const val MILITARY_BADGE_SIDE = 1f
 private const val WATCH_BADGE_SIDE = -1f
 private const val MAX_FADES_PER_FRAME = 30
@@ -2488,7 +2568,7 @@ private val MARK_HANDOFF = 200.milliseconds
 
 /** Degrees, well below a pixel at the closest zoom. */
 private const val CAMERA_EPSILON = 1e-7
-private val STYLE_RETRY_DELAY = 5.seconds
+internal val STYLE_RETRY_DELAY = 5.seconds
 
 /**
  * MapLibre's default label fade. Its API can't leave the duration unset once transition options are written
@@ -2501,8 +2581,6 @@ private const val LABELS_MIN_ZOOM = 5.5f
 
 /** MapLibre scale. */
 private const val LABELS_FULL_SIZE_ZOOM = 6.5f
-private const val LABEL_MIN_SIZE = 9f
-private const val LABEL_SIZE = 11f
 
 /** MapLibre scale; below this overlay labels cover the base map's place names. */
 private const val OVERLAY_LABELS_MIN_ZOOM = 5.5f

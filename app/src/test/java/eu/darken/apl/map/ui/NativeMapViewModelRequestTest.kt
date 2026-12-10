@@ -110,6 +110,8 @@ class NativeMapViewModelRequestTest : BaseTest() {
         }
         every { aircraftKinds } returns mockk<DataStoreValue<Set<AircraftKind>>> { every { flow } returns chosenKinds }
         every { labelFields } returns storedLabelFields
+        every { mapTextScale } returns setting(1f)
+        every { mapIconScale } returns setting(1f)
         coEvery { showAllAircraftKinds() } answers { chosenKinds.value = emptySet() }
     }
 

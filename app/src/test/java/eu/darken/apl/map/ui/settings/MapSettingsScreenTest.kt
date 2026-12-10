@@ -1,42 +1,60 @@
 package eu.darken.apl.map.ui.settings
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.map.core.NativeMapStyle
+import eu.darken.apl.map.ui.MapSizeSteps
 import io.kotest.matchers.shouldBe
 import org.junit.Test
+import org.robolectric.annotation.Config
 import testhelper.BaseComposeTest
 
 class MapSettingsScreenTest : BaseComposeTest() {
 
     private var upgradeClicks = 0
     private val reportedStyles = mutableListOf<NativeMapStyle>()
+    private val reportedTextScales = mutableListOf<Float>()
+    private val reportedIconScales = mutableListOf<Float>()
 
-    private fun setScreen(isUpgraded: Boolean) = composeRule.setContent {
+    private fun setScreen(isUpgraded: Boolean = false) = composeRule.setContent {
         PreviewWrapper {
             MapSettingsScreen(
                 state = MapSettingsViewModel.State(
                     nativeMapStyle = NativeMapStyle.AUTO,
                     isRestoreLastViewEnabled = false,
                     isUpgraded = isUpgraded,
+                    textScaleStep = MapSizeSteps.defaultIndex,
+                    iconScaleStep = MapSizeSteps.defaultIndex,
                 ),
                 onBack = {},
                 onSetNativeMapStyle = { reportedStyles += it },
                 onToggleRestoreLastView = {},
                 onUpgrade = { upgradeClicks++ },
+                onSetTextScale = { reportedTextScales += it },
+                onSetIconScale = { reportedIconScales += it },
+                preview = { _, _ -> },
             )
         }
     }
+
+    private fun slider(title: String) = composeRule.onNode(
+        hasContentDescription(title) and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
+    )
 
     private fun openStyleDialog() {
         composeRule.onNodeWithText("Map style").performClick()
@@ -107,5 +125,42 @@ class MapSettingsScreenTest : BaseComposeTest() {
         upgradeClicks shouldBe 1
         reportedStyles shouldBe emptyList()
         composeRule.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun `both sizes show 100 percent by default`() {
+        setScreen()
+
+        composeRule.onAllNodesWithText("100%").assertCountEquals(2)
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun `moving the text slider to 125 percent reports exactly 1_25`() {
+        setScreen()
+
+        slider("Map text size").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
+
+        reportedTextScales shouldBe listOf(1.25f)
+        reportedIconScales shouldBe emptyList()
+        composeRule.onNodeWithText("125%").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun `moving the icon slider to 110 percent reports exactly 1_1`() {
+        setScreen()
+
+        slider("Map icon size").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(6f) }
+
+        reportedIconScales shouldBe listOf(1.1f)
+        reportedTextScales shouldBe emptyList()
+        composeRule.onNodeWithText("110%").assertExists()
+    }
+
+    companion object {
+        // Tall enough that the list composes both slider rows
+        private const val TALL = "h800dp"
     }
 }

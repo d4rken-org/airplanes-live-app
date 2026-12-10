@@ -875,6 +875,8 @@ fun NativeMapScreenHost(
                                 shapes = shapes,
                                 labelFields = current.toggles.shownLabelFields,
                                 militaryHighlight = current.toggles.militaryHighlight,
+                                textScale = current.toggles.textScale,
+                                iconScale = current.toggles.iconScale,
                                 // A replay draws the past, the watches are about now
                                 watches = mapWatches.takeIf { current.toggles.watchHighlight && !inHistory },
                                 zones = watchZones.takeIf { current.toggles.watchHighlight && !inHistory }.orEmpty(),

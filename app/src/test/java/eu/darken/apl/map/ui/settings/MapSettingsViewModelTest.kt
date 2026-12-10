@@ -1,13 +1,17 @@
 package eu.darken.apl.map.ui.settings
 
 import eu.darken.apl.common.datastore.DataStoreValue
+import eu.darken.apl.map.core.AircraftShapesRepo
 import eu.darken.apl.map.core.MapSettings
 import eu.darken.apl.map.core.NativeMapStyle
+import eu.darken.apl.map.ui.MapSizeSteps
 import eu.darken.apl.upgrade.UpgradeRepo
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -39,9 +43,19 @@ class MapSettingsViewModelTest : BaseTest() {
     private val restoreLastViewValue = mockk<DataStoreValue<Boolean>> {
         every { flow } returns MutableStateFlow(true)
     }
+    private val textScaleValue = mockk<DataStoreValue<Float>> {
+        every { flow } returns MutableStateFlow(1.5f)
+        coEvery { update(any()) } returns DataStoreValue.Updated(1.5f, 1.5f)
+    }
+    private val iconScaleValue = mockk<DataStoreValue<Float>> {
+        every { flow } returns MutableStateFlow(1f)
+        coEvery { update(any()) } returns DataStoreValue.Updated(1f, 1f)
+    }
     private val mapSettings = mockk<MapSettings> {
         every { nativeMapStyle } returns styleValue
         every { isRestoreLastViewEnabled } returns restoreLastViewValue
+        every { mapTextScale } returns textScaleValue
+        every { mapIconScale } returns iconScaleValue
     }
 
     private val upgradeInfo = MutableStateFlow<UpgradeRepo.Info>(Info(isPro = true, isSettled = true))
@@ -64,6 +78,7 @@ class MapSettingsViewModelTest : BaseTest() {
         dispatcherProvider = TestDispatcherProvider(dispatcher),
         mapSettings = mapSettings,
         upgradeRepo = upgradeRepo,
+        shapesRepo = mockk<AircraftShapesRepo>(),
     )
 
     @Test
@@ -84,5 +99,39 @@ class MapSettingsViewModelTest : BaseTest() {
         states.last().isUpgraded shouldBe false
 
         coVerify(exactly = 0) { styleValue.update(any()) }
+    }
+
+    @Test
+    fun `stored factors map to the nearest step`() = runTest(dispatcher) {
+        val vm = createViewModel()
+        val states = mutableListOf<MapSettingsViewModel.State>()
+        backgroundScope.launch { vm.state.collect { states += it } }
+
+        states.last().textScaleStep shouldBe 8
+        states.last().iconScaleStep shouldBe MapSizeSteps.defaultIndex
+    }
+
+    @Test
+    fun `setting the text scale stores it`() = runTest(dispatcher) {
+        val vm = createViewModel()
+
+        vm.setTextScale(1.25f)
+
+        val update = slot<(Float) -> Float?>()
+        coVerify(exactly = 1) { textScaleValue.update(capture(update)) }
+        update.captured(1.5f) shouldBe 1.25f
+        coVerify(exactly = 0) { iconScaleValue.update(any()) }
+    }
+
+    @Test
+    fun `setting the icon scale stores it`() = runTest(dispatcher) {
+        val vm = createViewModel()
+
+        vm.setIconScale(0.8f)
+
+        val update = slot<(Float) -> Float?>()
+        coVerify(exactly = 1) { iconScaleValue.update(capture(update)) }
+        update.captured(1f) shouldBe 0.8f
+        coVerify(exactly = 0) { textScaleValue.update(any()) }
     }
 }

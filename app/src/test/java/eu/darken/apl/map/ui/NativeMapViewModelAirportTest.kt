@@ -186,6 +186,8 @@ class NativeMapViewModelAirportTest : BaseTest() {
         every { isRestoreLastViewEnabled } returns setting(false)
         every { isMilitaryOnlyEnabled } returns militaryOnlySetting
         every { aircraftKinds } returns kindsSetting
+        every { mapTextScale } returns setting(1f)
+        every { mapIconScale } returns setting(1f)
     }
 
     private val context = mockk<Context>(relaxed = true) {

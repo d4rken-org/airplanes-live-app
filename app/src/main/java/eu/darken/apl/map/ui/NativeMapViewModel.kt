@@ -282,9 +282,13 @@ class NativeMapViewModel @Inject constructor(
             mapSettings.isMilitaryHighlightEnabled.flow,
             mapSettings.isWatchHighlightEnabled.flow,
         ) { o, h, w -> Triple(o, h, w) },
-        combine(follow, mapSettings.aircraftKinds.flow) { f, k -> f to k },
+        combine(
+            follow,
+            mapSettings.aircraftKinds.flow,
+            combine(mapSettings.mapTextScale.flow, mapSettings.mapIconScale.flow) { t, i -> t to i },
+        ) { f, k, s -> Triple(f, k, s) },
         combine(multiSelect, isolate) { m, i -> m to i },
-    ) { (labelFields, access), allTracks, (militaryOnly, militaryHighlight, watchHighlight), (follow, kinds), (multiSelect, isolate) ->
+    ) { (labelFields, access), allTracks, (militaryOnly, militaryHighlight, watchHighlight), (follow, kinds, sizes), (multiSelect, isolate) ->
         Toggles(
             allTracks = allTracks,
             militaryOnly = militaryOnly,
@@ -296,6 +300,8 @@ class NativeMapViewModel @Inject constructor(
             labelFields = labelFields,
             labelFieldAccess = access,
             kinds = kinds,
+            textScale = sizes.first,
+            iconScale = sizes.second,
         )
     }
 
@@ -1815,6 +1821,8 @@ class NativeMapViewModel @Inject constructor(
         val labelFieldAccess: Set<MapLabelField>? = null,
         /** Empty shows all kinds. */
         val kinds: Set<AircraftKind> = emptySet(),
+        val textScale: Float = 1f,
+        val iconScale: Float = 1f,
     ) {
         /** What the map draws. */
         val shownLabelFields: MapLabelFields
