@@ -558,6 +558,10 @@
     <string name="map_aircraft_watch_match_callsign">Indicatif surveillé %s</string>
     <string name="map_aircraft_watch_match_squawk">Squawk surveillé %s</string>
     <string name="map_aircraft_details_temp_label">Temp</string>
+    <string name="map_aircraft_details_wind_label">Vent</string>
+    <string name="map_aircraft_details_wind_value_x_y">%1$s / %2$s</string>
+    <string name="map_aircraft_details_headwind_x">vent de face %s</string>
+    <string name="map_aircraft_details_tailwind_x">vent arrière %s</string>
     <string name="map_aircraft_details_flags_label">Indicateurs</string>
     <string name="map_aircraft_details_flag_military">Militaire</string>
     <string name="map_aircraft_details_section_route">Route</string>
@@ -1361,6 +1365,7 @@
     <string name="aircraft_hex_explanation_pia">Cet aéronef utilise une adresse de confidentialité temporaire, son code hex peut donc changer.</string>
     <string name="aircraft_hex_explanation_non_icao">Ce code hex commence par ~, ce n’est donc pas une adresse ICAO mais un code temporaire, par exemple issu d’une trace radar, qui peut changer.</string>
     <string name="aircraft_callsign_explanation">Le nom que l’aéronef envoie et qu’utilise le contrôle aérien, souvent un code de compagnie suivi d’un numéro, comme DLH453. Il peut différer du numéro de vol sur un billet : FR5769 peut voler sous le nom RYR74MH.</string>
+    <string name="aircraft_wind_explanation">Calculé à partir du cap, de la vitesse air, de la vitesse sol et de la route que l’aéronef diffuse, parfois repris de son propre bulletin météo. Beaucoup d’aéronefs, par exemple au-dessus des États-Unis, ne les diffusent pas, donc aucun vent ne s’affiche pour eux.</string>
     <string name="aircraft_registration_explanation">L’immatriculation de l’aéronef, peinte sur son fuselage comme une plaque d’immatriculation. Son préfixe indique le pays, par exemple D- pour l’Allemagne ou N pour les États-Unis.</string>
     <string name="aircraft_airframe_explanation">Le code de type ICAO du modèle d’aéronef, comme A320 pour un Airbus A320 ou B738 pour un Boeing 737-800.</string>
     <string name="aircraft_flag_military_explanation">Exploité par une force armée.</string>

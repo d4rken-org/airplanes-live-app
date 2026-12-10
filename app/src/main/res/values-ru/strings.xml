@@ -369,6 +369,10 @@
     <string name="map_aircraft_details_source_label">Источник</string>
     <string name="map_aircraft_details_ias_label">IAS</string>
     <string name="map_aircraft_details_temp_label">Темп</string>
+    <string name="map_aircraft_details_wind_label">Ветер</string>
+    <string name="map_aircraft_details_wind_value_x_y">%1$s / %2$s</string>
+    <string name="map_aircraft_details_headwind_x">встречный ветер %s</string>
+    <string name="map_aircraft_details_tailwind_x">попутный ветер %s</string>
     <string name="map_aircraft_details_flags_label">Флаги</string>
     <string name="map_aircraft_details_section_route">Маршрут</string>
     <string name="map_aircraft_details_section_flight_data">Данные полёта</string>
@@ -1474,6 +1478,7 @@
     <string name="aircraft_hex_explanation_pia">Это воздушное судно использует временный адрес конфиденциальности, поэтому его hex-код может меняться.</string>
     <string name="aircraft_hex_explanation_non_icao">Этот hex-код начинается с ~, значит, это не ICAO-адрес, а временный код, например из радиолокационного следа, и он может меняться.</string>
     <string name="aircraft_callsign_explanation">Имя, которое передаёт воздушное судно и использует управление воздушным движением: часто это код авиакомпании и номер, например DLH453. Оно может отличаться от номера рейса на билете: FR5769 может лететь как RYR74MH.</string>
+    <string name="aircraft_wind_explanation">Рассчитывается по курсу, воздушной скорости, путевой скорости и путевому углу, которые передаёт воздушное судно, иногда берётся из его собственной метеосводки. Многие воздушные суда, например над США, их не передают, поэтому для них ветер не показывается.</string>
     <string name="aircraft_registration_explanation">Регистрация воздушного судна, нанесённая на корпус, как номерной знак автомобиля. Префикс показывает страну, например D- для Германии или N для США.</string>
     <string name="aircraft_airframe_explanation">Код типа ICAO для модели воздушного судна, например A320 для Airbus A320 или B738 для Boeing 737-800.</string>
     <string name="aircraft_flag_military_explanation">Эксплуатируется вооружёнными силами.</string>
