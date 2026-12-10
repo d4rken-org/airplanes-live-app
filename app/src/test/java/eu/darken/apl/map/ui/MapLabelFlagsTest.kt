@@ -64,8 +64,8 @@ class MapLabelFlagsTest : BaseTest() {
     }
 
     @Test
-    fun `the map's text scale grows the flag`() {
-        flagImagePx(textSize = 11f, density = 3f, textScale = 1.5f) shouldBe 50
-        flagImagePx(textSize = 11f, density = 3f, textScale = 2f) shouldBe 66
+    fun `a scaled text size grows the flag`() {
+        flagImagePx(textSize = MapScales(text = 1.5f).textSize(11f), density = 3f) shouldBe 50
+        flagImagePx(textSize = MapScales(text = 2f).textSize(11f), density = 3f) shouldBe 66
     }
 }

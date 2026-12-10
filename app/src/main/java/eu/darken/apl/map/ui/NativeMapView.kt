@@ -832,7 +832,7 @@ internal fun NativeMapView(
             }
 
             fun selectedFeature(plane: MapPlane, labels: MapLabelText): Feature {
-                val flagPx = flagImagePx(currentScales.textSize(SELECTED_LABEL_SIZE), density, 1f)
+                val flagPx = flagImagePx(currentScales.textSize(SELECTED_LABEL_SIZE), density)
                 val label = labelProperties(labels.label(plane, selected = true), flagPx)
                 label.flagImage?.let { flagImages.addTo(current, it) }
                 return plane.toFeature(drawn, label)
@@ -980,7 +980,7 @@ internal fun NativeMapView(
                     fadeStates.retiring = emptySet()
                 }
                 val trafficUpdate = if (frame.trafficVersion != trafficVersion) {
-                    val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density, 1f)
+                    val flagPx = flagImagePx(currentScales.textSize(LABEL_SIZE), density)
                     withContext(Dispatchers.Default) { trafficFeatures(frame.traffic, drawn, frameLabels, flagPx, flagImages) }
                 } else {
                     null

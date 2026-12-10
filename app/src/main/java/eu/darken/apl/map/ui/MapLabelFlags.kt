@@ -14,17 +14,15 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-/** How much larger than their base size the map draws its labels. */
-internal const val MAP_TEXT_SCALE = 1f
-
 /**
  * One em in pixels of a label layer drawn at [textSize], the text size its flag emoji is drawn at.
+ * [textSize] is the layer's text size as drawn, in dp, e.g. [MapScales.textSize] of the label's base size.
  * MapLibre draws an image inside formatted text at the image's own size, whatever the layer's text size
  * (MapLibre Android 13.6.1, maplibre-native `shaping.cpp`: an image section's scale is multiplied by
  * `ONE_EM / layoutTextSize`).
  */
-internal fun flagImagePx(textSize: Float, density: Float, textScale: Float = MAP_TEXT_SCALE): Int =
-    (textSize * textScale * density).roundToInt().coerceAtLeast(1)
+internal fun flagImagePx(textSize: Float, density: Float): Int =
+    (textSize * density).roundToInt().coerceAtLeast(1)
 
 /** [code] is a lowercase ISO alpha-2 code, a new [px] is a new image rather than a replaced one. */
 internal data class FlagImage(val code: String, val px: Int) {
