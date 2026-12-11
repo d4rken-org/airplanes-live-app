@@ -351,6 +351,8 @@
 
     <string name="map_control_military">Militare</string>
     <string name="map_control_all_tracks">Tutte le tracce</string>
+    <string name="map_control_predicted_path">Prevedi la rotta</string>
+    <string name="map_control_predicted_path_summary">Dai voli precedenti con questo nominativo, altrimenti una linea diretta verso la destinazione. Può essere errata.</string>
     <string name="map_options_section_labels">Etichette</string>
     <string name="map_control_label_callsign">Nominativo</string>
     <string name="map_control_label_callsign_summary">O il codice hex dell’aeromobile quando non ne trasmette uno</string>
@@ -847,6 +849,8 @@
     <string name="map_legend_flown_path_text">Dove ha volato l’aeromobile selezionato, colorato in base alla sua altitudine.</string>
     <string name="map_legend_no_reception_title">Nessuna ricezione</string>
     <string name="map_legend_no_reception_text">Collega l’ultima e la successiva posizione note. Il percorso seguito tra le due è sconosciuto.</string>
+    <string name="map_legend_predicted_path_title">Percorso previsto</string>
+    <string name="map_legend_predicted_path_text">Dove sono andati i voli precedenti con questo nominativo, altrimenti una linea diretta verso la destinazione. Può essere errato.</string>
     <string name="map_legend_watched_area_title">Area osservata</string>
     <string name="map_legend_watched_area_text">Un’area che osservi, con la sua etichetta.</string>
     <string name="map_legend_wind_title">Vento</string>

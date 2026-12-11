@@ -23,6 +23,7 @@ import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.Layers
 import androidx.compose.material.icons.twotone.LibraryAddCheck
 import androidx.compose.material.icons.twotone.RestartAlt
+import androidx.compose.material.icons.twotone.Route
 import androidx.compose.material.icons.twotone.Security
 import androidx.compose.material.icons.twotone.Shield
 import androidx.compose.material.icons.twotone.Speed
@@ -63,6 +64,7 @@ internal fun MapOptionsSheet(
     legendWind: NativeMapViewModel.WindInfo?,
     onToggleLabelField: (MapLabelField) -> Unit,
     onToggleAllTracks: () -> Unit,
+    onTogglePredictedPath: () -> Unit,
     onToggleMilitaryHighlight: () -> Unit,
     onToggleWatchHighlight: () -> Unit,
     onToggleOverlay: (String) -> Unit,
@@ -99,6 +101,18 @@ internal fun MapOptionsSheet(
 
             Section(R.string.map_options_section_display)
             Option(Icons.TwoTone.Timeline, R.string.map_control_all_tracks, R.string.map_control_all_tracks_summary, toggles.allTracks, onToggle = onToggleAllTracks)
+            if (toggles.predictedPathLocked) {
+                LockedPredictedPathRow(onUpgrade)
+            } else {
+                Option(
+                    Icons.TwoTone.Route,
+                    R.string.map_control_predicted_path,
+                    R.string.map_control_predicted_path_summary,
+                    toggles.predictedPath,
+                    modifier = Modifier.testTag(PREDICTED_PATH_TAG),
+                    onToggle = onTogglePredictedPath,
+                )
+            }
             Option(
                 Icons.TwoTone.Shield,
                 R.string.map_control_military_highlight,
@@ -164,6 +178,7 @@ internal fun MapOptionsSheet(
                 militaryHighlight = toggles.militaryHighlight,
                 watchHighlight = toggles.watchHighlight,
                 wind = legendWind,
+                predictedPath = toggles.predictedPath && !toggles.predictedPathLocked,
                 onDismiss = { showLegend = false },
             )
         }
@@ -173,6 +188,8 @@ internal fun MapOptionsSheet(
 internal fun labelFieldTag(field: MapLabelField) = "map_label_field_${field.name}"
 
 internal fun overlayTag(id: String) = "map_overlay_$id"
+
+internal const val PREDICTED_PATH_TAG = "map_predicted_path"
 
 private val MapLabelField.icon: ImageVector
     get() = when (this) {
@@ -268,6 +285,21 @@ private fun LockedLabelFieldRow(field: MapLabelField, onUpgrade: () -> Unit) {
         checked = false,
         modifier = Modifier.testTag(labelFieldTag(field)),
         icon = field.icon,
+        requiresUpgrade = true,
+        onUpgrade = onUpgrade,
+        onCheckedChange = { onUpgrade() },
+    )
+}
+
+/** Like a locked label field. */
+@Composable
+private fun LockedPredictedPathRow(onUpgrade: () -> Unit) {
+    SettingsSwitchItem(
+        title = stringResource(R.string.map_control_predicted_path),
+        summary = stringResource(R.string.map_control_predicted_path_summary),
+        checked = false,
+        modifier = Modifier.testTag(PREDICTED_PATH_TAG),
+        icon = Icons.TwoTone.Route,
         requiresUpgrade = true,
         onUpgrade = onUpgrade,
         onCheckedChange = { onUpgrade() },

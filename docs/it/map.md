@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 9eae9780ab4fc3a4
+source_hash: ffc0c32bcbc9f951
 ---
 # Mappa
 {: #map }
@@ -38,11 +38,12 @@ Dai dettagli puoi:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="I controlli della mappa con le opzioni di visualizzazione e delle etichette"></a>
 
-**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, la linea tratteggiata su un tratto senza ricezione e le aree che osservi. Quando la mappa dal vivo mostra la sovrapposizione **Vento**, spiega anche le barbe del vento, il livello che mostrano e i colori della corrente a getto.
+**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, il percorso previsto, la linea tratteggiata su un tratto senza ricezione e le aree che osservi. Quando la mappa dal vivo mostra la sovrapposizione **Vento**, spiega anche le barbe del vento, il livello che mostrano e i colori della corrente a getto.
 
 **Visualizzazione**
 
 - **Tutte le tracce**: mostra il percorso recente di ogni aeromobile.
+- **Prevedi la rotta**: disegna una linea punteggiata dall’aeromobile selezionato verso la sua destinazione, dove sono andati i voli precedenti con questo nominativo, altrimenti diretta all’aeroporto di destinazione. Compare solo mentre l’aeromobile è in volo e va in quella direzione, e non nella cronologia. Può essere errata. Fa parte del piano Pro, vedi [Gratuito e Pro](/it/getting-started#free-and-pro). Nel piano gratuito appare bloccata e mostra **PASSA A PRO**. Toccala per aprire la schermata dell’upgrade.
 - **Evidenzia militari**: contrassegna gli aeromobili militari con un badge.
 - **Evidenzia osservati**: contrassegna con un badge gli aeromobili che corrispondono alle tue osservazioni e delinea le aree che osservi con le loro etichette.
 

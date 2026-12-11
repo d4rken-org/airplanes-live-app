@@ -67,6 +67,8 @@ data class TierPolicy(
     val specialCategoryPreviewResults: Int? = null,
     val maxBroadResults: Int? = null,
     val historyReplay: Boolean = false,
+    /** The tier may ask for predicted flight paths; false from a server that predates them. */
+    val predictedPath: Boolean = false,
     val maxActiveWatches: Int? = null,
     val maxStoredWatches: Int? = null,
     val maxActiveFeederMonitors: Int? = null,
@@ -580,6 +582,31 @@ data class RouteAirportDto(
     val id: String? = null,
     val elevationFt: Int? = null,
     val timeZone: String? = null,
+)
+
+/** Asked with a [RouteLookupRequest]. [status] is [STATUS_FOUND] with a [path], or [STATUS_NONE] without one. */
+@Serializable
+data class PredictedPathResponse(
+    val serverTime: Long,
+    val callsign: String,
+    val status: String,
+    val path: PredictedPathDto? = null,
+) {
+    companion object {
+        const val STATUS_FOUND = "found"
+        const val STATUS_NONE = "none"
+    }
+}
+
+/**
+ * [segments] in flight order, each a line of `[lat, lon]` points; nothing was observed between two segments.
+ * [flownAt] is epoch millis, [destination] an airport ICAO code.
+ */
+@Serializable
+data class PredictedPathDto(
+    val segments: List<List<List<Double>>>,
+    val flownAt: Long,
+    val destination: String,
 )
 
 /** Up to 10 [queries], each answered separately in [AirportSearchResponse.results], duplicates included. */

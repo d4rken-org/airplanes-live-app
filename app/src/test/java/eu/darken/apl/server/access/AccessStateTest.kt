@@ -134,6 +134,51 @@ class AccessStateTest : BaseTest() {
     }
 
     @Test
+    fun `predicted paths are offered with the operation and the limit`() {
+        val state = stateOf(
+            accessResponse(limitsExtra = """, "predictedPath": true""", operations = """["route", "predicted_path"]""")
+        )
+
+        state.limits.predictedPath shouldBe true
+        state.offersPredictedPath shouldBe true
+    }
+
+    @Test
+    fun `predicted paths are not offered with only the operation`() {
+        val state = stateOf(accessResponse(limitsExtra = "", operations = """["route", "predicted_path"]"""))
+
+        state.limits.predictedPath shouldBe false
+        state.offersPredictedPath shouldBe false
+    }
+
+    @Test
+    fun `predicted paths are not offered with only the limit`() {
+        val state = stateOf(accessResponse(limitsExtra = """, "predictedPath": true""", operations = """["route"]"""))
+
+        state.offersPredictedPath shouldBe false
+    }
+
+    @Test
+    fun `a policy persisted before predicted paths decodes without them`() {
+        val state = appJson.decodeFromString(AccessState.serializer(), PERSISTED_BEFORE_WATCH_LISTS)
+
+        state.limits.predictedPath shouldBe false
+        state.offersPredictedPath shouldBe false
+    }
+
+    @Test
+    fun `a persisted policy with predicted paths round trips`() {
+        val state = stateOf(
+            accessResponse(limitsExtra = """, "predictedPath": true""", operations = """["predicted_path"]""")
+        )
+
+        val restored = appJson.decodeFromString(AccessState.serializer(), appJson.encodeToString(AccessState.serializer(), state))
+
+        restored shouldBe state
+        restored.offersPredictedPath shouldBe true
+    }
+
+    @Test
     fun `a server with feeder monitoring sends both limits and the operation`() {
         val state = stateOf(
             accessResponse(

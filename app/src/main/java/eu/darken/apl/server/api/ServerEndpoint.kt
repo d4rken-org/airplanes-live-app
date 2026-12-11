@@ -275,6 +275,10 @@ class ServerEndpoint @Inject constructor(
         api.route(bearer(token), request)
     }
 
+    suspend fun predictedPath(token: String, request: RouteLookupRequest): PredictedPathResponse = call {
+        api.predictedPath(bearer(token), request)
+    }
+
     suspend fun searchAirports(token: String, request: AirportSearchRequest): AirportSearchResponse = call {
         api.searchAirports(bearer(token), request)
     }

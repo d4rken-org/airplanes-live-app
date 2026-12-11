@@ -1126,6 +1126,61 @@ class ServerEndpointTest : BaseTest() {
     }
 
     @Test
+    fun `a found predicted path carries its segments and ignores unknown fields`() = runTest {
+        mockWebServer.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "serverTime": 1793880000000,
+                  "callsign": "DLH920",
+                  "status": "found",
+                  "futureField": {"nested": true},
+                  "path": {"segments":[[[52.1,4.7],[52.3,5.1]],[[54.0,9.8],[54.2,10.1]]],"flownAt":1765400000000,"destination":"EKCH","futurePathField":1}
+                }
+                """.trimIndent()
+            )
+        )
+
+        val response = endpoint.predictedPath(
+            "token-value",
+            RouteLookupRequest(aircraftId = "3c6444", callsign = "DLH920"),
+        )
+
+        response shouldBe PredictedPathResponse(
+            serverTime = 1_793_880_000_000L,
+            callsign = "DLH920",
+            status = PredictedPathResponse.STATUS_FOUND,
+            path = PredictedPathDto(
+                segments = listOf(
+                    listOf(listOf(52.1, 4.7), listOf(52.3, 5.1)),
+                    listOf(listOf(54.0, 9.8), listOf(54.2, 10.1)),
+                ),
+                flownAt = 1_765_400_000_000L,
+                destination = "EKCH",
+            ),
+        )
+
+        val request = mockWebServer.takeRequest()
+        request.method shouldBe "POST"
+        request.path shouldBe "/api/v1/aircraft/predicted-path"
+        request.getHeader("Authorization") shouldBe "Bearer token-value"
+        request.body.readUtf8() shouldBe """{"aircraftId":"3c6444","callsign":"DLH920"}"""
+    }
+
+    @Test
+    fun `a predicted path answer without a match has no path`() = runTest {
+        mockWebServer.enqueue(
+            MockResponse().setBody("""{"serverTime": 1793880000000, "callsign": "BAW1", "status": "none"}""")
+        )
+
+        val response = endpoint.predictedPath("token", RouteLookupRequest(aircraftId = "400f01", callsign = "BAW1"))
+
+        response.status shouldBe PredictedPathResponse.STATUS_NONE
+        response.callsign shouldBe "BAW1"
+        response.path.shouldBeNull()
+    }
+
+    @Test
     fun `an unavailable route lookup surfaces its code and retry delay`() = runTest {
         mockWebServer.enqueue(
             MockResponse()

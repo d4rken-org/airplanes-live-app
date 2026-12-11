@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 9eae9780ab4fc3a4
+source_hash: ffc0c32bcbc9f951
 ---
 # Mapa
 {: #map }
@@ -38,11 +38,12 @@ Desde los detalles puedes:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Los controles del mapa con opciones de visualización y de etiquetas"></a>
 
-**Leyenda del mapa**, arriba del todo, explica los colores y símbolos del mapa: los colores de altitud, las insignias de militares y seguidas, la trayectoria recorrida, la línea discontinua sobre un tramo sin recepción y las áreas que sigues. Cuando el mapa en directo muestra la capa **Viento**, también explica las barbas de viento, el nivel que muestran y los colores de la corriente en chorro.
+**Leyenda del mapa**, arriba del todo, explica los colores y símbolos del mapa: los colores de altitud, las insignias de militares y seguidas, la trayectoria recorrida, la trayectoria prevista, la línea discontinua sobre un tramo sin recepción y las áreas que sigues. Cuando el mapa en directo muestra la capa **Viento**, también explica las barbas de viento, el nivel que muestran y los colores de la corriente en chorro.
 
 **Pantalla**
 
 - **Todas las trayectorias**: muestra el recorrido reciente de cada aeronave.
+- **Predecir la ruta de vuelo**: dibuja una línea de puntos desde la aeronave seleccionada hacia su destino, por donde fueron los vuelos anteriores con este indicativo o, si no, directa al aeropuerto de destino. Solo aparece mientras la aeronave está en el aire y va en esa dirección, y no en el historial. Puede ser incorrecta. Forma parte del plan Pro, consulta [Gratis y Pro](/es/getting-started#free-and-pro). En el plan gratuito aparece bloqueada y muestra **MEJORA**. Tócala para abrir la pantalla de mejora.
 - **Resaltar militares**: marca las aeronaves militares con una insignia.
 - **Resaltar seguidas**: marca con una insignia las aeronaves que coinciden con tus seguimientos y resalta el contorno de las áreas que sigues con sus etiquetas.
 

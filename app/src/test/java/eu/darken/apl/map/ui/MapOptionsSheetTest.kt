@@ -29,6 +29,7 @@ class MapOptionsSheetTest : BaseComposeTest() {
     private val toggled = mutableListOf<MapLabelField>()
     private val toggledOverlays = mutableListOf<String>()
     private var upgradeClicks = 0
+    private var predictedPathToggles = 0
     private var dismissals = 0
 
     private fun setSheet(
@@ -43,6 +44,7 @@ class MapOptionsSheetTest : BaseComposeTest() {
                 legendWind = legendWind,
                 onToggleLabelField = { toggled.add(it) },
                 onToggleAllTracks = {},
+                onTogglePredictedPath = { predictedPathToggles++ },
                 onToggleMilitaryHighlight = {},
                 onToggleWatchHighlight = {},
                 onToggleOverlay = { toggledOverlays.add(it) },
@@ -148,6 +150,41 @@ class MapOptionsSheetTest : BaseComposeTest() {
         composeRule.onNodeWithText("Selected & pinned").assertDoesNotExist()
     }
 
+    private fun predictedPathRow() = composeRule.onNodeWithTag(PREDICTED_PATH_TAG)
+
+    private fun predictedPathSwitch() =
+        composeRule.onNode(isToggleable() and hasAnyAncestor(hasTestTag(PREDICTED_PATH_TAG)))
+
+    @Test
+    fun `a locked predicted path shows off and opens the upgrade`() {
+        setSheet(NativeMapViewModel.Toggles(predictedPath = true, predictedPathLocked = true))
+
+        predictedPathSwitch().assertIsOff()
+        predictedPathRow().performSemanticsAction(SemanticsActions.OnClick)
+        predictedPathSwitch().performSemanticsAction(SemanticsActions.OnClick)
+
+        upgradeClicks shouldBe 2
+        predictedPathToggles shouldBe 0
+    }
+
+    @Test
+    fun `an unlocked predicted path toggles and shows the stored choice`() {
+        setSheet(NativeMapViewModel.Toggles(predictedPath = true, predictedPathLocked = false))
+
+        predictedPathSwitch().assertIsOn().assertIsEnabled()
+        composeRule.onNodeWithText("Predict flight path").performSemanticsAction(SemanticsActions.OnClick)
+
+        predictedPathToggles shouldBe 1
+        upgradeClicks shouldBe 0
+    }
+
+    @Test
+    fun `an unlocked predicted path that is off shows off`() {
+        setSheet(NativeMapViewModel.Toggles(predictedPath = false, predictedPathLocked = false))
+
+        predictedPathSwitch().assertIsOff().assertIsEnabled()
+    }
+
     private fun openLegend() =
         composeRule.onNodeWithText("Map legend").performSemanticsAction(SemanticsActions.OnClick)
 
@@ -182,6 +219,31 @@ class MapOptionsSheetTest : BaseComposeTest() {
 
         composeRule.onNodeWithText("Highlight military is off").assertExists()
         composeRule.onNodeWithText("Highlight watched is off").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the legend shows predicted paths off while the switch is locked`() {
+        setSheet(NativeMapViewModel.Toggles(predictedPath = true, predictedPathLocked = true))
+        openLegend()
+
+        composeRule.onNodeWithText("Predict flight path is off").assertExists()
+    }
+
+    @Test
+    fun `the legend shows predicted paths off while the switch is off`() {
+        setSheet(NativeMapViewModel.Toggles(predictedPath = false, predictedPathLocked = false))
+        openLegend()
+
+        composeRule.onNodeWithText("Predict flight path is off").assertExists()
+    }
+
+    @Test
+    fun `the legend shows predicted paths on while the unlocked switch is on`() {
+        setSheet(NativeMapViewModel.Toggles(predictedPath = true, predictedPathLocked = false))
+        openLegend()
+
+        composeRule.onNodeWithText("Predicted path").assertExists()
+        composeRule.onNodeWithText("Predict flight path is off").assertDoesNotExist()
     }
 
     @Test

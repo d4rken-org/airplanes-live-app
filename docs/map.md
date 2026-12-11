@@ -37,11 +37,12 @@ From the details you can:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="The map controls with display and label options"></a>
 
-**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the dashed line across a stretch without reception, and the areas you watch. When the live map shows the **Wind** overlay, the legend also explains the wind barbs, the level they show and the jet stream colours.
+**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the predicted path, the dashed line across a stretch without reception, and the areas you watch. When the live map shows the **Wind** overlay, the legend also explains the wind barbs, the level they show and the jet stream colours.
 
 **Display**
 
 - **All tracks**: show the recent path of every aircraft.
+- **Predict flight path**: draw a dotted line from the selected aircraft toward its destination, along where earlier flights with this callsign went, else straight to the destination airport. It shows only while the aircraft is in the air and heading that way, and not in history. It can be wrong. Part of the Pro tier, see [Free and Pro](/getting-started#free-and-pro). On the free tier it appears locked and shows **UPGRADE**. Tap it to open the upgrade screen.
 - **Highlight military**: mark military aircraft with a badge.
 - **Highlight watched**: mark aircraft that match your watches with a badge, and outline the areas you watch with their labels.
 

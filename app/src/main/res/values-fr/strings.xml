@@ -506,6 +506,8 @@
     <string name="map_legend_flown_path_text">Là où l’aéronef sélectionné a volé, coloré selon son altitude.</string>
     <string name="map_legend_no_reception_title">Pas de réception</string>
     <string name="map_legend_no_reception_text">Relie la dernière et la prochaine position connues. La route suivie entre les deux est inconnue.</string>
+    <string name="map_legend_predicted_path_title">Trajectoire prévue</string>
+    <string name="map_legend_predicted_path_text">Là où sont allés les vols précédents sous cet indicatif, sinon une ligne directe vers la destination. Peut être inexacte.</string>
     <string name="map_legend_watched_area_title">Zone surveillée</string>
     <string name="map_legend_watched_area_text">Une zone que tu surveilles, avec son étiquette.</string>
     <string name="map_legend_wind_title">Vent</string>
@@ -560,6 +562,8 @@
     <string name="map_control_watch_highlight_summary">Marquer d’un badge les aéronefs correspondant à tes surveillances et délimiter les zones surveillées</string>
     <string name="map_control_all_tracks">Tous les tracés</string>
     <string name="map_control_all_tracks_summary">Afficher le tracé récent de chaque aéronef</string>
+    <string name="map_control_predicted_path">Prédire la trajectoire</string>
+    <string name="map_control_predicted_path_summary">D’après les vols précédents sous cet indicatif, sinon une ligne directe vers la destination. Peut être inexacte.</string>
     <string name="map_options_section_labels">Étiquettes</string>
     <string name="map_control_label_callsign">Indicatif</string>
     <string name="map_control_label_callsign_summary">Ou le code hex de l’aéronef s’il n’en émet pas</string>

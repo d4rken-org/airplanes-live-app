@@ -87,6 +87,12 @@ interface ServerApi {
         @Body request: RouteLookupRequest,
     ): RouteLookupResponse
 
+    @POST("api/v1/aircraft/predicted-path")
+    suspend fun predictedPath(
+        @Header("Authorization") authorization: String,
+        @Body request: RouteLookupRequest,
+    ): PredictedPathResponse
+
     @POST("api/v1/airports/search")
     suspend fun searchAirports(
         @Header("Authorization") authorization: String,

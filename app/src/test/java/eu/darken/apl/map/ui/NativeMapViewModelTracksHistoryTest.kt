@@ -164,6 +164,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         every { nativeMapStyle } returns setting(NativeMapStyle.AUTO.key)
         every { labelFields } returns flowOf(MapLabelFields())
         every { isAllTracksEnabled } returns setting(false)
+        every { isPredictedPathEnabled } returns setting(false)
         every { isMilitaryHighlightEnabled } returns setting(true)
         every { isWatchHighlightEnabled } returns setting(true)
         every { enabledOverlays } returns setting(emptySet())
@@ -252,6 +253,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             aircraftSources = aircraftSources,
             watchAreaSources = mockk(relaxed = true),
             requestCoordinator = mockk(relaxed = true),
+            predictedPathRepo = mockk(relaxed = true),
         )
         viewModels += vm
         if (!screen) return vm

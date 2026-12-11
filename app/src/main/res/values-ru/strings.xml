@@ -358,6 +358,8 @@
 
     <string name="map_control_military">Военные</string>
     <string name="map_control_all_tracks">Все следы</string>
+    <string name="map_control_predicted_path">Прогноз маршрута</string>
+    <string name="map_control_predicted_path_summary">По прежним рейсам с этим позывным, иначе прямая линия до пункта назначения. Может быть неточным.</string>
     <string name="map_options_section_labels">Метки</string>
     <string name="map_control_label_callsign">Позывной</string>
     <string name="map_control_label_callsign_summary">Или hex-код воздушного судна, если оно не передаёт позывной</string>
@@ -914,6 +916,8 @@
     <string name="map_legend_flown_path_text">Где пролетело выбранное воздушное судно, цвет зависит от его высоты.</string>
     <string name="map_legend_no_reception_title">Нет приёма</string>
     <string name="map_legend_no_reception_text">Соединяет последнюю и следующую известные позиции. Маршрут между ними неизвестен.</string>
+    <string name="map_legend_predicted_path_title">Прогнозируемый путь</string>
+    <string name="map_legend_predicted_path_text">Куда летели прежние рейсы с этим позывным, иначе прямая линия до пункта назначения. Может быть неточным.</string>
     <string name="map_legend_watched_area_title">Область наблюдения</string>
     <string name="map_legend_watched_area_text">Область, за которой ты наблюдаешь, с её меткой.</string>
     <string name="map_legend_wind_title">Ветер</string>
