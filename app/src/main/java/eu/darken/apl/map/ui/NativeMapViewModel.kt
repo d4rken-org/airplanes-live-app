@@ -92,6 +92,7 @@ import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.hasHistory
 import eu.darken.apl.server.access.offersHistory
+import eu.darken.apl.server.api.OverlayDto
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.ServerEndpoint
@@ -353,6 +354,7 @@ class NativeMapViewModel @Inject constructor(
                 baseUrl = serverEndpoint.baseUrl,
             ),
             wind = windInfo(overlayState),
+            sigmets = sigmetInfo(overlayState),
         )
     }.distinctUntilChanged()
 
@@ -523,6 +525,7 @@ class NativeMapViewModel @Inject constructor(
             overlays = overlays.options,
             overlaySpecs = overlays.drawn,
             wind = overlays.wind,
+            sigmets = overlays.sigmets,
             selection = selected,
             details = details,
             shownCount = if (filtered) summary.drawnCount else summary.shownCount,
@@ -2527,10 +2530,27 @@ class NativeMapViewModel @Inject constructor(
         val opacity: Double,
     )
 
+    /**
+     * The SIGMETs overlay's legend data, [items] in catalog order. [fillOpacity] is the overlay style's fill opacity,
+     * null while unknown.
+     */
+    data class SigmetInfo(
+        val fillOpacity: Double?,
+        val items: List<SigmetLegendItem>,
+    )
+
+    /** [title] is the server's English name for the hazard, [color] is `#rrggbb`. */
+    data class SigmetLegendItem(
+        val id: String,
+        val title: String?,
+        val color: String,
+    )
+
     private data class Overlays(
         val options: List<OverlayOption>,
         val drawn: List<OverlaySpec>,
         val wind: WindInfo?,
+        val sigmets: SigmetInfo?,
     )
 
     /** What the map's sheet shows. */
@@ -2700,6 +2720,8 @@ class NativeMapViewModel @Inject constructor(
         val overlaySpecs: List<OverlaySpec> = emptyList(),
         /** Null while the catalog has no wind overlay. */
         val wind: WindInfo? = null,
+        /** Null while the catalog has no SIGMETs overlay. */
+        val sigmets: SigmetInfo? = null,
         val selection: Selected?,
         val details: MapAircraftDetails?,
         val detailsLoading: Boolean,
@@ -2783,6 +2805,18 @@ class NativeMapViewModel @Inject constructor(
                 defaultLevel = wind.defaultLevel,
                 validTime = entry.frame?.time,
                 bands = wind.jet.bands.map { WindBand(minKt = it.minKt, color = it.color, opacity = it.opacity) },
+            )
+        }
+
+        internal fun sigmetInfo(overlays: OverlayState): SigmetInfo? {
+            val entry = overlays.catalog?.overlays?.firstOrNull { it.id == OverlayDto.ID_SIGMETS } ?: return null
+            return SigmetInfo(
+                fillOpacity = entry.style?.fillOpacity,
+                items = entry.legend.orEmpty().mapNotNull { item ->
+                    val id = item.id?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val color = item.color?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    SigmetLegendItem(id = id, title = item.title, color = color)
+                },
             )
         }
 

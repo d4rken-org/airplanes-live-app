@@ -30,6 +30,7 @@ import androidx.compose.material.icons.twotone.Speed
 import androidx.compose.material.icons.twotone.Tag
 import androidx.compose.material.icons.twotone.Thunderstorm
 import androidx.compose.material.icons.twotone.Visibility
+import androidx.compose.material.icons.twotone.Warning
 import androidx.compose.material.icons.twotone.Timeline
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -62,6 +63,7 @@ internal fun MapOptionsSheet(
     toggles: NativeMapViewModel.Toggles,
     overlays: List<OverlayOption>,
     legendWind: NativeMapViewModel.WindInfo?,
+    legendSigmets: NativeMapViewModel.SigmetInfo?,
     onToggleLabelField: (MapLabelField) -> Unit,
     onToggleAllTracks: () -> Unit,
     onTogglePredictedPath: () -> Unit,
@@ -179,6 +181,7 @@ internal fun MapOptionsSheet(
                 watchHighlight = toggles.watchHighlight,
                 wind = legendWind,
                 predictedPath = toggles.predictedPath && !toggles.predictedPathLocked,
+                sigmets = legendSigmets,
                 onDismiss = { showLegend = false },
             )
         }
@@ -233,6 +236,7 @@ private val OverlayOption.icon: ImageVector
         OverlayDto.ID_RESTRICTIONS -> Icons.TwoTone.Block
         OverlayDto.ID_MILITARY -> Icons.TwoTone.Security
         OverlayDto.ID_WIND -> Icons.TwoTone.Air
+        OverlayDto.ID_SIGMETS -> Icons.TwoTone.Warning
         else -> Icons.TwoTone.Layers
     }
 
@@ -244,6 +248,7 @@ private val OverlayOption.titleRes: Int?
         OverlayDto.ID_RESTRICTIONS -> R.string.map_overlay_restrictions_title
         OverlayDto.ID_MILITARY -> R.string.map_overlay_military_title
         OverlayDto.ID_WIND -> R.string.map_overlay_wind_title
+        OverlayDto.ID_SIGMETS -> R.string.map_overlay_sigmets_title
         else -> null
     }
 
@@ -255,6 +260,7 @@ private val OverlayOption.summaryRes: Int?
         OverlayDto.ID_RESTRICTIONS -> R.string.map_overlay_restrictions_summary
         OverlayDto.ID_MILITARY -> R.string.map_overlay_military_summary
         OverlayDto.ID_WIND -> R.string.map_overlay_wind_summary
+        OverlayDto.ID_SIGMETS -> R.string.map_overlay_sigmets_summary
         else -> null
     }
 

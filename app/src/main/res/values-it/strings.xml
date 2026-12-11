@@ -864,6 +864,17 @@
     <string name="map_legend_wind_jet_band_from_x">%1$d kt e oltre</string>
     <string name="map_legend_wind_valid_x">Previsione per %1$s</string>
     <string name="map_legend_wind_disclaimer">Previsione, non per la navigazione</string>
+    <string name="map_legend_sigmets_title">SIGMET</string>
+    <string name="map_legend_sigmets_text">Avvisi meteo per l’aviazione, colorati in base al fenomeno. Ingrandendo su una regione, le etichette indicano il fenomeno e i livelli di volo.</string>
+    <string name="map_legend_sigmets_hazard_ts">Temporale</string>
+    <string name="map_legend_sigmets_hazard_turb">Turbolenza</string>
+    <string name="map_legend_sigmets_hazard_ice">Ghiacciamento</string>
+    <string name="map_legend_sigmets_hazard_va">Cenere vulcanica</string>
+    <string name="map_legend_sigmets_hazard_mtw">Onda orografica</string>
+    <string name="map_legend_sigmets_hazard_tc">Ciclone tropicale</string>
+    <string name="map_legend_sigmets_hazard_dust">Tempesta di polvere o sabbia</string>
+    <string name="map_legend_sigmets_validity">Ogni area vale per alcune ore. Li emettono i servizi meteorologici nazionali.</string>
+    <string name="map_legend_sigmets_disclaimer">Non per la navigazione</string>
     <string name="map_legend_switch_off_x">%1$s è disattivato</string>
     <string name="map_options_section_display">Visualizzazione</string>
     <string name="map_options_section_selection">Selezione</string>
@@ -881,6 +892,8 @@
     <string name="map_overlay_wind_summary">Barbe del vento previste e corrente a getto</string>
     <string name="map_overlay_wind_level_surface">Suolo</string>
     <string name="map_wind_level_label_x">Vento %1$s</string>
+    <string name="map_overlay_sigmets_title">SIGMET</string>
+    <string name="map_overlay_sigmets_summary">Avvisi di temporali, turbolenza e ghiacciamento</string>
     <string name="map_overlay_no_data">Nessun dato al momento</string>
     <string name="map_control_military_highlight">Evidenzia militari</string>
     <string name="map_control_military_highlight_summary">Contrassegna gli aeromobili militari con un badge</string>

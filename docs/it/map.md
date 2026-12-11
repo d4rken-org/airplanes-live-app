@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 0a1ba753a6293534
+source_hash: 856ad95b9fb1d2df
 ---
 # Mappa
 {: #map }
@@ -38,7 +38,7 @@ Dai dettagli puoi:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="I controlli della mappa con le opzioni di visualizzazione e delle etichette"></a>
 
-**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, il percorso previsto, la linea tratteggiata su un tratto senza ricezione e le aree che osservi. Quando la mappa dal vivo mostra la sovrapposizione **Vento**, spiega anche le barbe del vento, il livello che mostrano e i colori della corrente a getto.
+**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, il percorso previsto, la linea tratteggiata su un tratto senza ricezione e le aree che osservi. Quando la mappa dal vivo mostra la sovrapposizione **Vento**, spiega anche le barbe del vento, il livello che mostrano e i colori della corrente a getto. Quando la mappa dal vivo mostra la sovrapposizione **SIGMET**, la legenda elenca anche i colori di ogni fenomeno.
 
 **Visualizzazione**
 
@@ -58,6 +58,7 @@ Dai dettagli puoi:
 
 - Le sovrapposizioni mostrano informazioni meteo e sullo spazio aereo sopra la mappa, come **Radar pioggia** e **Spazio aereo**. La sezione elenca le sovrapposizioni offerte al momento, e non sono disponibili ovunque. Alcune sovrapposizioni fanno parte del piano Pro. Se una sovrapposizione mostra **PASSA A PRO**, toccandola si apre la schermata dell’upgrade. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
 - **Vento**: barbe del vento il cui livello segue lo zoom: FL340 con la mappa rimpicciolita, FL180 e FL100 sopra un paese o una regione, **Suolo** a livello di città. Una piccola etichetta in alto a sinistra sulla mappa, dove compaiono i crediti della mappa, indica il livello, per esempio "Vento FL340". Con la mappa rimpicciolita, un’ombreggiatura colorata mostra la corrente a getto, la fascia dei venti più forti a FL340. Il vento è una previsione, e **Legenda della mappa** mostra l’ora a cui si riferisce. Non usarla per la navigazione.
+- **SIGMET**: avvisi meteo ufficiali per l’aviazione, emessi in tutto il mondo dai servizi meteorologici nazionali. Segnano aree di temporali, turbolenza, ghiacciamento, cenere vulcanica e altri fenomeni pericolosi, colorate in base al fenomeno, e **Legenda della mappa** indica i colori. Con la mappa ingrandita su una regione, un’etichetta indica il fenomeno e i livelli di volo, a volte con un qualificatore, per esempio "EMBD TS FL480" per temporali inglobati fino a FL480. Ogni avviso vale per alcune ore. I SIGMET fanno parte del piano Pro. Non usarli per la navigazione.
 - **Opacità radar pioggia** in **Impostazioni** › **Mappa** regola quanto il radar pioggia copre la mappa, e un’anteprima mostra il risultato.
 
 **Selezione**

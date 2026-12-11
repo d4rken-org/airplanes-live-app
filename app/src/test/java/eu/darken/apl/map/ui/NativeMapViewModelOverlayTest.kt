@@ -2,13 +2,18 @@ package eu.darken.apl.map.ui
 
 import eu.darken.apl.map.core.overlay.OverlayState
 import eu.darken.apl.map.ui.NativeMapViewModel.Companion.overlayOptions
+import eu.darken.apl.map.ui.NativeMapViewModel.Companion.sigmetInfo
 import eu.darken.apl.map.ui.NativeMapViewModel.Companion.windInfo
 import eu.darken.apl.map.ui.NativeMapViewModel.OverlayOption
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetInfo
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetLegendItem
 import eu.darken.apl.map.ui.NativeMapViewModel.WindBand
 import eu.darken.apl.map.ui.NativeMapViewModel.WindLevelOption
 import eu.darken.apl.server.api.OverlayCatalogResponse
 import eu.darken.apl.server.api.OverlayDto
 import eu.darken.apl.server.api.OverlayFrameDto
+import eu.darken.apl.server.api.OverlayLegendItemDto
+import eu.darken.apl.server.api.OverlayVectorStyleDto
 import eu.darken.apl.server.api.OverlayWindBandDto
 import eu.darken.apl.server.api.OverlayWindDto
 import eu.darken.apl.server.api.OverlayWindJetDto
@@ -192,5 +197,85 @@ class NativeMapViewModelOverlayTest : BaseTest() {
 
         val locked = windInfoCatalog(access = OverlayDto.ACCESS_UPGRADE_REQUIRED, frame = null)
         windInfo(OverlayState(catalog = locked, offered = true))!!.validTime shouldBe null
+    }
+
+    private val sigmetStyle = OverlayVectorStyleDto(
+        lineColor = "#E53935",
+        lineWidth = 1.5,
+        fillColor = "#E53935",
+        fillOpacity = 0.15,
+        labelProperty = "label",
+        colorProperty = "color",
+    )
+
+    private fun sigmetCatalog(
+        legend: List<OverlayLegendItemDto>?,
+        style: OverlayVectorStyleDto? = sigmetStyle,
+        access: String = OverlayDto.ACCESS_ALLOWED,
+    ) = catalog.copy(
+        overlays = catalog.overlays + overlay(OverlayDto.ID_SIGMETS, access = access).copy(style = style, legend = legend),
+    )
+
+    @Test
+    fun `there is no SIGMET info before the catalog was read or without a SIGMETs overlay in it`() {
+        sigmetInfo(OverlayState(catalog = null, offered = true)) shouldBe null
+        sigmetInfo(OverlayState(catalog = catalog, offered = true)) shouldBe null
+    }
+
+    @Test
+    fun `the SIGMET info has the style's fill opacity and the legend in catalog order`() {
+        val legend = listOf(
+            OverlayLegendItemDto(id = "ts", title = "Thunderstorm", color = "#E53935"),
+            OverlayLegendItemDto(id = "tc", title = "Tropical cyclone", color = "#AD1457"),
+            OverlayLegendItemDto(id = "dust", title = null, color = "#FDD835"),
+        )
+
+        sigmetInfo(OverlayState(catalog = sigmetCatalog(legend), offered = true)) shouldBe SigmetInfo(
+            fillOpacity = 0.15,
+            items = listOf(
+                SigmetLegendItem(id = "ts", title = "Thunderstorm", color = "#E53935"),
+                SigmetLegendItem(id = "tc", title = "Tropical cyclone", color = "#AD1457"),
+                SigmetLegendItem(id = "dust", title = null, color = "#FDD835"),
+            ),
+        )
+    }
+
+    @Test
+    fun `a SIGMETs overlay without a legend has no items`() {
+        sigmetInfo(OverlayState(catalog = sigmetCatalog(legend = null), offered = true)) shouldBe SigmetInfo(
+            fillOpacity = 0.15,
+            items = emptyList(),
+        )
+    }
+
+    @Test
+    fun `legend items without an id or a colour are skipped`() {
+        val legend = listOf(
+            OverlayLegendItemDto(id = null, title = "No id", color = "#000000"),
+            OverlayLegendItemDto(id = "ts", title = "Thunderstorm", color = "#E53935"),
+            OverlayLegendItemDto(id = " ", title = "Blank id", color = "#000000"),
+            OverlayLegendItemDto(id = "ice", title = "Icing", color = null),
+            OverlayLegendItemDto(id = "va", title = "Volcanic ash", color = ""),
+            OverlayLegendItemDto(id = "mtw", title = null, color = "#6D4C41"),
+        )
+
+        sigmetInfo(OverlayState(catalog = sigmetCatalog(legend), offered = true))!!.items shouldBe listOf(
+            SigmetLegendItem(id = "ts", title = "Thunderstorm", color = "#E53935"),
+            SigmetLegendItem(id = "mtw", title = null, color = "#6D4C41"),
+        )
+    }
+
+    @Test
+    fun `a locked SIGMETs overlay without a style keeps its legend without a fill opacity`() {
+        val locked = sigmetCatalog(
+            legend = listOf(OverlayLegendItemDto(id = "ts", title = "Thunderstorm", color = "#E53935")),
+            style = null,
+            access = OverlayDto.ACCESS_UPGRADE_REQUIRED,
+        )
+
+        sigmetInfo(OverlayState(catalog = locked, offered = true)) shouldBe SigmetInfo(
+            fillOpacity = null,
+            items = listOf(SigmetLegendItem(id = "ts", title = "Thunderstorm", color = "#E53935")),
+        )
     }
 }

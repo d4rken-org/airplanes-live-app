@@ -860,6 +860,17 @@
     <string name="map_legend_wind_jet_band_from_x">%1$d kt und mehr</string>
     <string name="map_legend_wind_valid_x">Vorhersage für %1$s</string>
     <string name="map_legend_wind_disclaimer">Vorhersage, nicht für die Navigation</string>
+    <string name="map_legend_sigmets_title">SIGMETs</string>
+    <string name="map_legend_sigmets_text">Wetterwarnungen für die Luftfahrt, nach Gefahr eingefärbt. Ab Regionsebene nennen Beschriftungen die Gefahr und die Flugflächen.</string>
+    <string name="map_legend_sigmets_hazard_ts">Gewitter</string>
+    <string name="map_legend_sigmets_hazard_turb">Turbulenz</string>
+    <string name="map_legend_sigmets_hazard_ice">Vereisung</string>
+    <string name="map_legend_sigmets_hazard_va">Vulkanasche</string>
+    <string name="map_legend_sigmets_hazard_mtw">Gebirgswellen</string>
+    <string name="map_legend_sigmets_hazard_tc">Tropischer Wirbelsturm</string>
+    <string name="map_legend_sigmets_hazard_dust">Staub- oder Sandsturm</string>
+    <string name="map_legend_sigmets_validity">Jedes Gebiet gilt einige Stunden. Herausgegeben von nationalen Wetterdiensten.</string>
+    <string name="map_legend_sigmets_disclaimer">Nicht für die Navigation</string>
     <string name="map_legend_switch_off_x">%1$s ist aus</string>
     <string name="map_options_section_display">Anzeige</string>
     <string name="map_options_section_selection">Auswahl</string>
@@ -877,6 +888,8 @@
     <string name="map_overlay_wind_summary">Vorhergesagte Windpfeile und Jetstream</string>
     <string name="map_overlay_wind_level_surface">Boden</string>
     <string name="map_wind_level_label_x">Wind %1$s</string>
+    <string name="map_overlay_sigmets_title">SIGMETs</string>
+    <string name="map_overlay_sigmets_summary">Warnungen vor Gewitter, Turbulenz und Vereisung</string>
     <string name="map_overlay_no_data">Gerade keine Daten</string>
     <string name="map_control_military_highlight">Militär hervorheben</string>
     <string name="map_control_military_highlight_summary">Militärische Flugzeuge mit einem Abzeichen markieren</string>

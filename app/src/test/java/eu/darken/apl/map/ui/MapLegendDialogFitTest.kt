@@ -20,6 +20,8 @@ import eu.darken.apl.common.units.DistanceUnit
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.common.units.text
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetInfo
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetLegendItem
 import eu.darken.apl.map.ui.NativeMapViewModel.WindBand
 import eu.darken.apl.map.ui.NativeMapViewModel.WindInfo
 import io.kotest.assertions.withClue
@@ -184,6 +186,64 @@ class MapLegendDialogFitTest : BaseComposeTest() {
                     .fetchSemanticsNode()
                     .textLayout()
                     .lineCount shouldBe 1
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w320dp-h480dp-420dpi", fontScale = 2f)
+    fun `the SIGMETs entry fits at the largest font`() {
+        val sigmets = SigmetInfo(
+            fillOpacity = 0.2,
+            items = listOf(
+                SigmetLegendItem(id = "ts", title = null, color = "#e53935"),
+                SigmetLegendItem(id = "turb", title = null, color = "#fb8c00"),
+                SigmetLegendItem(id = "ice", title = null, color = "#1e88e5"),
+                SigmetLegendItem(id = "va", title = null, color = "#6d4c41"),
+                SigmetLegendItem(id = "mtw", title = null, color = "#8e24aa"),
+                SigmetLegendItem(id = "tc", title = null, color = "#00897b"),
+                SigmetLegendItem(id = "dust", title = null, color = "#fdd835"),
+                SigmetLegendItem(id = "xx", title = "Other hazard", color = "#a1887f"),
+            ),
+        )
+        val texts = listOf(
+            context.getString(R.string.map_legend_sigmets_title),
+            context.getString(R.string.map_legend_sigmets_text),
+            context.getString(R.string.map_legend_sigmets_hazard_ts),
+            context.getString(R.string.map_legend_sigmets_hazard_turb),
+            context.getString(R.string.map_legend_sigmets_hazard_ice),
+            context.getString(R.string.map_legend_sigmets_hazard_va),
+            context.getString(R.string.map_legend_sigmets_hazard_mtw),
+            context.getString(R.string.map_legend_sigmets_hazard_tc),
+            context.getString(R.string.map_legend_sigmets_hazard_dust),
+            "Other hazard",
+            context.getString(R.string.map_legend_sigmets_validity),
+            context.getString(R.string.map_legend_sigmets_disclaimer),
+        )
+
+        composeRule.setContent {
+            PreviewWrapper {
+                CompositionLocalProvider(
+                    LocalUnitFormatter provides UnitFormatter(AircraftUnits.AVIATION, DistanceUnit.KILOMETERS, Locale.ENGLISH),
+                ) {
+                    MapLegendDialog(militaryHighlight = true, watchHighlight = true, sigmets = sigmets, onDismiss = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.density.fontScale shouldBe 2f
+
+        val inDialog = hasAnyAncestor(isDialog())
+        val dialogNode = composeRule.onNode(isDialog()).fetchSemanticsNode()
+        texts.forEach { text ->
+            val interaction = composeRule.onNode(hasText(text) and inDialog, useUnmergedTree = true)
+            interaction.performScrollTo().assertIsDisplayed()
+            val node = interaction.fetchSemanticsNode()
+            node.assertWhole(text, text)
+            withClue("$text=[${node.left}, ${node.right}] dialog=[${dialogNode.left}, ${dialogNode.right}]") {
+                node.left shouldBeGreaterThanOrEqual dialogNode.left
+                node.right shouldBeLessThanOrEqual dialogNode.right
             }
         }
     }

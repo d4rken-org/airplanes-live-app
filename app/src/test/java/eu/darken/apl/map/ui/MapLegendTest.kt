@@ -3,7 +3,9 @@ package eu.darken.apl.map.ui
 import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -18,9 +20,12 @@ import eu.darken.apl.common.units.DistanceUnit
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.map.core.overlay.OverlaySpec
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetInfo
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetLegendItem
 import eu.darken.apl.map.ui.NativeMapViewModel.WindBand
 import eu.darken.apl.map.ui.NativeMapViewModel.WindInfo
 import eu.darken.apl.map.ui.NativeMapViewModel.WindLevelOption
+import eu.darken.apl.server.api.OverlayDto
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -76,6 +81,7 @@ class MapLegendTest : BaseComposeTest() {
         units: AircraftUnits = AircraftUnits.AVIATION,
         wind: WindInfo? = null,
         predictedPath: Boolean = true,
+        sigmets: SigmetInfo? = null,
     ) = composeRule.setContent {
         PreviewWrapper {
             CompositionLocalProvider(
@@ -86,6 +92,7 @@ class MapLegendTest : BaseComposeTest() {
                     watchHighlight = watchHighlight,
                     wind = wind,
                     predictedPath = predictedPath,
+                    sigmets = sigmets,
                 )
             }
         }
@@ -297,6 +304,170 @@ class MapLegendTest : BaseComposeTest() {
         } finally {
             Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, null)
         }
+    }
+
+    private val sigmetsSpec = spec(
+        OverlayDto.ID_SIGMETS,
+        OverlaySpec.Vector(
+            sourceLayer = "sigmets",
+            lineColor = "#e53935",
+            lineWidth = 1.5,
+            fillColor = "#e53935",
+            fillOpacity = 0.2,
+            labelProperty = "label",
+            colorProperty = "color",
+        ),
+    )
+
+    // Titles that differ from the app's names, to tell which one is shown
+    private val sigmetInfo = SigmetInfo(
+        fillOpacity = 0.2,
+        items = listOf(
+            SigmetLegendItem(id = "ts", title = "Server TS", color = "#e53935"),
+            SigmetLegendItem(id = "turb", title = "Server TURB", color = "#fb8c00"),
+            SigmetLegendItem(id = "ice", title = "Server ICE", color = "#1e88e5"),
+            SigmetLegendItem(id = "va", title = "Server VA", color = "#6d4c41"),
+            SigmetLegendItem(id = "mtw", title = "Server MTW", color = "#8e24aa"),
+            SigmetLegendItem(id = "tc", title = "Server TC", color = "#00897b"),
+            SigmetLegendItem(id = "dust", title = "Server DUST", color = "#fdd835"),
+        ),
+    )
+
+    private val hazardNames = listOf(
+        R.string.map_legend_sigmets_hazard_ts,
+        R.string.map_legend_sigmets_hazard_turb,
+        R.string.map_legend_sigmets_hazard_ice,
+        R.string.map_legend_sigmets_hazard_va,
+        R.string.map_legend_sigmets_hazard_mtw,
+        R.string.map_legend_sigmets_hazard_tc,
+        R.string.map_legend_sigmets_hazard_dust,
+    )
+
+    @Test
+    fun `a history replay has no SIGMETs legend`() {
+        legendSigmets(sigmetInfo, listOf(sigmetsSpec), inHistory = true) shouldBe null
+    }
+
+    @Test
+    fun `without the SIGMETs overlay drawn there is no SIGMETs legend`() {
+        legendSigmets(sigmetInfo, listOf(radarSpec), inHistory = false) shouldBe null
+        legendSigmets(sigmetInfo, emptyList(), inHistory = false) shouldBe null
+    }
+
+    @Test
+    fun `without SIGMET info there is no SIGMETs legend`() {
+        legendSigmets(null, listOf(sigmetsSpec), inHistory = false) shouldBe null
+    }
+
+    @Test
+    fun `the SIGMETs overlay drawn live gets the SIGMETs legend`() {
+        legendSigmets(sigmetInfo, listOf(radarSpec, sigmetsSpec), inHistory = false) shouldBe sigmetInfo
+    }
+
+    @Test
+    fun `without SIGMET info there is no SIGMETs entry`() {
+        setLegend(sigmets = null)
+
+        composeRule.onNodeWithTag(MAP_LEGEND_SIGMETS_TAG).assertDoesNotExist()
+    }
+
+    /** Every text of the SIGMETs entry, in order. */
+    private fun sigmetTexts(): List<String> = composeRule
+        .onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) and hasAnyAncestor(hasTestTag(MAP_LEGEND_SIGMETS_TAG)),
+            useUnmergedTree = true,
+        )
+        .fetchSemanticsNodes()
+        .map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } }
+
+    @Test
+    fun `known hazards show the app's names in catalog order`() {
+        setLegend(sigmets = sigmetInfo)
+
+        sigmetTexts() shouldBe listOf(
+            context.getString(R.string.map_legend_sigmets_title),
+            context.getString(R.string.map_legend_sigmets_text),
+        ) + hazardNames.map { context.getString(it) } + listOf(
+            context.getString(R.string.map_legend_sigmets_validity),
+            context.getString(R.string.map_legend_sigmets_disclaimer),
+        )
+        composeRule.onNodeWithText("Server", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a hazard the app doesn't know shows the catalog's title`() {
+        setLegend(
+            sigmets = sigmetInfo.copy(
+                items = listOf(
+                    SigmetLegendItem(id = "xx", title = "Other hazard", color = "#a1887f"),
+                    SigmetLegendItem(id = "ts", title = "Server TS", color = "#e53935"),
+                ),
+            ),
+        )
+
+        sigmetTexts() shouldBe listOf(
+            context.getString(R.string.map_legend_sigmets_title),
+            context.getString(R.string.map_legend_sigmets_text),
+            "Other hazard",
+            context.getString(R.string.map_legend_sigmets_hazard_ts),
+            context.getString(R.string.map_legend_sigmets_validity),
+            context.getString(R.string.map_legend_sigmets_disclaimer),
+        )
+    }
+
+    @Test
+    fun `a hazard the app doesn't know without a title has no row`() {
+        setLegend(
+            sigmets = sigmetInfo.copy(
+                items = listOf(
+                    SigmetLegendItem(id = "xx", title = null, color = "#a1887f"),
+                    SigmetLegendItem(id = "sq", title = " ", color = "#a1887f"),
+                    SigmetLegendItem(id = "ice", title = null, color = "#1e88e5"),
+                ),
+            ),
+        )
+
+        sigmetTexts() shouldBe listOf(
+            context.getString(R.string.map_legend_sigmets_title),
+            context.getString(R.string.map_legend_sigmets_text),
+            context.getString(R.string.map_legend_sigmets_hazard_ice),
+            context.getString(R.string.map_legend_sigmets_validity),
+            context.getString(R.string.map_legend_sigmets_disclaimer),
+        )
+    }
+
+    @Test
+    fun `the SIGMETs entry has the validity and the disclaimer`() {
+        setLegend(sigmets = sigmetInfo.copy(items = emptyList()))
+
+        listOf(R.string.map_legend_sigmets_validity, R.string.map_legend_sigmets_disclaimer).forEach {
+            composeRule.onNode(
+                hasText(context.getString(it)) and hasAnyAncestor(hasTestTag(MAP_LEGEND_SIGMETS_TAG)),
+            ).assertExists()
+        }
+    }
+
+    @Test
+    fun `a SIGMET swatch is outlined in the full colour and filled at the fill opacity`() {
+        sigmetSwatchColors("#e53935", fillOpacity = 0.25) shouldBe SigmetSwatchColors(
+            outline = Color(0xFFE53935),
+            fill = Color(0xFFE53935).copy(alpha = 0.25f),
+        )
+    }
+
+    @Test
+    fun `a SIGMET swatch without a fill opacity is only outlined`() {
+        sigmetSwatchColors("#e53935", fillOpacity = null) shouldBe SigmetSwatchColors(
+            outline = Color(0xFFE53935),
+            fill = null,
+        )
+    }
+
+    @Test
+    fun `a malformed SIGMET colour leaves the swatch empty`() {
+        sigmetSwatchColors("#12345", fillOpacity = 0.25) shouldBe null
+        sigmetSwatchColors("not a colour", fillOpacity = 0.25) shouldBe null
+        sigmetSwatchColors("", fillOpacity = 0.25) shouldBe null
     }
 
     // A title that differs from its id, as the catalog may send it

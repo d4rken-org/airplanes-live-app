@@ -37,7 +37,7 @@ From the details you can:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="The map controls with display and label options"></a>
 
-**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the predicted path, the dashed line across a stretch without reception, and the areas you watch. When the live map shows the **Wind** overlay, the legend also explains the wind barbs, the level they show and the jet stream colours.
+**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the predicted path, the dashed line across a stretch without reception, and the areas you watch. When the live map shows the **Wind** overlay, the legend also explains the wind barbs, the level they show and the jet stream colours. When it shows the **SIGMETs** overlay, the legend also lists the hazard colours.
 
 **Display**
 
@@ -57,6 +57,7 @@ From the details you can:
 
 - Overlays draw weather and airspace information over the map, such as **Rain radar** and **Airspace**. The section lists the overlays currently offered, and they aren't available everywhere. Some overlays are part of the Pro tier. If an overlay shows **UPGRADE**, tapping it opens the upgrade screen. See [Free and Pro](/getting-started#free-and-pro).
 - **Wind**: wind barbs whose level follows the zoom: FL340 zoomed out, FL180 and FL100 over a country or region, **Surface** at city level. A small label at the top left of the map, where the map credits show, names the level, such as "Wind FL340". With the map zoomed out, coloured shading shows the jet stream, the band of the strongest winds at FL340. The wind is a forecast, and **Map legend** shows the time it's for. Don't use it for navigation.
+- **SIGMETs**: official weather warnings for aircraft, issued worldwide by national weather offices. They mark areas of thunderstorms, turbulence, icing, volcanic ash and other hazards, coloured by hazard, and **Map legend** names the colours. Zoomed in to a region, a label names the hazard and the flight levels, sometimes with a qualifier, such as "EMBD TS FL480" for embedded thunderstorms up to FL480. Each warning is valid for a few hours. SIGMETs are part of the Pro tier. Don't use them for navigation.
 - **Rain radar opacity** in **Settings** › **Map** sets how strongly the rain radar covers the map, and a preview shows the result.
 
 **Selection**
