@@ -13,6 +13,8 @@ plugins {
 }
 apply(plugin = "dagger.hilt.android.plugin")
 
+val signingBasePath = File(System.getProperty("user.home"), ".config/projects/${ProjectConfig.packageName}")
+
 android {
     compileSdk = ProjectConfig.compileSdk
 
@@ -38,12 +40,11 @@ android {
     }
 
     signingConfigs {
-        val basePath = File(System.getProperty("user.home"), ".config/projects/${ProjectConfig.packageName}")
         create("releaseFoss") {
-            setupCredentials(File(basePath, "signing-foss.properties"))
+            setupCredentials(File(signingBasePath, "signing-foss.properties"))
         }
         create("releaseGplay") {
-            setupCredentials(File(basePath, "signing-gplay-upload.properties"))
+            setupCredentials(File(signingBasePath, "signing-gplay-upload.properties"))
         }
     }
 
@@ -90,19 +91,6 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             proguardFiles(*customProguardRules.toList().toTypedArray())
-        }
-    }
-
-    buildOutputs.all {
-        val variantOutputImpl = this as com.android.build.gradle.internal.api.BaseVariantOutputImpl
-        val variantName: String = variantOutputImpl.name
-
-        if (listOf("release", "beta").any { variantName.lowercase().contains(it) }) {
-            val outputFileName = ProjectConfig.packageName +
-                    "-v${defaultConfig.versionName}-${defaultConfig.versionCode}" +
-                    "-${variantName.uppercase()}.apk"
-
-            variantOutputImpl.outputFileName = outputFileName
         }
     }
 
@@ -183,6 +171,45 @@ androidComponents {
     // F-Droid ships one APK for every CPU type, compressing the native libraries keeps its download small
     onVariants(selector().withFlavor("version" to "foss")) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
+    }
+
+    onVariants { variant ->
+        val buildType = variant.buildType ?: return@onVariants
+        if (buildType != "release" && buildType != "beta") return@onVariants
+
+        val formattedVariantName = variant.name
+            .replace(Regex("([a-z])([A-Z])"), "$1-$2")
+            .uppercase()
+        val isGplay = variant.flavorName == "gplay"
+        // The gplay APK carries the upload key, not the Play app signing key; mark it so it can't be
+        // confused with the installable re-signed APK produced below
+        val suffix = if (isGplay) "-UPLOAD" else ""
+
+        val apkFileName = ProjectConfig.packageName +
+            "-v${ProjectConfig.Version.name}-${ProjectConfig.Version.code}" +
+            "-$formattedVariantName$suffix.apk"
+        variant.outputs.single().outputFileName.set(apkFileName)
+
+        // Re-sign with the app signing key so the APK installs over a Play install.
+        // Without signing-gplay.properties (e.g. CI) the task does nothing.
+        if (isGplay) {
+            tasks.register<SignGplayApkTask>("signGplay${buildType.replaceFirstChar { it.uppercase() }}Apk") {
+                apkDir.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK))
+                apkName.set(apkFileName)
+                signingProps.from(File(signingBasePath, "signing-gplay.properties"))
+                sdkDir.set(sdkComponents.sdkDirectory)
+                outputDir.set(layout.buildDirectory.dir("outputs/apk_gplay_signed/$buildType"))
+            }
+        }
+    }
+}
+
+afterEvaluate {
+    tasks.matching { it.name == "assembleGplayBeta" }.configureEach {
+        finalizedBy("signGplayBetaApk")
+    }
+    tasks.matching { it.name == "assembleGplayRelease" }.configureEach {
+        finalizedBy("signGplayReleaseApk")
     }
 }
 
