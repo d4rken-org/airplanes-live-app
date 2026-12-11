@@ -86,6 +86,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * A location watch's area replayed from a map request: a [WatchAreaSource] session that keeps the live selection and
@@ -103,6 +104,9 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
 
     /** The hour picked on the watch, the one holding noon of the newest day. */
     private val picked = ReplayLoad.hourOf(noonOf(newestDay))
+
+    /** The oldest hour an area replay keeps, the one 7 days before [now]'s. */
+    private val kept = ReplayLoad.hourOf(now - 7 * 24 * HOUR)
 
     private val serverClock = ServerClock(object : MonotonicClock {
         override fun elapsed(): Long = 0L
@@ -333,7 +337,7 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
     // Opening
 
     @Test
-    fun `an area request opens the picked hour's day with nothing highlighted, keeping the selection and pins`() = historyTest {
+    fun `an area request opens the kept days paused on the picked hour's day with nothing highlighted, keeping the selection and pins`() = historyTest {
         offering()
         server.fly("AAAAAA", picked + 10 * MINUTE, latitude = 52.1)
         val vm = selectedViewModel("CCCCCC", pins = listOf("BBBBBB"))
@@ -352,7 +356,7 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         history.aircraftCount shouldBe 1
         val source = areaSources.single()
         source.identity shouldBe identity
-        source.window shouldBe ReplayWindow(ReplayDay.of(newestDay, zone).start, now)
+        source.window shouldBe ReplayWindow(kept, now)
         server.areaRequests.first().hour shouldBe picked
 
         vm.current.selection shouldBe Selected.Aircraft("CCCCCC")
@@ -443,10 +447,90 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         val history = vm.historyView.value.shouldNotBeNull()
         history.day.date shouldBe LocalDate.of(2026, 3, 29)
         history.cursor shouldBe afterJump
+        history.day.start shouldBe Instant.parse("2026-03-28T23:00:00Z").toEpochMilli()
+        history.day.end shouldBe Instant.parse("2026-03-29T22:00:00Z").toEpochMilli()
+        history.day.end - history.day.start shouldBe 23 * HOUR
         areaSources.single().window shouldBe ReplayWindow(
-            Instant.parse("2026-03-28T23:00:00Z").toEpochMilli(),
-            Instant.parse("2026-03-29T22:00:00Z").toEpochMilli(),
+            Instant.parse("2026-03-23T12:00:00Z").toEpochMilli(),
+            Instant.parse("2026-03-30T12:20:00Z").toEpochMilli(),
         )
+    }
+
+    // Days
+
+    private val oldestDay: LocalDate get() = Instant.ofEpochMilli(kept).atZone(zone).toLocalDate()
+
+    @Test
+    fun `the area replay's days are the kept days, a middle day steps both ways`() = historyTest {
+        offering()
+        val vm = viewModel().apply { init() }
+        mapRequests.publish(areaRequest())
+        loadAll()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.day.date shouldBe newestDay
+            it.canGoBack shouldBe true
+            it.canGoForward shouldBe false
+        }
+
+        vm.showHistoryDay(forward = false)
+        loadAll()
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.day.date shouldBe earlierDay
+            it.canGoBack shouldBe true
+            it.canGoForward shouldBe true
+        }
+        val dates = mutableListOf(newestDay, earlierDay)
+        while (vm.historyView.value.shouldNotBeNull().canGoBack) {
+            vm.showHistoryDay(forward = false)
+            loadAll()
+            dates += vm.historyView.value.shouldNotBeNull().day.date
+        }
+        dates.reversed() shouldBe generateSequence(oldestDay) { it.plusDays(1) }.takeWhile { !it.isAfter(newestDay) }.toList()
+    }
+
+    @Test
+    fun `stepping to another day while paused loads only the hour shown on it`() = historyTest {
+        offering()
+        val vm = viewModel().apply { init() }
+        mapRequests.publish(areaRequest())
+        loadAll()
+        server.areaRequests.clear()
+
+        vm.showHistoryDay(forward = false)
+        loadAll()
+
+        val dayStart = ReplayDay.of(earlierDay, zone).start
+        val history = vm.historyView.value.shouldNotBeNull()
+        history.day.date shouldBe earlierDay
+        history.cursor shouldBe dayStart
+        history.playing shouldBe false
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(ReplayLoad.hourOf(dayStart))
+    }
+
+    @Test
+    fun `stepping to the oldest day pauses at its first kept hour and loads only that hour`() = historyTest {
+        offering()
+        val vm = viewModel().apply { init() }
+        mapRequests.publish(areaRequest())
+        loadAll()
+        repeat(ChronoUnit.DAYS.between(oldestDay, newestDay).toInt() - 1) {
+            vm.showHistoryDay(forward = false)
+            loadAll()
+        }
+        server.areaRequests.clear()
+
+        vm.showHistoryDay(forward = false)
+        loadAll()
+
+        val history = vm.historyView.value.shouldNotBeNull()
+        history.day.date shouldBe oldestDay
+        history.canGoBack shouldBe false
+        // Partial: the kept hours start after the local midnight
+        history.day.start shouldNotBe kept
+        history.cursor shouldBe maxOf(history.day.start, kept)
+        history.playing shouldBe false
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(kept)
     }
 
     @Test

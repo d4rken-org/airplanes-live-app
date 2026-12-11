@@ -32,7 +32,7 @@ import javax.inject.Inject
 
 /**
  * Replays every aircraft a location watch's area had, hour by hour: a buffering playback's hour first, then the
- * cursor's hour, while playing the next one, and a provisional cursor hour once it is due again.
+ * cursor's hour, while playing the next one of the shown day, and a provisional cursor hour once it is due again.
  *
  * Only for [identity]: once [currentIdentity] says the watch is another one, or the session holds another
  * installation, nothing of it is shown or loaded anymore.
@@ -240,13 +240,13 @@ class WatchAreaSource internal constructor(
         return Step.Sent
     }
 
-    /** Reads only [window], so it also runs without the lock. */
+    /** Reads only [window] and [zone], so it also runs without the lock. */
     private fun demands(state: MapFrames.State): List<Demand> {
         val cursorHour = ReplayLoad.hourOf(state.cursor)
         return buildList<Demand> {
             if (state.buffering) add(Demand.Load(cursorHour))
             add(Demand.Load(cursorHour))
-            if (state.playing) add(Demand.Load(cursorHour + HOUR_MS))
+            if (state.playing && cursorHour + HOUR_MS in dayHours(state.day)) add(Demand.Load(cursorHour + HOUR_MS))
             add(Demand.Refresh(cursorHour))
         }.filter { it.hour in window }
     }

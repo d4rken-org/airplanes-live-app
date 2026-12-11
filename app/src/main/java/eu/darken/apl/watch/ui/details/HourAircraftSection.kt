@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,12 +27,15 @@ import androidx.compose.material.icons.twotone.Close
 import androidx.compose.material.icons.twotone.History
 import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -47,11 +51,16 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -128,52 +137,40 @@ internal fun HourAircraftSection(
     Column(
         modifier = modifier
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
-            .padding(start = 12.dp, end = 12.dp, top = CARET_HEIGHT + 8.dp, bottom = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = CARET_HEIGHT + 8.dp, bottom = 12.dp),
     ) {
-        Row(verticalAlignment = Alignment.Top) {
-            FlowRow(
+        // The header's buttons are as tall as the stepper's pill
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides COMPACT_CONTROL) {
+            Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.Top,
             ) {
-                HourStepper(
-                    title = title,
-                    selection = selection,
-                    onPreviousHour = onPreviousHour,
-                    onNextHour = onNextHour,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                )
-                if (aircraftState is HourAircraftState.Complete && aircraftState.aircraft.isNotEmpty()) {
-                    CountPill(
-                        text = pluralStringResource(
-                            R.plurals.watch_details_hour_count_x,
-                            aircraftState.aircraft.size,
-                            aircraftState.aircraft.size,
-                        ),
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    HourStepper(
+                        title = title,
+                        selection = selection,
+                        onPreviousHour = onPreviousHour,
+                        onNextHour = onNextHour,
                         modifier = Modifier.align(Alignment.CenterVertically),
                     )
+                    if (selection.replayAll) {
+                        HourMapButton(
+                            onClick = onReplayAll,
+                            enabled = selection.canReplayAll,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
                 }
-            }
-            IconButton(onClick = onClose) {
-                Icon(
-                    imageVector = Icons.TwoTone.Close,
-                    contentDescription = stringResource(R.string.common_close_action),
+                CompactIconButton(
+                    icon = Icons.TwoTone.Close,
+                    description = stringResource(R.string.common_close_action),
+                    onClick = onClose,
                 )
             }
-        }
-        if (selection.replayAll) {
-            TextButton(onClick = onReplayAll, enabled = selection.canReplayAll) {
-                Icon(
-                    imageVector = Icons.TwoTone.History,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.watch_details_hour_replay_all_action))
-            }
-        }
-        if (aircraftState != null) {
-            HourNote(stringResource(R.string.watch_details_hour_note), icon = true, modifier = Modifier.padding(top = 8.dp))
         }
 
         when (aircraftState) {
@@ -195,7 +192,6 @@ internal fun HourAircraftSection(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                HourQualityNotes(aircraftState.provisional, aircraftState.coverage)
                 HourAircraftRows(aircraftState.aircraft, shown, timeFormat, zone, onAircraftClick) { shown += HOUR_ROWS_PAGE }
             }
 
@@ -207,10 +203,18 @@ internal fun HourAircraftSection(
                             else R.string.watch_details_hour_empty_incomplete
                         )
                     )
-                    HourQualityNotes(aircraftState.provisional, HourCoverage.FULL)
                 } else {
-                    HourQualityNotes(aircraftState.provisional, aircraftState.coverage)
-                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.watch_details_hour_count_x,
+                            aircraftState.aircraft.size,
+                            aircraftState.aircraft.size,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp),
+                    )
                     HourAircraftRows(aircraftState.aircraft, shown, timeFormat, zone, onAircraftClick) { shown += HOUR_ROWS_PAGE }
                 }
             }
@@ -235,6 +239,20 @@ internal fun HourAircraftSection(
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.watch_details_hour_retry_action)) }
             }
         }
+
+        if (aircraftState != null) {
+            HourNote(stringResource(R.string.watch_details_hour_note), icon = true, modifier = Modifier.padding(top = 8.dp))
+            when (aircraftState) {
+                is HourAircraftState.Loading -> HourQualityNotes(aircraftState.provisional, aircraftState.coverage)
+                is HourAircraftState.Complete -> HourQualityNotes(
+                    provisional = aircraftState.provisional,
+                    // An empty hour's message already says when its history is incomplete
+                    coverage = if (aircraftState.aircraft.isEmpty()) HourCoverage.FULL else aircraftState.coverage,
+                )
+
+                else -> Unit
+            }
+        }
     }
 }
 
@@ -248,42 +266,65 @@ private fun HourStepper(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+        modifier = modifier
+            .height(COMPACT_CONTROL)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
     ) {
-        IconButton(onClick = onPreviousHour, enabled = selection.canStepBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.TwoTone.KeyboardArrowLeft,
-                contentDescription = stringResource(R.string.watch_details_hour_previous_action),
-            )
-        }
+        CompactIconButton(
+            icon = Icons.AutoMirrored.TwoTone.KeyboardArrowLeft,
+            description = stringResource(R.string.watch_details_hour_previous_action),
+            onClick = onPreviousHour,
+            enabled = selection.canStepBack,
+        )
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        IconButton(onClick = onNextHour, enabled = selection.canStepForward) {
-            Icon(
-                imageVector = Icons.AutoMirrored.TwoTone.KeyboardArrowRight,
-                contentDescription = stringResource(R.string.watch_details_hour_next_action),
-            )
-        }
+        CompactIconButton(
+            icon = Icons.AutoMirrored.TwoTone.KeyboardArrowRight,
+            description = stringResource(R.string.watch_details_hour_next_action),
+            onClick = onNextHour,
+            enabled = selection.canStepForward,
+        )
     }
 }
 
 @Composable
-private fun CountPill(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
-        maxLines = 1,
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+private fun CompactIconButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(COMPACT_CONTROL)) {
+        Icon(imageVector = icon, contentDescription = description, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Opens the hour's area replay, read out by its description since the label alone says only "Map". */
+@Composable
+private fun HourMapButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.watch_details_hour_map_action)
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 16.dp, bottom = 8.dp),
+        modifier = modifier.semantics { contentDescription = description },
+    ) {
+        Icon(imageVector = Icons.TwoTone.History, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = stringResource(R.string.map_page_label),
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics { testTag = HOUR_MAP_LABEL_TAG },
+        )
+    }
 }
 
 @Composable
@@ -359,19 +400,29 @@ private fun HourAircraftRow(
             softWrap = false,
             modifier = Modifier.width(timeWidth),
         )
-        Canvas(
-            modifier = Modifier
-                .padding(horizontal = 8.dp)
-                .width(12.dp)
-                .fillMaxHeight(),
-        ) {
-            val center = Offset(size.width / 2, size.height / 2)
-            val top = if (isFirst) center.y else 0f
-            val bottom = if (isLast) center.y else size.height
-            if (bottom > top) {
-                drawLine(lineColor, Offset(center.x, top), Offset(center.x, bottom), strokeWidth = 2.dp.toPx())
+        if (isFirst && isLast) {
+            // No timeline for a lone aircraft, but the same gap, so its callsign lines up with longer lists'
+            Spacer(
+                Modifier
+                    .padding(horizontal = 8.dp)
+                    .width(TIMELINE_WIDTH)
+            )
+        } else {
+            Canvas(
+                modifier = Modifier
+                    .semantics { testTag = HOUR_TIMELINE_TAG }
+                    .padding(horizontal = 8.dp)
+                    .width(TIMELINE_WIDTH)
+                    .fillMaxHeight(),
+            ) {
+                val center = Offset(size.width / 2, size.height / 2)
+                val top = if (isFirst) center.y else 0f
+                val bottom = if (isLast) center.y else size.height
+                if (bottom > top) {
+                    drawLine(lineColor, Offset(center.x, top), Offset(center.x, bottom), strokeWidth = 2.dp.toPx())
+                }
+                drawCircle(dotColor, radius = 4.dp.toPx(), center = center)
             }
-            drawCircle(dotColor, radius = 4.dp.toPx(), center = center)
         }
         Column(
             modifier = Modifier
@@ -465,6 +516,11 @@ private val CARET_WIDTH = 12.dp
 private val CARET_HEIGHT = 6.dp
 private val NOTE_ICON_SIZE = 16.dp
 private val MIN_TIME_WIDTH = 44.dp
+private val TIMELINE_WIDTH = 12.dp
+private val COMPACT_CONTROL = 40.dp
+
+internal const val HOUR_TIMELINE_TAG = "watch_hour_timeline"
+internal const val HOUR_MAP_LABEL_TAG = "watch_hour_map_label"
 
 private val PREVIEW_HOUR: Instant = Instant.parse("2026-11-10T14:00:00Z")
 
@@ -482,12 +538,14 @@ private val previewGrid = WatchActivityGrid(
     ),
 )
 
-private fun previewSelection(aircraft: HourAircraftState) = WatchDetailsViewModel.HourSelection(
-    range = PREVIEW_HOUR.minus(Duration.ofDays(7))..PREVIEW_HOUR.plus(Duration.ofHours(3)),
-    selected = listOf(PREVIEW_HOUR),
-    selectedSlot = previewGrid.days.single().slots[14],
-    aircraft = aircraft,
-)
+private fun previewSelection(aircraft: HourAircraftState, replayAll: Boolean = false) =
+    WatchDetailsViewModel.HourSelection(
+        range = PREVIEW_HOUR.minus(Duration.ofDays(7))..PREVIEW_HOUR.plus(Duration.ofHours(3)),
+        selected = listOf(PREVIEW_HOUR),
+        selectedSlot = previewGrid.days.single().slots[14],
+        aircraft = aircraft,
+        replayAll = replayAll,
+    )
 
 private val previewAircraft = listOf(
     HourAircraft("3C65A3", PREVIEW_HOUR.plusSeconds(600), "DLH4AB", "D-AIBC", "A319", "Lufthansa"),
@@ -506,6 +564,54 @@ private fun HourAircraftSectionPreview() {
                     provisional = true,
                     coverage = HourCoverage.PARTIAL,
                 ),
+            ),
+            grid = previewGrid,
+            onPreviousHour = {},
+            onNextHour = {},
+            onClose = {},
+            onRetry = {},
+            onAircraftClick = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Preview2
+@Composable
+private fun HourAircraftSectionReplayPreview() {
+    PreviewWrapper {
+        HourAircraftSection(
+            selection = previewSelection(
+                HourAircraftState.Complete(
+                    aircraft = previewAircraft,
+                    provisional = false,
+                    coverage = HourCoverage.PARTIAL,
+                ),
+                replayAll = true,
+            ),
+            grid = previewGrid,
+            onPreviousHour = {},
+            onNextHour = {},
+            onClose = {},
+            onRetry = {},
+            onAircraftClick = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Preview2
+@Composable
+private fun HourAircraftSectionSinglePreview() {
+    PreviewWrapper {
+        HourAircraftSection(
+            selection = previewSelection(
+                HourAircraftState.Complete(
+                    aircraft = previewAircraft.take(1),
+                    provisional = false,
+                    coverage = HourCoverage.FULL,
+                ),
+                replayAll = true,
             ),
             grid = previewGrid,
             onPreviousHour = {},

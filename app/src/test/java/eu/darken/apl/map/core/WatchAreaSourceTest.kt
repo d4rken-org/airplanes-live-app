@@ -13,6 +13,8 @@ import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.api.HistoryHourStatus
+import eu.darken.apl.server.api.HistoryTrackAircraft
+import eu.darken.apl.server.api.HistoryTrackSegment
 import eu.darken.apl.server.api.HistoryTracksCursor
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
@@ -20,6 +22,7 @@ import eu.darken.apl.server.api.TrailPoint
 import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.server.session.SessionState
 import eu.darken.apl.watch.core.history.WatchServerIdentity
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -511,6 +514,76 @@ class WatchAreaSourceTest : BaseTest() {
         source.problem.value shouldBe ReplaySource.Problem.NONE
         replay.load(h5) shouldBe HourState.LOADED
         replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA")
+    }
+
+    @Test
+    fun `playing within a day loads the next hour as well`() = runTest {
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        val (_, frames, replay) = session()
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(h5)
+
+        frames.setPlaying(replay, true)
+        runCurrent()
+
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(h5, h5 + HOUR)
+    }
+
+    @Test
+    fun `playing through a middle day's last hour does not load the next day's first hour`() = runTest {
+        val middle = ReplayDay.of(Instant.ofEpochMilli(TODAY).atZone(zone).toLocalDate().minusDays(3), zone)
+        val lastHour = middle.end - HOUR
+        server.fly("AAAAAA", lastHour + 10 * MINUTE)
+        val (_, frames, replay) = session(cursor = lastHour + 5 * MINUTE)
+        backgroundScope.launch { frames.frames.collect {} }
+        runCurrent()
+        replay.load(lastHour) shouldBe HourState.LOADED
+
+        frames.setPlaying(replay, true)
+        runCurrent()
+        replay.state.value.playing shouldBe true
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        replay.state.value.playing shouldBe false
+        replay.state.value.day shouldBe middle.date
+        (middle.end in WINDOW) shouldBe true
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(lastHour)
+    }
+
+    @Test
+    fun `playing through a middle day's last hour with a track crossing midnight does not load the next day's first hour`() = runTest {
+        val middle = ReplayDay.of(Instant.ofEpochMilli(TODAY).atZone(zone).toLocalDate().minusDays(3), zone)
+        val lastHour = middle.end - HOUR
+        // Observed until a minute before midnight; the point a minute after it comes along as the hour's neighbour
+        val points = listOf(-3, -2, -1, 1).map { TrailPoint(50.0, 8.0, 35_000.0, middle.end + it * MINUTE) }
+        server.areaScript = { request ->
+            val aircraft = if (request.hour == lastHour) {
+                listOf(HistoryTrackAircraft(aircraftId = "aaaaaa", runs = emptyList(), segments = listOf(HistoryTrackSegment(points))))
+            } else {
+                emptyList()
+            }
+            server.response(listOf(server.hour(request.hour, emptyList()).copy(aircraft = aircraft)))
+        }
+        val (_, frames, replay) = session(cursor = lastHour + 50 * MINUTE)
+        backgroundScope.launch { frames.frames.collect {} }
+        runCurrent()
+        replay.load(lastHour) shouldBe HourState.LOADED
+        // The trigger: the aircraft's stretch is clipped to end exactly at the day's end
+        replay.snapshot.value.tracks.getValue("AAAAAA").day(middle.date).stretches.last().end shouldBe middle.end
+
+        frames.setPlaying(replay, true)
+        runCurrent()
+        replay.state.value.playing shouldBe true
+        advanceTimeBy(60_000)
+        runCurrent()
+
+        withClue("lastHour=$lastHour, next day's first hour=${middle.end}, state=${replay.state.value}") {
+            server.areaRequests.map { it.hour }.toSet() shouldBe setOf(lastHour)
+            replay.state.value.buffering shouldBe false
+            replay.state.value.cursor shouldBe middle.end - 1
+            replay.state.value.playing shouldBe false
+            replay.state.value.day shouldBe middle.date
+        }
     }
 
     companion object {

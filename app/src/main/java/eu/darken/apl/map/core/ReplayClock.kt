@@ -66,6 +66,7 @@ class ReplayClock(timelines: Collection<HistoryTimeline>, val load: ReplayLoad) 
             var time = cursor
             var remaining = deltaMs
             while (true) {
+                if (time >= end) return Step(end - 1, playing = false)
                 val stretch = containing(time)
                 if (stretch >= 0) {
                     val target = time + remaining

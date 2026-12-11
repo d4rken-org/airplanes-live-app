@@ -1587,8 +1587,8 @@ class NativeMapViewModel @Inject constructor(
     private var areaSession: AreaSession? = null
 
     /**
-     * A location watch's area on [request]'s local day, paused at its picked hour with nothing highlighted. Keeps the
-     * selection and the pins, the live map never shows while it opens.
+     * A location watch's area over the kept days, opened on [request]'s local day and paused at its picked hour with
+     * nothing highlighted. Keeps the selection and the pins, the live map never shows while it opens.
      */
     private suspend fun openAreaReplay(request: MapOptions.AreaReplay) {
         log(tag) { "openAreaReplay(${request.localId} at ${request.at})" }
@@ -1606,7 +1606,7 @@ class NativeMapViewModel @Inject constructor(
             return
         }
         val zone = request.zoneId
-        val window = areaReplayWindow(request.at, zone, serverClock.now().toEpochMilli())
+        val window = areaReplayWindow(request.at, serverClock.now().toEpochMilli())
         if (window == null) {
             log(tag, WARN) { "openAreaReplay(): ${request.at} is no longer kept" }
             events.emit(NativeMapEvents.HistoryUnavailable(NativeMapEvents.HistoryUnavailable.Reason.OUT_OF_RANGE))

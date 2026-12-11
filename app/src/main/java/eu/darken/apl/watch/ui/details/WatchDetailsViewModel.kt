@@ -291,7 +291,7 @@ class WatchDetailsViewModel @Inject constructor(
     private val hourRetries = MutableStateFlow(0)
 
     /**
-     * What a picked hour of a location watch offers: its aircraft listed ([lists]) or "Replay all" ([replays], also
+     * What a picked hour of a location watch offers: its aircraft listed ([lists]) or its area replay ([replays], also
      * where the tier lacks it). Hours can be picked with either, a pick does not outlive both.
      */
     private data class HourAccess(val id: WatchId, val lists: Boolean, val replays: Boolean) {
@@ -339,7 +339,7 @@ class WatchDetailsViewModel @Inject constructor(
                 }
 
                 hours.isEmpty() -> flowOf(HourLoad(emptyList(), null, access))
-                // Picked for "Replay all" only, nothing to list
+                // Picked for the hour's area replay only, nothing to list
                 !access.lists -> flowOf(HourLoad(hours, null, access))
                 else -> loadHours(identity, hours).map { HourLoad(hours, it, access) }
             }
@@ -567,8 +567,8 @@ class WatchDetailsViewModel @Inject constructor(
     }
 
     /**
-     * Replays every aircraft that flew in the watch's area on the local day of the picked hour, opened at the earliest
-     * picked hour still kept.
+     * Replays every aircraft that flew in the watch's area over the kept days, opened on the local day of the earliest
+     * picked hour still kept, at that hour.
      */
     fun replayAll() = launch {
         val hours = selectedHours.value
@@ -744,7 +744,7 @@ class WatchDetailsViewModel @Inject constructor(
         val aircraft: HourAircraftState? = null,
         /** The aircraft of a picked hour are listed, see [aircraft]. */
         val listsAircraft: Boolean = true,
-        /** A picked hour offers "Replay all", see [WatchDetailsViewModel.replayAll]. */
+        /** A picked hour offers its area replay ("Map"), see [WatchDetailsViewModel.replayAll]. */
         val replayAll: Boolean = false,
     ) {
         fun isSelectable(slot: WatchActivityGrid.Slot): Boolean =
