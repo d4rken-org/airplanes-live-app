@@ -913,6 +913,7 @@ fun NativeMapScreenHost(
                                 militaryHighlight = current.toggles.militaryHighlight,
                                 textScale = current.toggles.textScale,
                                 iconScale = current.toggles.iconScale,
+                                radarOpacity = current.toggles.radarOpacity,
                                 // A replay draws the past, the watches are about now
                                 watches = mapWatches.takeIf { current.toggles.watchHighlight && !inHistory },
                                 zones = watchZones.takeIf { current.toggles.watchHighlight && !inHistory }.orEmpty(),

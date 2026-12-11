@@ -4,7 +4,7 @@ description: "Installa l’app airplanes.live, impara a muoverti tra le sue sche
 permalink: /it/getting-started
 translation_key: getting-started
 lang: it
-source_hash: 88c9a8b3df82bad7
+source_hash: d52bdc143d372d80
 ---
 # Primi passi
 {: #getting-started }
@@ -87,7 +87,7 @@ Un ricevitore collegato e un abbonamento possono essere attivi insieme. Con un r
 {: #settings }
 
 - **Generale**: modalità, stile e colore del tema (Pro), unità per aeromobili e distanze, **Sincronizzazione in background** e il controllo aggiornamenti nelle build di GitHub.
-- **Mappa**: **Ripristina ultima vista** e lo **Stile mappa** (Pro, tranne **Automatico (chiaro o scuro)**).
+- **Mappa**: **Ripristina ultima vista** e lo **Stile mappa** (Pro, tranne **Automatico (chiaro o scuro)**). In **Aspetto della mappa**, **Dimensione testo mappa**, **Dimensione icone mappa** e **Opacità radar pioggia** modificano la mappa, e un’anteprima mostra il risultato.
 - **Ricevitore**: quando il server dell’app monitora i tuoi ricevitori, **Avvisi di problemi** attiva o disattiva le notifiche di problemi del server. **Mostra scheda Ricevitore** mostra o nasconde la scheda Ricevitore.
 - **Backup e ripristino**: esporta e importa le tue osservazioni e i tuoi ricevitori. Vedi [Backup](/it/faq#backup).
 - **Supporto**: queste guide, il tracker dei problemi, Discord e il **Log di debug**. Vedi [Segnalare problemi](/it/bugs).

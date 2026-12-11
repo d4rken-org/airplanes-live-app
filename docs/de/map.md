@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: d09990af8f43d715
+source_hash: 9eae9780ab4fc3a4
 ---
 # Karte
 {: #map }
@@ -57,6 +57,7 @@ In den Details kannst du:
 
 - Ebenen zeigen Wetter- und Luftrauminformationen über der Karte, etwa **Regenradar** und **Luftraum**. Der Abschnitt listet die Ebenen, die gerade angeboten werden, und sie sind nicht überall verfügbar. Einige Ebenen gehören zur Pro-Stufe. Zeigt eine Ebene **UPGRADE**, öffnet ein Tippen darauf den Upgrade-Bildschirm. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro).
 - **Wind**: Windpfeile, deren Höhe dem Zoom folgt: FL340 bei herausgezoomter Karte, FL180 und FL100 über einem Land oder einer Region, **Boden** auf Stadtebene. Ein kleines Label oben links auf der Karte, wo die Quellenangaben der Karte erscheinen, nennt die Höhe, etwa „Wind FL340“. Bei herausgezoomter Karte zeigt eine farbige Fläche den Jetstream, das Band der stärksten Winde auf FL340. Der Wind ist eine Vorhersage, und die **Kartenlegende** zeigt, für welche Zeit sie gilt. Nutze sie nicht zur Navigation.
+- **Regenradar-Deckkraft** unter **Einstellungen** › **Karte** legt fest, wie stark das Regenradar die Karte verdeckt, und eine Vorschau zeigt das Ergebnis.
 
 **Auswahl**
 

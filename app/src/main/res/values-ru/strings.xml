@@ -328,6 +328,14 @@
     <string name="map_settings_summary">Настройки отображения карты</string>
     <string name="map_settings_restore_last_view_title">Восстановить последний вид</string>
     <string name="map_settings_restore_last_view_summary">Восстановить последнюю позицию и уровень масштабирования карты при открытии приложения</string>
+    <string name="map_settings_appearance_category">Вид карты</string>
+    <string name="map_settings_text_size_title">Размер текста на карте</string>
+    <string name="map_settings_text_size_summary">Относительно системного размера шрифта</string>
+    <string name="map_settings_icon_size_title">Размер значков на карте</string>
+    <string name="map_settings_icon_size_summary">Воздушные суда, аэропорты и другие символы карты</string>
+    <string name="map_settings_radar_opacity_title">Непрозрачность радара осадков</string>
+    <string name="map_settings_radar_opacity_summary">Насколько сильно радар осадков закрывает карту</string>
+    <string name="map_settings_size_preview_description">Предпросмотр карты с выбранными размерами и непрозрачностью радара осадков</string>
 
     <string name="map_my_location_action">Моё местоположение</string>
     <string name="map_my_location_unavailable">Не удалось определить местоположение</string>

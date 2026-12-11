@@ -4,7 +4,7 @@ description: "Installiere die airplanes.live-App, finde dich in ihren Tabs zurec
 permalink: /de/getting-started
 translation_key: getting-started
 lang: de
-source_hash: 88c9a8b3df82bad7
+source_hash: d52bdc143d372d80
 ---
 # Erste Schritte
 {: #getting-started }
@@ -87,7 +87,7 @@ Ein verknüpfter Empfänger und ein Abo können gleichzeitig aktiv sein. Mit ein
 {: #settings }
 
 - **Allgemein**: Designmodus, Stil und Farbe (Pro), Flugzeug- und Entfernungseinheiten, **Hintergrund-Synchronisierung** sowie die Update-Prüfung bei GitHub-Builds.
-- **Karte**: **Letzte Ansicht wiederherstellen** und der **Kartenstil** (Pro, außer **Automatisch (hell oder dunkel)**).
+- **Karte**: **Letzte Ansicht wiederherstellen** und der **Kartenstil** (Pro, außer **Automatisch (hell oder dunkel)**). Unter **Kartendarstellung** ändern **Textgröße der Karte**, **Symbolgröße der Karte** und **Regenradar-Deckkraft** die Karte, und eine Vorschau zeigt das Ergebnis.
 - **Empfänger**: Wenn der Server der App deine Empfänger überwacht, schaltest du mit **Problem-Benachrichtigungen** die Problemmeldungen des Servers ein oder aus. **Empfänger-Tab anzeigen** blendet den Empfänger-Tab ein oder aus.
 - **Sichern & Wiederherstellen**: deine Beobachtungen und Empfänger exportieren und importieren. Siehe [Backups](/de/faq#backup).
 - **Support**: diese Anleitungen, der Issue-Tracker, Discord und das **Debug-Protokoll**. Siehe [Probleme melden](/de/bugs).

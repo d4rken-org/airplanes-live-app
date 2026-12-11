@@ -4,7 +4,7 @@ description: "Instala la app de airplanes.live, aprende a moverte por sus pesta�
 permalink: /es/getting-started
 translation_key: getting-started
 lang: es
-source_hash: 88c9a8b3df82bad7
+source_hash: d52bdc143d372d80
 ---
 # Primeros pasos
 {: #getting-started }
@@ -87,7 +87,7 @@ Un receptor vinculado y una suscripción pueden estar activos a la vez. Con un r
 {: #settings }
 
 - **General**: modo, estilo y color del tema (Pro), unidades de aeronaves y de distancia, **Sincronización en segundo plano** y la verificación de actualizaciones en las versiones de GitHub.
-- **Mapa**: **Restaurar última vista** y el **Estilo de mapa** (Pro, excepto **Automático (claro u oscuro)**).
+- **Mapa**: **Restaurar última vista** y el **Estilo de mapa** (Pro, excepto **Automático (claro u oscuro)**). En **Apariencia del mapa**, **Tamaño del texto del mapa**, **Tamaño de iconos del mapa** y **Opacidad del radar de lluvia** cambian el mapa, y una vista previa muestra el resultado.
 - **Receptor**: cuando el servidor de la app supervisa tus receptores, **Alertas de problemas** activa o desactiva los avisos de problemas del servidor. **Mostrar la pestaña Receptor** muestra u oculta la pestaña Receptor.
 - **Copia de seguridad y restauración**: exporta e importa tus seguimientos y receptores. Consulta [Copias de seguridad](/es/faq#backup).
 - **Soporte**: estas guías, el gestor de incidencias, Discord y el **Registro de depuración**. Consulta [Informar de problemas](/es/bugs).

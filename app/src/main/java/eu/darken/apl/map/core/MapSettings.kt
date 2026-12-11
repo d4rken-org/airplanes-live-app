@@ -42,6 +42,7 @@ class MapSettings internal constructor(
     val isRestoreLastViewEnabled = dataStore.createValue("map.restore.last.view.enabled", true)
     val mapTextScale = dataStore.createValue("map.native.text.scale", 1f)
     val mapIconScale = dataStore.createValue("map.native.icon.scale", 1f)
+    val radarOpacity = dataStore.createValue("map.native.radar.opacity", DEFAULT_RADAR_OPACITY)
     val lastCamera = dataStore.createJsonValue<SavedCamera?>("map.last.camera", null, json)
 
     /** Empty means all kinds, a choice of every kind reads as empty too. */
@@ -115,6 +116,9 @@ class MapSettings internal constructor(
 
     companion object {
         internal val TAG = logTag("Map", "Settings")
+
+        /** Lets the base map's coastlines and place names show through rain. */
+        const val DEFAULT_RADAR_OPACITY = 0.7f
 
         internal val KEY_LABELS_ENABLED = booleanPreferencesKey("map.native.labels.enabled")
         internal val KEY_LABELS_MIGRATED = booleanPreferencesKey("map.native.labels.migrated")

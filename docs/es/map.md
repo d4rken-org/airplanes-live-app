@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: d09990af8f43d715
+source_hash: 9eae9780ab4fc3a4
 ---
 # Mapa
 {: #map }
@@ -57,6 +57,7 @@ Desde los detalles puedes:
 
 - Las capas muestran información meteorológica y del espacio aéreo sobre el mapa, como **Radar de lluvia** y **Espacio aéreo**. La sección muestra las capas que se ofrecen en este momento, y no están disponibles en todas partes. Algunas capas forman parte del plan Pro. Si una capa muestra **MEJORA**, al tocarla se abre la pantalla de mejora. Consulta [Gratis y Pro](/es/getting-started#free-and-pro).
 - **Viento**: barbas de viento cuyo nivel sigue al zoom: FL340 con el mapa alejado, FL180 y FL100 sobre un país o una región, **Suelo** a nivel de ciudad. Una pequeña etiqueta arriba a la izquierda del mapa, donde aparecen los créditos del mapa, indica el nivel, por ejemplo "Viento FL340". Con el mapa alejado, un sombreado de colores muestra la corriente en chorro, la franja de los vientos más fuertes a FL340. El viento es una previsión, y **Leyenda del mapa** muestra la hora para la que es válida. No la uses para navegar.
+- **Opacidad del radar de lluvia** en **Configuración** › **Mapa** define cuánto cubre el radar de lluvia el mapa, y una vista previa muestra el resultado.
 
 **Selección**
 

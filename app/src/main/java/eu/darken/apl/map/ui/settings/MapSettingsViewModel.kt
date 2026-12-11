@@ -8,18 +8,19 @@ import eu.darken.apl.common.debug.logging.Logging.Priority.WARN
 import eu.darken.apl.common.debug.logging.asLog
 import eu.darken.apl.common.debug.logging.log
 import eu.darken.apl.common.debug.logging.logTag
+import eu.darken.apl.common.flow.combine
 import eu.darken.apl.common.uix.ViewModel4
 import eu.darken.apl.map.core.AircraftShapes
 import eu.darken.apl.map.core.AircraftShapesRepo
 import eu.darken.apl.map.core.MapSettings
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.ui.MapSizeSteps
+import eu.darken.apl.map.ui.RadarOpacitySteps
 import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
@@ -41,13 +42,15 @@ class MapSettingsViewModel @Inject constructor(
         upgradeRepo.upgradeInfo,
         mapSettings.mapTextScale.flow,
         mapSettings.mapIconScale.flow,
-    ) { style, restoreLastView, upgrade, textScale, iconScale ->
+        mapSettings.radarOpacity.flow,
+    ) { style, restoreLastView, upgrade, textScale, iconScale, radarOpacity ->
         State(
             nativeMapStyle = NativeMapStyle.fromKey(style),
             isRestoreLastViewEnabled = restoreLastView,
             isUpgraded = upgrade.isSettled && upgrade.isPro,
             textScaleStep = MapSizeSteps.nearestIndex(textScale),
             iconScaleStep = MapSizeSteps.nearestIndex(iconScale),
+            radarOpacityStep = RadarOpacitySteps.nearestIndex(radarOpacity),
         )
     }.asStateFlow()
 
@@ -76,6 +79,11 @@ class MapSettingsViewModel @Inject constructor(
         mapSettings.mapIconScale.value(factor)
     }
 
+    fun setRadarOpacity(factor: Float) = launch {
+        log(tag) { "setRadarOpacity($factor)" }
+        mapSettings.radarOpacity.value(factor)
+    }
+
     fun goUpgrade() = navTo(DestinationUpgrade)
 
     data class State(
@@ -85,5 +93,7 @@ class MapSettingsViewModel @Inject constructor(
         /** Indices into [MapSizeSteps.factors], the nearest step to what is stored. */
         val textScaleStep: Int,
         val iconScaleStep: Int,
+        /** Index into [RadarOpacitySteps.factors], the nearest step to what is stored. */
+        val radarOpacityStep: Int,
     )
 }

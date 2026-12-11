@@ -22,7 +22,7 @@ data class OverlaySpec(
 
     sealed interface Drawing
 
-    data class Raster(val tileSize: Int, val opacity: Double) : Drawing
+    data class Raster(val tileSize: Int) : Drawing
 
     /** Colours are `#rrggbb`. A feature's `#rrggbb` value in [colorProperty] replaces both of them. */
     data class Vector(
@@ -119,10 +119,11 @@ sealed interface OverlayOp {
 
 object OverlayLayers {
 
-    /** Lets the base map's coastlines and place names show through rain. */
-    const val RADAR_OPACITY = 0.7
-
     private const val APP_LAYER_PREFIX = "apl-"
+
+    /** The rain radar is drawn at the user's [radarOpacity], every other raster overlay opaque. */
+    fun rasterOpacity(overlayId: String, radarOpacity: Float): Float =
+        if (overlayId == OverlayDto.ID_RADAR) radarOpacity else 1f
 
     /** By kind only, a locked or unavailable overlay comes without tiles or style. */
     fun canDraw(overlay: OverlayDto): Boolean = overlay.isRaster || overlay.isVector || overlay.isWind
@@ -163,10 +164,7 @@ object OverlayLayers {
      * overlay without its layer or levels.
      */
     private fun drawingOf(overlay: OverlayDto, baseUrl: String): OverlaySpec.Drawing? = when {
-        overlay.isRaster -> OverlaySpec.Raster(
-            tileSize = overlay.tileSize,
-            opacity = if (overlay.id == OverlayDto.ID_RADAR) RADAR_OPACITY else 1.0,
-        )
+        overlay.isRaster -> OverlaySpec.Raster(tileSize = overlay.tileSize)
 
         overlay.isVector -> {
             val sourceLayer = overlay.sourceLayer

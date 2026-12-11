@@ -327,6 +327,14 @@
     <string name="map_settings_summary">Kartenanzeigeeinstellungen</string>
     <string name="map_settings_restore_last_view_title">Letzte Ansicht wiederherstellen</string>
     <string name="map_settings_restore_last_view_summary">Letzte Kartenposition und Zoomstufe beim Öffnen der App wiederherstellen</string>
+    <string name="map_settings_appearance_category">Kartendarstellung</string>
+    <string name="map_settings_text_size_title">Textgröße der Karte</string>
+    <string name="map_settings_text_size_summary">Relativ zur Schriftgröße deines Systems</string>
+    <string name="map_settings_icon_size_title">Symbolgröße der Karte</string>
+    <string name="map_settings_icon_size_summary">Flugzeuge, Flughäfen und andere Kartensymbole</string>
+    <string name="map_settings_radar_opacity_title">Regenradar-Deckkraft</string>
+    <string name="map_settings_radar_opacity_summary">Wie stark das Regenradar die Karte verdeckt</string>
+    <string name="map_settings_size_preview_description">Kartenvorschau mit den gewählten Größen und der Deckkraft des Regenradars</string>
 
     <string name="map_my_location_action">Mein Standort</string>
     <string name="map_my_location_unavailable">Standort konnte nicht ermittelt werden</string>

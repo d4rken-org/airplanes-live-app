@@ -151,6 +151,7 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         every { aircraftKinds } returns setting(emptySet<AircraftKind>())
         every { mapTextScale } returns setting(1f)
         every { mapIconScale } returns setting(1f)
+        every { radarOpacity } returns setting(0.7f)
         every { nativeMapStyle } returns setting(NativeMapStyle.AUTO.key)
         every { labelFields } returns flowOf(MapLabelFields())
         every { isAllTracksEnabled } returns setting(false)

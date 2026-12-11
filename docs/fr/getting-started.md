@@ -4,7 +4,7 @@ description: "Installez l’application airplanes.live, découvrez ses onglets e
 permalink: /fr/getting-started
 translation_key: getting-started
 lang: fr
-source_hash: 88c9a8b3df82bad7
+source_hash: d52bdc143d372d80
 ---
 # Premiers pas
 {: #getting-started }
@@ -87,7 +87,7 @@ Un récepteur lié et un abonnement peuvent être actifs en même temps. Avec un
 {: #settings }
 
 - **Général** : mode, style et couleur du thème (Pro), unités des aéronefs et de distance, **Synchronisation en arrière-plan** et la vérification des mises à jour sur les versions GitHub.
-- **Carte** : **Restaurer la dernière vue** et le **Style de carte** (Pro, sauf **Automatique (clair ou sombre)**).
+- **Carte** : **Restaurer la dernière vue** et le **Style de carte** (Pro, sauf **Automatique (clair ou sombre)**). Dans **Apparence de la carte**, **Taille du texte de la carte**, **Taille des icônes de la carte** et **Opacité du radar de pluie** modifient la carte, et un aperçu montre le résultat.
 - **Récepteur** : quand le serveur de l’application surveille vos récepteurs, **Alertes de problèmes** active ou désactive les notifications de problèmes du serveur. **Afficher l’onglet Récepteur** affiche ou masque l’onglet Récepteur.
 - **Sauvegarde et restauration** : exporter et importer vos surveillances et récepteurs. Voir [Sauvegardes](/fr/faq#backup).
 - **Support** : ces guides, le suivi des problèmes, Discord et le **Journal de débogage**. Voir [Signaler un problème](/fr/bugs).

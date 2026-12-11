@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.ui.MapSizeSteps
+import eu.darken.apl.map.ui.RadarOpacitySteps
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -30,6 +32,8 @@ class MapSettingsScreenTest : BaseComposeTest() {
     private val reportedStyles = mutableListOf<NativeMapStyle>()
     private val reportedTextScales = mutableListOf<Float>()
     private val reportedIconScales = mutableListOf<Float>()
+    private val reportedRadarOpacities = mutableListOf<Float>()
+    private val previewRadarOpacities = mutableListOf<Float>()
 
     private fun setScreen(isUpgraded: Boolean = false) = composeRule.setContent {
         PreviewWrapper {
@@ -40,6 +44,7 @@ class MapSettingsScreenTest : BaseComposeTest() {
                     isUpgraded = isUpgraded,
                     textScaleStep = MapSizeSteps.defaultIndex,
                     iconScaleStep = MapSizeSteps.defaultIndex,
+                    radarOpacityStep = RadarOpacitySteps.defaultIndex,
                 ),
                 onBack = {},
                 onSetNativeMapStyle = { reportedStyles += it },
@@ -47,7 +52,8 @@ class MapSettingsScreenTest : BaseComposeTest() {
                 onUpgrade = { upgradeClicks++ },
                 onSetTextScale = { reportedTextScales += it },
                 onSetIconScale = { reportedIconScales += it },
-                preview = { _, _ -> },
+                onSetRadarOpacity = { reportedRadarOpacities += it },
+                preview = { _, _, radar -> previewRadarOpacities += radar },
             )
         }
     }
@@ -159,8 +165,51 @@ class MapSettingsScreenTest : BaseComposeTest() {
         composeRule.onNodeWithText("110%").assertExists()
     }
 
+    @Test
+    @Config(qualifiers = TALL)
+    fun `the radar opacity shows 70 percent by default`() {
+        setScreen()
+
+        composeRule.onNodeWithText("70%").performScrollTo().assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun `not upgraded, the radar slider is enabled and carries no chip`() {
+        setScreen(isUpgraded = false)
+
+        slider(RADAR_TITLE).performScrollTo().assertIsEnabled()
+        composeRule.onAllNodesWithText("UPGRADE").assertCountEquals(0)
+    }
+
+    @Test
+    @Config(qualifiers = TALL)
+    fun `a held radar drag updates the preview and reports once on release`() {
+        setScreen(isUpgraded = false)
+        val target = RadarOpacitySteps.factors[RadarOpacitySteps.lastIndex]
+
+        slider(RADAR_TITLE).performScrollTo().performTouchInput {
+            down(center)
+            // Past the end, the slider stops at its last step
+            moveTo(Offset(width * 2f, centerY))
+        }
+        composeRule.waitForIdle()
+
+        previewRadarOpacities.last() shouldBe target
+        reportedRadarOpacities shouldBe emptyList()
+
+        slider(RADAR_TITLE).performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        reportedRadarOpacities shouldBe listOf(target)
+        reportedTextScales shouldBe emptyList()
+        reportedIconScales shouldBe emptyList()
+    }
+
     companion object {
-        // Tall enough that the list composes both slider rows
+        private const val RADAR_TITLE = "Rain radar opacity"
+
+        // Tall enough that the list composes all slider rows
         private const val TALL = "h800dp"
     }
 }

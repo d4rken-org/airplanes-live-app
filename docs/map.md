@@ -56,6 +56,7 @@ From the details you can:
 
 - Overlays draw weather and airspace information over the map, such as **Rain radar** and **Airspace**. The section lists the overlays currently offered, and they aren't available everywhere. Some overlays are part of the Pro tier. If an overlay shows **UPGRADE**, tapping it opens the upgrade screen. See [Free and Pro](/getting-started#free-and-pro).
 - **Wind**: wind barbs whose level follows the zoom: FL340 zoomed out, FL180 and FL100 over a country or region, **Surface** at city level. A small label at the top left of the map, where the map credits show, names the level, such as "Wind FL340". With the map zoomed out, coloured shading shows the jet stream, the band of the strongest winds at FL340. The wind is a forecast, and **Map legend** shows the time it's for. Don't use it for navigation.
+- **Rain radar opacity** in **Settings** › **Map** sets how strongly the rain radar covers the map, and a preview shows the result.
 
 **Selection**
 

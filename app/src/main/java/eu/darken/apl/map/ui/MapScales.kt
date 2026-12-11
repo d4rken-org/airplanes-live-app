@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import eu.darken.apl.map.core.MapSettings
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
@@ -75,5 +76,18 @@ internal object MapSizeSteps {
     fun nearest(factor: Float): Float = factors[nearestIndex(factor)]
 
     /** 1.25 is "125%" in English and "125 %" in German. */
+    fun label(factor: Float, locale: Locale): String = NumberFormat.getPercentInstance(locale).format(factor.toDouble())
+}
+
+/** The rain radar opacity factors the settings offer. */
+internal object RadarOpacitySteps {
+    val factors: List<Float> = listOf(0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f)
+    const val DEFAULT: Float = MapSettings.DEFAULT_RADAR_OPACITY
+    val defaultIndex: Int = factors.indexOf(DEFAULT)
+    val lastIndex: Int get() = factors.lastIndex
+
+    fun nearestIndex(factor: Float): Int = factors.indices.minBy { abs(factors[it] - factor) }
+
+    /** 0.7 is "70%" in English and "70 %" in German. */
     fun label(factor: Float, locale: Locale): String = NumberFormat.getPercentInstance(locale).format(factor.toDouble())
 }
