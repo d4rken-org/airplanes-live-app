@@ -95,6 +95,7 @@ class NativeMapViewModelRadarOpacityTest : BaseTest() {
         every { nativeMapStyle } returns setting(NativeMapStyle.LIBERTY.key)
         every { labelFields } returns flowOf(MapLabelFields())
         every { isAllTracksEnabled } returns setting(false)
+        every { isPredictedPathEnabled } returns setting(false)
         every { isMilitaryOnlyEnabled } returns setting(false)
         every { isMilitaryHighlightEnabled } returns setting(true)
         every { isWatchHighlightEnabled } returns setting(true)
@@ -177,6 +178,7 @@ class NativeMapViewModelRadarOpacityTest : BaseTest() {
         aircraftSources = mockk(relaxed = true),
         watchAreaSources = mockk(relaxed = true),
         requestCoordinator = mockk(relaxed = true),
+        predictedPathRepo = mockk(relaxed = true),
         serverStatusTracker = mockk<ServerStatusTracker> {
             every { status } returns MutableStateFlow(ServerStatus.Ok)
         },
