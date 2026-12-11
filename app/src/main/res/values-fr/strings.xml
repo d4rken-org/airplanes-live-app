@@ -864,7 +864,6 @@
     <string name="watch_details_hour_select_action">Afficher les aéronefs d’une heure</string>
     <string name="watch_details_hour_replay_hint">Touche une heure pour la rejouer sur la carte.</string>
     <string name="watch_details_hour_replay_action">Rejouer une heure sur la carte</string>
-    <string name="watch_details_hour_replay_all_action">Tout rejouer</string>
     <string name="watch_details_hour_range_x">%1$s %2$s–%3$s</string>
     <string name="watch_details_hour_previous_action">Heure précédente</string>
     <string name="watch_details_hour_next_action">Heure suivante</string>
@@ -888,6 +887,7 @@
     <string name="watch_details_hour_restricted">Non disponible pour cette installation</string>
     <string name="watch_details_hour_failed">Impossible de charger les aéronefs de cette heure</string>
     <string name="watch_details_hour_retry_action">Réessayer</string>
+    <string name="watch_details_hour_map_action">Afficher cette heure sur la carte</string>
     <string name="watch_details_counts_title">Pic d’aéronefs par heure, 30 jours</string>
     <string name="watch_details_counts_busiest_x">heure la plus chargée · %1$s</string>
     <string name="watch_details_location_edit_action">Modifier la zone</string>

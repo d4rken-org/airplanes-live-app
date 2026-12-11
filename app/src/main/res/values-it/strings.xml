@@ -1211,7 +1211,6 @@
     <string name="watch_details_hour_select_action">Mostra gli aeromobili di un’ora</string>
     <string name="watch_details_hour_replay_hint">Tocca un’ora per riprodurla sulla mappa.</string>
     <string name="watch_details_hour_replay_action">Riproduci un’ora sulla mappa</string>
-    <string name="watch_details_hour_replay_all_action">Riproduci tutti</string>
     <string name="watch_details_hour_range_x">%1$s %2$s–%3$s</string>
     <string name="watch_details_hour_previous_action">Ora precedente</string>
     <string name="watch_details_hour_next_action">Ora successiva</string>
@@ -1235,6 +1234,7 @@
     <string name="watch_details_hour_restricted">Non disponibile per questa installazione</string>
     <string name="watch_details_hour_failed">Impossibile caricare gli aeromobili di quest’ora</string>
     <string name="watch_details_hour_retry_action">Riprova</string>
+    <string name="watch_details_hour_map_action">Mostra quest\'ora sulla mappa</string>
     <string name="watch_details_counts_title">Picco di aeromobili all’ora, 30 giorni</string>
     <string name="watch_details_counts_busiest_x">ora più trafficata · %1$s</string>
     <string name="watch_details_location_edit_action">Modifica area</string>

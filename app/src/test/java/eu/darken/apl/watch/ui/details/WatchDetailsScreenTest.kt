@@ -729,13 +729,13 @@ class WatchDetailsScreenTest : BaseComposeTest() {
     }
 
     @Test
-    fun `an hour picked for Replay all alone shows the hour and the action, no aircraft list`() {
+    fun `an hour picked for its area replay alone shows the hour and the Map button, no aircraft list`() {
         val state = replayAllState()
         setScreen { state }
 
         composeRule.onNodeWithText(hourRangeText(context, PICKED, PICKED, ZoneId.systemDefault())).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_note)).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_all_action))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.watch_details_hour_map_action))
             .performScrollTo()
             .assertIsEnabled()
             .performClick()
@@ -744,20 +744,21 @@ class WatchDetailsScreenTest : BaseComposeTest() {
     }
 
     @Test
-    fun `an hour listed and offered for Replay all shows both`() {
+    fun `an hour listed and offered for its area replay shows both`() {
         val state = replayAllState(lists = true)
         setScreen { state }
 
         composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_empty)).assertExists()
-        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_all_action)).assertExists()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.watch_details_hour_map_action))
+            .assertExists()
     }
 
     @Test
-    fun `Replay all for an hour no longer kept is disabled`() {
+    fun `the Map button for an hour no longer kept is disabled`() {
         val state = replayAllState(selected = WatchDetailsViewModel.HourSelection.rangeAt(NOW).start.minusSeconds(3_600))
         setScreen { state }
 
-        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_all_action))
+        composeRule.onNodeWithContentDescription(context.getString(R.string.watch_details_hour_map_action))
             .performScrollTo()
             .assertIsNotEnabled()
     }

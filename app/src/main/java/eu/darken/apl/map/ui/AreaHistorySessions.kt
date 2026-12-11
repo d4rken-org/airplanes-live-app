@@ -3,13 +3,11 @@ package eu.darken.apl.map.ui
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapFrames
 import eu.darken.apl.map.core.MapOptions
-import eu.darken.apl.map.core.ReplayDay
 import eu.darken.apl.map.core.ReplayLoad
 import eu.darken.apl.map.core.ReplaySource
 import eu.darken.apl.map.core.ReplayWindow
 import eu.darken.apl.watch.core.history.WatchServerIdentity
 import java.time.DateTimeException
-import java.time.Instant
 import java.time.ZoneId
 
 internal val MapOptions.AreaReplay.identity: WatchServerIdentity
@@ -27,13 +25,12 @@ internal val MapOptions.AreaReplay.zoneId: ZoneId
     }
 
 /**
- * [at]'s local day in [zone], cut to the UTC hours an area replay keeps up to [now]: from the hour 7 days before
- * [now]'s. Null when [at] lies outside of that.
+ * The UTC hours an area replay keeps up to [now]: from the hour 7 days before [now]'s. Null when [at] lies outside of
+ * that.
  */
-internal fun areaReplayWindow(at: Long, zone: ZoneId, now: Long): ReplayWindow? {
-    val day = ReplayDay.of(Instant.ofEpochMilli(at).atZone(zone).toLocalDate(), zone)
+internal fun areaReplayWindow(at: Long, now: Long): ReplayWindow? {
     val kept = ReplayLoad.hourOf(now - MapAircraftProvider.HISTORY_WINDOW.toMillis())
-    val window = ReplayWindow(maxOf(day.start, kept), minOf(day.end, now))
+    val window = ReplayWindow(kept, now)
     return window.takeIf { at >= it.from && at < it.until }
 }
 

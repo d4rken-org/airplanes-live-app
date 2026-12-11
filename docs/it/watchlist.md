@@ -4,7 +4,7 @@ description: "Osserva aeromobili, voli, codici squawk e aree, e ricevi una notif
 permalink: /it/watchlist
 translation_key: watchlist
 lang: it
-source_hash: 680ac8c50f95e2b7
+source_hash: 96de82ce6d606e83
 ---
 # Lista di osservazione e avvisi
 {: #watchlist }
@@ -74,7 +74,7 @@ Tocca un’osservazione per vedere:
 - **Picco di aeromobili all’ora, 30 giorni**: per le osservazioni di squawk e di posizione, una colonna al giorno con il numero massimo di aeromobili contati dal server in un’ora di quel giorno. Sopra il grafico compare l’ora più trafficata dei 30 giorni.
 - **Area**: per le osservazioni per posizione, centro, raggio e intervallo di altitudine. Tocca **Modifica** per cambiarli.
 
-Per un’osservazione per posizione, tocca un’ora in **Attività, ultimi 7 giorni**, poi **Riproduci tutti**. La mappa si apre a quell’ora e riproduce tutti gli aeromobili che hanno volato dentro il cerchio dell’osservazione quel giorno. La riproduzione indica "Solo aeromobili in volo": gli aeromobili parcheggiati nell’area non vengono riprodotti. Tocca un aeromobile per evidenziarlo, poi **Volo completo** mostra tutto il suo volo, anche fuori dal cerchio. Indietro torna alla riproduzione dell’area allo stesso momento. **Riproduci tutti** fa parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
+Per un’osservazione per posizione, tocca un’ora in **Attività, ultimi 7 giorni**, poi **Mappa** nella scheda dell’ora. La mappa si apre in pausa a quell’ora e riproduce tutti gli aeromobili che hanno volato dentro il cerchio dell’osservazione. Passa agli altri giorni degli ultimi 7 giorni con **Giorno precedente** e **Giorno successivo**. La riproduzione indica "Solo aeromobili in volo": gli aeromobili parcheggiati nell’area non vengono riprodotti. Tocca un aeromobile per evidenziarlo, poi **Volo completo** mostra tutto il suo volo, anche fuori dal cerchio. Indietro torna alla riproduzione dell’area allo stesso momento. La riproduzione dell’area fa parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
 
 Il menu **Altro** contiene **Modifica nota**, **Modifica area** per le osservazioni per posizione, ed **Elimina osservazione**.
 
