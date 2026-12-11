@@ -9,9 +9,11 @@
 # Build APKs
 ./gradlew app:assembleFossDebug
 ./gradlew app:assembleGplayRelease
+# assembleGplayRelease/assembleGplayBeta also write a Play-signed APK to app/build/outputs/apk_gplay_signed/<buildType>/,
+# skipped when ~/.config/projects/eu.darken.apl/signing-gplay.properties is absent
 
 # Verify R8 obfuscation (after touching any ProGuard/R8 rule file)
-./gradlew :app:assembleGplayRelease :app:assembleFossRelease :app:bundleGplayRelease
+./gradlew :app:assembleGplayRelease :app:assembleFossRelease :app:bundleGplayRelease -x signGplayReleaseApk
 bash tools/check-obfuscation.sh
 ```
 

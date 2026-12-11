@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Verifies that the gplay release is obfuscated, foss is not, and that everything which must survive
 # renaming did. Run from the repo root after:
-#   ./gradlew :app:assembleGplayRelease :app:assembleFossRelease :app:bundleGplayRelease
+#   ./gradlew :app:assembleGplayRelease :app:assembleFossRelease :app:bundleGplayRelease -x signGplayReleaseApk
 # mapping.txt is large, so every access here streams (head/grep/awk); never read it whole.
 set -euo pipefail
 
