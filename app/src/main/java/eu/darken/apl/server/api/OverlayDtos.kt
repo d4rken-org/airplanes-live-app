@@ -18,6 +18,7 @@ data class OverlayCatalogResponse(
  * [bounds] is `[west, south, east, north]` in degrees and absent while unavailable.
  * [sourceLayer] and [style] are only set for [KIND_VECTOR]; [sourceLayer] also for [KIND_WIND].
  * [wind] is on every [KIND_WIND] overlay, locked and unavailable ones included.
+ * [legend] lists the colours a [KIND_VECTOR] overlay draws in, in display order, locked and unavailable ones included.
  */
 @Serializable
 data class OverlayDto(
@@ -40,6 +41,7 @@ data class OverlayDto(
     val sourceLayer: String? = null,
     val style: OverlayVectorStyleDto? = null,
     val wind: OverlayWindDto? = null,
+    val legend: List<OverlayLegendItemDto>? = null,
 ) {
 
     val isRaster: Boolean
@@ -66,6 +68,7 @@ data class OverlayDto(
         const val ID_RESTRICTIONS = "restrictions"
         const val ID_MILITARY = "military"
         const val ID_WIND = "wind"
+        const val ID_SIGMETS = "sigmets"
 
         const val KIND_RASTER = "raster"
         const val KIND_VECTOR = "vector"
@@ -88,12 +91,16 @@ data class OverlayAttributionDto(
     val url: String,
 )
 
-/** [time] is the oldest [parts] time. */
+/**
+ * [time] is the oldest [parts] time. [validUntil] is when the frame's content next changes by the clock alone,
+ * epoch ms on the server's clock; only some overlays send it.
+ */
 @Serializable
 data class OverlayFrameDto(
     val id: String,
     val time: Long,
     val parts: List<OverlayFramePartDto>,
+    val validUntil: Long? = null,
 )
 
 @Serializable
@@ -115,6 +122,17 @@ data class OverlayVectorStyleDto(
     val fillOpacity: Double,
     val labelProperty: String? = null,
     val colorProperty: String? = null,
+)
+
+/**
+ * [title] is the English fallback for an [id] the app has no name for, [color] is `#rrggbb`.
+ * Every field may be missing: an incomplete item must not fail the whole catalog's decode.
+ */
+@Serializable
+data class OverlayLegendItemDto(
+    val id: String? = null,
+    val title: String? = null,
+    val color: String? = null,
 )
 
 /**

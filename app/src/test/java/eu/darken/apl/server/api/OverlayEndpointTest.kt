@@ -481,6 +481,113 @@ class OverlayEndpointTest : BaseTest() {
     }
 
     @Test
+    fun `the SIGMETs overlay decodes its legend in catalog order`() = runTest {
+        mockWebServer.enqueue(MockResponse().setBody(SIGMETS_CATALOG))
+
+        val overlay = endpoint.overlays("token").overlays.single()
+
+        overlay.id shouldBe OverlayDto.ID_SIGMETS
+        overlay.isVector shouldBe true
+        overlay.style shouldBe OverlayVectorStyleDto(
+            lineColor = "#E53935",
+            lineWidth = 1.5,
+            fillColor = "#E53935",
+            fillOpacity = 0.15,
+            labelProperty = "label",
+            colorProperty = "color",
+        )
+        overlay.legend shouldBe listOf(
+            OverlayLegendItemDto(id = "ts", title = "Thunderstorm", color = "#E53935"),
+            OverlayLegendItemDto(id = "tc", title = "Tropical cyclone", color = "#AD1457"),
+            OverlayLegendItemDto(id = "turb", title = "Turbulence", color = "#FB8C00"),
+            OverlayLegendItemDto(id = "ice", title = "Icing", color = "#1E88E5"),
+            OverlayLegendItemDto(id = "va", title = "Volcanic ash", color = "#8E24AA"),
+            OverlayLegendItemDto(id = "mtw", title = "Mountain wave", color = "#6D4C41"),
+            OverlayLegendItemDto(id = "dust", title = "Dust or sandstorm", color = "#FDD835"),
+        )
+    }
+
+    @Test
+    fun `the SIGMETs frame decodes when its content next changes`() = runTest {
+        mockWebServer.enqueue(MockResponse().setBody(SIGMETS_CATALOG))
+
+        val overlay = endpoint.overlays("token").overlays.single()
+
+        overlay.frame shouldBe OverlayFrameDto(
+            id = "9c1d2e3f4a5b",
+            time = 1_794_225_000_000L,
+            parts = listOf(
+                OverlayFramePartDto(id = "sigmets", coverage = listOf("World"), time = 1_794_225_000_000L),
+            ),
+            validUntil = 1_794_226_500_000L,
+        )
+    }
+
+    @Test
+    fun `frames without validUntil decode with none`() = runTest {
+        mockWebServer.enqueue(MockResponse().setBody(FEEDER_CATALOG))
+        mockWebServer.enqueue(MockResponse().setBody(WIND_CATALOG))
+
+        endpoint.overlays("token").overlays.map { it.frame!!.validUntil } shouldBe listOf(null, null, null)
+        endpoint.overlays("token").overlays.single().frame!!.validUntil.shouldBeNull()
+    }
+
+    @Test
+    fun `an overlay without a legend decodes with none`() = runTest {
+        mockWebServer.enqueue(MockResponse().setBody(FEEDER_CATALOG))
+
+        endpoint.overlays("token").overlays.map { it.legend } shouldBe listOf(null, null, null)
+    }
+
+    @Test
+    fun `an incomplete legend item decodes without failing the catalog`() = runTest {
+        mockWebServer.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "generatedAt": 1794225640000,
+                  "overlays": [
+                    {
+                      "id": "radar", "kind": "raster", "category": "weather",
+                      "coverage": ["Europe"],
+                      "title": "Rain radar", "forecast": false,
+                      "attribution": [{ "text": "EUMETNET OPERA (CC BY 4.0)", "url": "https://www.eumetnet.eu/" }],
+                      "status": "available", "access": "allowed",
+                      "tiles": "/api/v1/overlays/radar/3f9c2a1b7d40/{z}/{x}/{y}.png",
+                      "minZoom": 0, "maxZoom": 10, "tileSize": 256,
+                      "refreshSeconds": 300
+                    },
+                    {
+                      "id": "sigmets", "kind": "vector", "category": "weather",
+                      "coverage": ["World"],
+                      "title": "SIGMETs",
+                      "attribution": [],
+                      "status": "available", "access": "upgrade_required",
+                      "minZoom": 0, "maxZoom": 8, "tileSize": 512,
+                      "refreshSeconds": 300,
+                      "legend": [
+                        { "id": "ts", "title": "Thunderstorm", "color": "#E53935" },
+                        { "id": "ice" }
+                      ]
+                    }
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+
+        val overlays = endpoint.overlays("token").overlays
+
+        overlays.map { it.id } shouldBe listOf(OverlayDto.ID_RADAR, OverlayDto.ID_SIGMETS)
+        overlays[0].isRaster shouldBe true
+        overlays[0].tiles shouldBe "/api/v1/overlays/radar/3f9c2a1b7d40/{z}/{x}/{y}.png"
+        overlays[1].legend shouldBe listOf(
+            OverlayLegendItemDto(id = "ts", title = "Thunderstorm", color = "#E53935"),
+            OverlayLegendItemDto(id = "ice", title = null, color = null),
+        )
+    }
+
+    @Test
     fun `a throttled catalog read surfaces its code and retry delay`() = runTest {
         mockWebServer.enqueue(
             MockResponse()
@@ -498,6 +605,42 @@ class OverlayEndpointTest : BaseTest() {
     }
 
     companion object {
+        private val SIGMETS_CATALOG = """
+            {
+              "generatedAt": 1794225640000,
+              "overlays": [
+                {
+                  "id": "sigmets", "kind": "vector", "category": "weather",
+                  "coverage": ["World"],
+                  "title": "SIGMETs",
+                  "attribution": [],
+                  "status": "available", "access": "allowed",
+                  "tiles": "/api/v1/overlays/sigmets/9c1d2e3f4a5b/{z}/{x}/{y}.mvt",
+                  "minZoom": 0, "maxZoom": 8, "tileSize": 512,
+                  "bounds": [-180.0, -85.0, 180.0, 85.0],
+                  "frame": {
+                    "id": "9c1d2e3f4a5b", "time": 1794225000000,
+                    "parts": [{ "id": "sigmets", "coverage": ["World"], "time": 1794225000000 }],
+                    "validUntil": 1794226500000
+                  },
+                  "refreshSeconds": 300,
+                  "sourceLayer": "sigmets",
+                  "style": { "lineColor": "#E53935", "lineWidth": 1.5, "fillColor": "#E53935", "fillOpacity": 0.15,
+                             "labelProperty": "label", "colorProperty": "color" },
+                  "legend": [
+                    { "id": "ts", "title": "Thunderstorm", "color": "#E53935" },
+                    { "id": "tc", "title": "Tropical cyclone", "color": "#AD1457" },
+                    { "id": "turb", "title": "Turbulence", "color": "#FB8C00" },
+                    { "id": "ice", "title": "Icing", "color": "#1E88E5" },
+                    { "id": "va", "title": "Volcanic ash", "color": "#8E24AA" },
+                    { "id": "mtw", "title": "Mountain wave", "color": "#6D4C41" },
+                    { "id": "dust", "title": "Dust or sandstorm", "color": "#FDD835" }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
         private val WIND_CATALOG = """
             {
               "generatedAt": 1794225640000,

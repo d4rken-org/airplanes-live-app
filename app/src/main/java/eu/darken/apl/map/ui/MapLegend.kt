@@ -1,6 +1,7 @@
 package eu.darken.apl.map.ui
 
 import android.text.format.DateFormat
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +57,7 @@ import eu.darken.apl.common.time.bestDateTimeFormatter
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.text
 import eu.darken.apl.map.core.overlay.OverlaySpec
+import eu.darken.apl.server.api.OverlayDto
 import java.time.Instant
 import java.time.ZoneId
 
@@ -64,6 +66,7 @@ internal const val MAP_LEGEND_WATCHED_TAG = "map_legend_watched"
 internal const val MAP_LEGEND_WATCHED_AREA_TAG = "map_legend_watched_area"
 internal const val MAP_LEGEND_WIND_TAG = "map_legend_wind"
 internal const val MAP_LEGEND_PREDICTED_PATH_TAG = "map_legend_predicted_path"
+internal const val MAP_LEGEND_SIGMETS_TAG = "map_legend_sigmets"
 
 private const val DIMMED_ALPHA = 0.38f
 private val SAMPLE_WIDTH = 40.dp
@@ -76,6 +79,7 @@ private val SCALE_LABEL_GAP = 4.dp
 private val WIND_KEY_KNOTS = listOf(0, 5, 10, 50)
 private val WIND_KEY_SAMPLE_SIZE = 32.dp
 private val JET_SWATCH_WIDTH = 24.dp
+private val SIGMET_OUTLINE_WIDTH = 1.5.dp
 
 /** The altitude scale as (feet, colour), highest first. The ground colour has its own swatch. */
 internal fun altitudeLegendStops(): List<Pair<Int, Int>> =
@@ -97,6 +101,38 @@ internal fun legendWind(
     inHistory: Boolean,
 ): NativeMapViewModel.WindInfo? = drawnWind(wind, drawn, inHistory)?.takeIf { it.validTime != null }
 
+/** [sigmets] while the SIGMETs overlay is drawn on the live map. */
+internal fun legendSigmets(
+    sigmets: NativeMapViewModel.SigmetInfo?,
+    drawn: List<OverlaySpec>,
+    inHistory: Boolean,
+): NativeMapViewModel.SigmetInfo? =
+    sigmets.takeIf { !inHistory && drawn.any { spec -> spec.id == OverlayDto.ID_SIGMETS } }
+
+/** A SIGMET swatch as the map draws the area. [fill] is null without a fill opacity. */
+internal data class SigmetSwatchColors(val outline: Color, val fill: Color?)
+
+/** Null for a malformed [color]: it comes from the server, and the swatch then stays empty. */
+internal fun sigmetSwatchColors(color: String, fillOpacity: Double?): SigmetSwatchColors? {
+    val outline = runCatching { Color(color.toColorInt()) }.getOrNull()?.copy(alpha = 1f) ?: return null
+    return SigmetSwatchColors(
+        outline = outline,
+        fill = fillOpacity?.let { outline.copy(alpha = it.toFloat().coerceIn(0f, 1f)) },
+    )
+}
+
+@StringRes
+private fun sigmetHazardName(id: String): Int? = when (id) {
+    "ts" -> R.string.map_legend_sigmets_hazard_ts
+    "turb" -> R.string.map_legend_sigmets_hazard_turb
+    "ice" -> R.string.map_legend_sigmets_hazard_ice
+    "va" -> R.string.map_legend_sigmets_hazard_va
+    "mtw" -> R.string.map_legend_sigmets_hazard_mtw
+    "tc" -> R.string.map_legend_sigmets_hazard_tc
+    "dust" -> R.string.map_legend_sigmets_hazard_dust
+    else -> null
+}
+
 @Composable
 internal fun MapLegendDialog(
     militaryHighlight: Boolean,
@@ -104,6 +140,7 @@ internal fun MapLegendDialog(
     onDismiss: () -> Unit,
     wind: NativeMapViewModel.WindInfo? = null,
     predictedPath: Boolean = false,
+    sigmets: NativeMapViewModel.SigmetInfo? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -114,6 +151,7 @@ internal fun MapLegendDialog(
                 watchHighlight = watchHighlight,
                 wind = wind,
                 predictedPath = predictedPath,
+                sigmets = sigmets,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
@@ -130,6 +168,7 @@ internal fun MapLegendContent(
     watchHighlight: Boolean,
     wind: NativeMapViewModel.WindInfo? = null,
     predictedPath: Boolean = false,
+    sigmets: NativeMapViewModel.SigmetInfo? = null,
     modifier: Modifier = Modifier,
 ) {
     val militaryOff = stringResource(
@@ -193,6 +232,7 @@ internal fun MapLegendContent(
             modifier = Modifier.testTag(MAP_LEGEND_WATCHED_AREA_TAG),
         ) { WatchedAreaSample() }
         if (wind != null) WindEntry(wind, Modifier.testTag(MAP_LEGEND_WIND_TAG))
+        if (sigmets != null) SigmetEntry(sigmets, Modifier.testTag(MAP_LEGEND_SIGMETS_TAG))
     }
 }
 
@@ -467,6 +507,58 @@ private fun JetBandRow(band: NativeMapViewModel.WindBand, label: String) {
         Spacer(Modifier.width(SAMPLE_GAP))
         Text(
             text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SigmetEntry(sigmets: NativeMapViewModel.SigmetInfo, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LegendEntry(
+            title = stringResource(R.string.map_legend_sigmets_title),
+            text = stringResource(R.string.map_legend_sigmets_text),
+        ) {}
+        sigmets.items.forEach { item ->
+            val name = sigmetHazardName(item.id)?.let { stringResource(it) } ?: item.title?.takeIf { it.isNotBlank() }
+            if (name != null) SigmetHazardRow(item.color, sigmets.fillOpacity, name)
+        }
+        Column(Modifier.padding(start = SAMPLE_WIDTH + SAMPLE_GAP)) {
+            Text(
+                text = stringResource(R.string.map_legend_sigmets_validity),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = stringResource(R.string.map_legend_sigmets_disclaimer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SigmetHazardRow(color: String, fillOpacity: Double?, name: String) {
+    val colors = remember(color, fillOpacity) { sigmetSwatchColors(color, fillOpacity) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(SAMPLE_WIDTH), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(width = JET_SWATCH_WIDTH, height = SCALE_BAR_WIDTH)) {
+                if (colors == null) return@Canvas
+                colors.fill?.let { drawRect(it) }
+                val stroke = SIGMET_OUTLINE_WIDTH.toPx()
+                drawRect(
+                    color = colors.outline,
+                    topLeft = Offset(stroke / 2, stroke / 2),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    style = Stroke(width = stroke),
+                )
+            }
+        }
+        Spacer(Modifier.width(SAMPLE_GAP))
+        Text(
+            text = name,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

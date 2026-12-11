@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 0a1ba753a6293534
+source_hash: 856ad95b9fb1d2df
 ---
 # Karte
 {: #map }
@@ -38,7 +38,7 @@ In den Details kannst du:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Die Kartensteuerung mit Optionen für Anzeige und Beschriftung"></a>
 
-**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, den vorhergesagten Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest. Zeigt die Live-Karte die Ebene **Wind**, erklärt die Legende auch die Windpfeile, die Höhe, die sie zeigen, und die Farben des Jetstreams.
+**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, den vorhergesagten Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest. Zeigt die Live-Karte die Ebene **Wind**, erklärt die Legende auch die Windpfeile, die Höhe, die sie zeigen, und die Farben des Jetstreams. Zeigt die Live-Karte die Ebene **SIGMETs**, listet die Legende auch die Farben der Gefahren auf.
 
 **Anzeige**
 
@@ -58,6 +58,7 @@ In den Details kannst du:
 
 - Ebenen zeigen Wetter- und Luftrauminformationen über der Karte, etwa **Regenradar** und **Luftraum**. Der Abschnitt listet die Ebenen, die gerade angeboten werden, und sie sind nicht überall verfügbar. Einige Ebenen gehören zur Pro-Stufe. Zeigt eine Ebene **UPGRADE**, öffnet ein Tippen darauf den Upgrade-Bildschirm. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro).
 - **Wind**: Windpfeile, deren Höhe dem Zoom folgt: FL340 bei herausgezoomter Karte, FL180 und FL100 über einem Land oder einer Region, **Boden** auf Stadtebene. Ein kleines Label oben links auf der Karte, wo die Quellenangaben der Karte erscheinen, nennt die Höhe, etwa „Wind FL340“. Bei herausgezoomter Karte zeigt eine farbige Fläche den Jetstream, das Band der stärksten Winde auf FL340. Der Wind ist eine Vorhersage, und die **Kartenlegende** zeigt, für welche Zeit sie gilt. Nutze sie nicht zur Navigation.
+- **SIGMETs**: amtliche Wetterwarnungen für die Luftfahrt, weltweit herausgegeben von nationalen Wetterdiensten. Sie markieren Gebiete mit Gewittern, Turbulenz, Vereisung, Vulkanasche und anderen Gefahren, nach Gefahr eingefärbt, und die **Kartenlegende** nennt die Farben. Ist die Karte auf eine Region gezoomt, nennt ein Label die Gefahr und die Flugflächen, manchmal mit einem Zusatz, etwa „EMBD TS FL480“ für eingelagerte Gewitter bis FL480. Jede Warnung gilt einige Stunden. SIGMETs gehören zur Pro-Stufe. Nutze sie nicht zur Navigation.
 - **Regenradar-Deckkraft** unter **Einstellungen** › **Karte** legt fest, wie stark das Regenradar die Karte verdeckt, und eine Vorschau zeigt das Ergebnis.
 
 **Auswahl**

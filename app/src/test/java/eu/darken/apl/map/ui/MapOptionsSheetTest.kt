@@ -1,5 +1,6 @@
 package eu.darken.apl.map.ui
 
+import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -9,14 +10,19 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.test.core.app.ApplicationProvider
+import eu.darken.apl.R
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.map.core.MapLabelField
 import eu.darken.apl.map.core.MapLabelFields
 import eu.darken.apl.map.ui.NativeMapViewModel.OverlayOption
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetInfo
+import eu.darken.apl.map.ui.NativeMapViewModel.SigmetLegendItem
 import eu.darken.apl.map.ui.NativeMapViewModel.WindInfo
 import eu.darken.apl.map.ui.NativeMapViewModel.WindLevelOption
 import eu.darken.apl.server.api.OverlayDto
@@ -31,17 +37,20 @@ class MapOptionsSheetTest : BaseComposeTest() {
     private var upgradeClicks = 0
     private var predictedPathToggles = 0
     private var dismissals = 0
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     private fun setSheet(
         toggles: NativeMapViewModel.Toggles,
         overlays: List<OverlayOption> = emptyList(),
         legendWind: WindInfo? = null,
+        legendSigmets: SigmetInfo? = null,
     ) = composeRule.setContent {
         PreviewWrapper {
             MapOptionsSheet(
                 toggles = toggles,
                 overlays = overlays,
                 legendWind = legendWind,
+                legendSigmets = legendSigmets,
                 onToggleLabelField = { toggled.add(it) },
                 onToggleAllTracks = {},
                 onTogglePredictedPath = { predictedPathToggles++ },
@@ -272,6 +281,30 @@ class MapOptionsSheetTest : BaseComposeTest() {
         composeRule.onNodeWithTag(MAP_LEGEND_WIND_TAG).assertExists()
     }
 
+    @Test
+    fun `without SIGMETs passed for the legend it has no SIGMETs entry`() {
+        setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_SIGMETS, checked = true)), legendSigmets = null)
+        openLegend()
+
+        composeRule.onNodeWithText("Altitude colours").assertExists()
+        composeRule.onNodeWithTag(MAP_LEGEND_SIGMETS_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `SIGMETs passed for the legend get their SIGMETs entry`() {
+        setSheet(
+            NativeMapViewModel.Toggles(),
+            listOf(overlay(OverlayDto.ID_SIGMETS, checked = true)),
+            legendSigmets = SigmetInfo(
+                fillOpacity = 0.2,
+                items = listOf(SigmetLegendItem(id = "ts", title = "Thunderstorm", color = "#e53935")),
+            ),
+        )
+        openLegend()
+
+        composeRule.onNodeWithTag(MAP_LEGEND_SIGMETS_TAG).assertExists()
+    }
+
     private fun overlay(
         id: String,
         title: String = id,
@@ -355,6 +388,30 @@ class MapOptionsSheetTest : BaseComposeTest() {
 
         toggledOverlays shouldBe listOf(OverlayDto.ID_MILITARY)
         upgradeClicks shouldBe 0
+    }
+
+    @Test
+    fun `the SIGMETs overlay shows its translated title and summary instead of the catalog title`() {
+        setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_SIGMETS, title = "Catalog SIGMET title")))
+
+        composeRule.onNodeWithText(context.getString(R.string.map_overlay_sigmets_title)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.map_overlay_sigmets_summary)).assertExists()
+        composeRule.onNodeWithText("Catalog SIGMET title").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a locked SIGMETs overlay opens the upgrade instead of switching it`() {
+        setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_SIGMETS, checked = true, locked = true)))
+
+        composeRule.onNode(
+            hasText(context.getString(R.string.upgrade_chip_label)) and hasAnyAncestor(hasTestTag(overlayTag(OverlayDto.ID_SIGMETS))),
+            useUnmergedTree = true,
+        ).assertExists()
+        overlayRow(OverlayDto.ID_SIGMETS).performSemanticsAction(SemanticsActions.OnClick)
+        overlaySwitch(OverlayDto.ID_SIGMETS).assertIsOff().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+
+        upgradeClicks shouldBe 2
+        toggledOverlays shouldBe emptyList()
     }
 
     @Test

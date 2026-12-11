@@ -663,6 +663,21 @@
     <!-- %1$s is the date and time the wind forecast is for, e.g. "Thu, Dec 10, 14:00" -->
     <string name="map_legend_wind_valid_x">Forecast for %1$s</string>
     <string name="map_legend_wind_disclaimer">Forecast, not for navigation</string>
+    <!-- Legend entry for the SIGMETs overlay: official aviation weather warnings, drawn as areas coloured by hazard. Keep the term SIGMET as is; flight levels are altitudes such as FL240 -->
+    <string name="map_legend_sigmets_title">SIGMETs</string>
+    <string name="map_legend_sigmets_text">Weather warnings for aircraft, coloured by hazard. Zoomed in to a region, labels name the hazard and the flight levels.</string>
+    <!-- Aviation weather hazards a SIGMET warns of, each beside its colour in the legend. Use the usual aviation terms -->
+    <string name="map_legend_sigmets_hazard_ts">Thunderstorm</string>
+    <string name="map_legend_sigmets_hazard_turb">Turbulence</string>
+    <string name="map_legend_sigmets_hazard_ice">Icing</string>
+    <string name="map_legend_sigmets_hazard_va">Volcanic ash</string>
+    <!-- Strong up- and downdrafts in air flowing over mountains -->
+    <string name="map_legend_sigmets_hazard_mtw">Mountain wave</string>
+    <string name="map_legend_sigmets_hazard_tc">Tropical cyclone</string>
+    <string name="map_legend_sigmets_hazard_dust">Dust or sandstorm</string>
+    <!-- Each SIGMET area has its own validity period; each country's weather service issues them -->
+    <string name="map_legend_sigmets_validity">Each area is valid for a few hours. Issued by national weather offices.</string>
+    <string name="map_legend_sigmets_disclaimer">Not for navigation</string>
     <!-- Note under a legend entry whose map option is switched off, %1$s is the option's name, e.g. "Highlight military" -->
     <string name="map_legend_switch_off_x">%1$s is off</string>
     <string name="map_options_section_display">Display</string>
@@ -688,6 +703,9 @@
     <string name="map_overlay_wind_level_surface">Surface</string>
     <!-- Small label on the map while it shows wind, %1$s is the level the wind barbs show, e.g. "Wind FL340" or "Wind Surface" -->
     <string name="map_wind_level_label_x">Wind %1$s</string>
+    <!-- SIGMETs are official aviation weather warnings, also for volcanic ash, mountain waves and tropical cyclones; keep the term as is -->
+    <string name="map_overlay_sigmets_title">SIGMETs</string>
+    <string name="map_overlay_sigmets_summary">Thunderstorm, turbulence and icing warnings</string>
     <!-- A map overlay currently has nothing to show -->
     <string name="map_overlay_no_data">No data right now</string>
     <string name="map_control_military">Military</string>

@@ -847,6 +847,17 @@
     <string name="map_legend_wind_jet_band_from_x">%1$d kt o más</string>
     <string name="map_legend_wind_valid_x">Previsión para %1$s</string>
     <string name="map_legend_wind_disclaimer">Previsión, no apta para la navegación</string>
+    <string name="map_legend_sigmets_title">SIGMET</string>
+    <string name="map_legend_sigmets_text">Avisos meteorológicos para aeronaves, coloreados según el fenómeno. Al acercar a una región, las etiquetas indican el fenómeno y los niveles de vuelo.</string>
+    <string name="map_legend_sigmets_hazard_ts">Tormenta</string>
+    <string name="map_legend_sigmets_hazard_turb">Turbulencia</string>
+    <string name="map_legend_sigmets_hazard_ice">Engelamiento</string>
+    <string name="map_legend_sigmets_hazard_va">Ceniza volcánica</string>
+    <string name="map_legend_sigmets_hazard_mtw">Onda de montaña</string>
+    <string name="map_legend_sigmets_hazard_tc">Ciclón tropical</string>
+    <string name="map_legend_sigmets_hazard_dust">Tormenta de polvo o arena</string>
+    <string name="map_legend_sigmets_validity">Cada área es válida durante unas horas. Los emiten los servicios meteorológicos nacionales.</string>
+    <string name="map_legend_sigmets_disclaimer">No apto para la navegación</string>
     <string name="map_legend_switch_off_x">%1$s está desactivado</string>
     <string name="map_options_section_display">Pantalla</string>
     <string name="map_options_section_selection">Selección</string>
@@ -864,6 +875,8 @@
     <string name="map_overlay_wind_summary">Barbas de viento previstas y corriente en chorro</string>
     <string name="map_overlay_wind_level_surface">Suelo</string>
     <string name="map_wind_level_label_x">Viento %1$s</string>
+    <string name="map_overlay_sigmets_title">SIGMET</string>
+    <string name="map_overlay_sigmets_summary">Avisos de tormentas, turbulencia y engelamiento</string>
     <string name="map_overlay_no_data">Sin datos por ahora</string>
     <string name="map_control_military_highlight">Resaltar militares</string>
     <string name="map_control_military_highlight_summary">Marcar las aeronaves militares con una insignia</string>

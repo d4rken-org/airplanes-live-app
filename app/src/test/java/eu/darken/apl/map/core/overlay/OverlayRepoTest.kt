@@ -8,6 +8,7 @@ import eu.darken.apl.server.api.AccessResponse
 import eu.darken.apl.server.api.LinkedFeeder
 import eu.darken.apl.server.api.OverlayCatalogResponse
 import eu.darken.apl.server.api.OverlayDto
+import eu.darken.apl.server.api.OverlayFrameDto
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.compat.CompatState
@@ -314,6 +315,83 @@ class OverlayRepoTest : BaseTest() {
     }
 
     @Test
+    fun `a frame's validUntil before the refresh reads when it is reached`() = runTest {
+        enabled.value = setOf(OverlayDto.ID_SIGMETS)
+        answer = { sigmetsCatalog(validUntilIn = 120_000) }
+        collect(createRepo())
+        reads shouldBe 1
+
+        advance(121_999)
+        reads shouldBe 1
+        advance(1)
+        reads shouldBe 2
+    }
+
+    @Test
+    fun `a validUntil after the refresh leaves the refresh as the next read`() = runTest {
+        enabled.value = setOf(OverlayDto.ID_SIGMETS)
+        answer = { sigmetsCatalog(validUntilIn = 600_000) }
+        collect(createRepo())
+
+        advance(299_999)
+        reads shouldBe 1
+        advance(1)
+        reads shouldBe 2
+    }
+
+    @Test
+    fun `the validUntil of an overlay switched off is ignored`() = runTest {
+        enabled.value = setOf(OverlayDto.ID_RADAR)
+        answer = { sigmetsCatalog(validUntilIn = 120_000) }
+        collect(createRepo())
+
+        advance(299_999)
+        reads shouldBe 1
+        advance(1)
+        reads shouldBe 2
+    }
+
+    @Test
+    fun `a validUntil at or before the catalog's time schedules no extra read`() = runTest {
+        enabled.value = setOf(OverlayDto.ID_SIGMETS)
+        answer = { sigmetsCatalog(validUntilIn = 0) }
+        collect(createRepo())
+
+        advance(299_999)
+        reads shouldBe 1
+        advance(1)
+        reads shouldBe 2
+
+        answer = { sigmetsCatalog(validUntilIn = -60_000) }
+        advance(299_999)
+        reads shouldBe 2
+        advance(1)
+        reads shouldBe 3
+        advance(299_999)
+        reads shouldBe 3
+        advance(1)
+        reads shouldBe 4
+    }
+
+    @Test
+    fun `the next validUntil counts from the arrival of the read that sent it`() = runTest {
+        enabled.value = setOf(OverlayDto.ID_SIGMETS)
+        answer = { sigmetsCatalog(validUntilIn = 120_000) }
+        collect(createRepo())
+
+        answer = { sigmetsCatalog(validUntilIn = 90_000, generatedAt = CATALOG.generatedAt + 120_000) }
+        advance(121_999)
+        reads shouldBe 1
+        advance(1)
+        reads shouldBe 2
+
+        advance(91_999)
+        reads shouldBe 2
+        advance(1)
+        reads shouldBe 3
+    }
+
+    @Test
     fun `refresh signals during an in-flight read don't cause a second read`() = runTest {
         collect(createRepo())
         reads shouldBe 1
@@ -378,6 +456,25 @@ class OverlayRepoTest : BaseTest() {
         )
 
         private val CATALOG_NEXT = CATALOG.copy(generatedAt = 1_794_225_940_000L)
+
+        /** Radar and SIGMETs refreshing every 300 s, the SIGMETs frame valid for [validUntilIn] after [generatedAt]. */
+        private fun sigmetsCatalog(
+            validUntilIn: Long,
+            generatedAt: Long = CATALOG.generatedAt,
+        ) = OverlayCatalogResponse(
+            generatedAt = generatedAt,
+            overlays = listOf(
+                overlay(OverlayDto.ID_RADAR, 300),
+                overlay(OverlayDto.ID_SIGMETS, 300).copy(
+                    frame = OverlayFrameDto(
+                        id = "sigmets-frame",
+                        time = generatedAt - 600_000,
+                        parts = emptyList(),
+                        validUntil = generatedAt + validUntilIn,
+                    ),
+                ),
+            ),
+        )
 
         private val FEEDER_ACCESS = """
             {

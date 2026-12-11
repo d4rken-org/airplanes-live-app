@@ -14,6 +14,7 @@ import eu.darken.apl.map.core.MapSettings
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.api.OverlayCatalogResponse
+import eu.darken.apl.server.api.OverlayFrameDto
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.ServerEndpoint
@@ -52,8 +53,8 @@ import javax.inject.Singleton
 
 /**
  * The server's overlay catalog, read only while [state] is collected. Reads come from the start of
- * collection, the refresh cadence of the overlays switched on, entitlement or feeder link changes and
- * [OverlayRefreshSignal]; a burst of them is answered by one read.
+ * collection, the refresh cadence of the overlays switched on, the [OverlayFrameDto.validUntil] of their
+ * frames, entitlement or feeder link changes and [OverlayRefreshSignal]; a burst of them is answered by one read.
  */
 @Singleton
 class OverlayRepo internal constructor(
@@ -109,6 +110,7 @@ class OverlayRepo internal constructor(
         ENTITLEMENT(true),
         FEEDER_LINK(true),
         TIMER(false),
+        VALID_UNTIL(false),
         SIGNAL(false),
         RETRY(false),
         ;
@@ -152,6 +154,11 @@ class OverlayRepo internal constructor(
     /** Set by a catalog read refused as `installation_restricted`, until a later read succeeds. */
     private val restrictedByCatalog = MutableStateFlow(false)
 
+    /** A successful read and the [MonotonicClock.elapsed] time it arrived at. */
+    private data class Received(val catalog: OverlayCatalogResponse, val arrivedAt: Long)
+
+    private val received = MutableStateFlow<Received?>(null)
+
     /** Counts finished reads, the refresh timer starts over with each. */
     private val attempts = MutableStateFlow(0L)
 
@@ -163,6 +170,20 @@ class OverlayRepo internal constructor(
             ?.filter { it.id in enabled }
             ?.minOfOrNull { it.refreshSeconds }
             ?.let { it.coerceAtLeast(1) * 1000L }
+    }.distinctUntilChanged()
+
+    /** Shortly after the earliest [OverlayFrameDto.validUntil] of the overlays switched on is reached, on [clock]. */
+    private val validUntilAt: Flow<Long?> = combine(enabledOverlays, received) { enabled, last ->
+        if (last == null) return@combine null
+        // Measured on the server's clock: a device clock ahead of it would see validUntil as passed after every
+        // read and re-read at the spacing limit, one behind it would miss the change
+        last.catalog.overlays
+            .filter { it.id in enabled }
+            .mapNotNull { it.frame?.validUntil }
+            .minOrNull()
+            ?.let { it - last.catalog.generatedAt }
+            ?.takeIf { it > 0 }
+            ?.let { last.arrivedAt + it + VALID_UNTIL_MARGIN_MS }
     }.distinctUntilChanged()
 
     val state: StateFlow<OverlayState> = channelFlow {
@@ -187,6 +208,8 @@ class OverlayRepo internal constructor(
     private suspend fun readWhileOpen(): Unit = coroutineScope {
         val triggers = Channel<Trigger>(Channel.UNLIMITED)
         triggers.trySend(Trigger.START)
+        // An earlier period's read may be past its validUntil, the start read answers that on its own
+        received.value = null
         // A refresh signal arriving while a read is under way is answered by that read
         val readInFlight = AtomicBoolean(false)
 
@@ -203,6 +226,13 @@ class OverlayRepo internal constructor(
                 if (interval == null) return@collectLatest
                 delay(interval)
                 triggers.send(Trigger.TIMER)
+            }
+        }
+        launch {
+            validUntilAt.collectLatest { at ->
+                if (at == null) return@collectLatest
+                delay(at - clock.elapsed())
+                triggers.send(Trigger.VALID_UNTIL)
             }
         }
 
@@ -264,7 +294,9 @@ class OverlayRepo internal constructor(
         log(TAG) { "Reading the catalog ($trigger)" }
         lastReadAt = clock.elapsed()
         try {
-            catalog.value = fetchCatalog()
+            val fetched = fetchCatalog()
+            received.value = Received(fetched, clock.elapsed())
+            catalog.value = fetched
             restrictedByCatalog.value = false
             retryAt = null
         } catch (e: CancellationException) {
@@ -295,6 +327,8 @@ class OverlayRepo internal constructor(
 
     companion object {
         private const val MIN_SPACING_MS = 30_000L
+        // The server asks for this margin so the read lands after its frame has rolled
+        private const val VALID_UNTIL_MARGIN_MS = 2_000L
         private const val DEFAULT_RETRY_SECONDS = 60L
         private val TAG = logTag("Map", "Overlay", "Repo")
     }

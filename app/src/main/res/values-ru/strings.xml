@@ -931,6 +931,17 @@
     <string name="map_legend_wind_jet_band_from_x">%1$d kt и более</string>
     <string name="map_legend_wind_valid_x">Прогноз на %1$s</string>
     <string name="map_legend_wind_disclaimer">Прогноз, не для навигации</string>
+    <string name="map_legend_sigmets_title">SIGMET</string>
+    <string name="map_legend_sigmets_text">Метеопредупреждения для авиации, цвет зависит от явления. При приближении к региону подписи указывают явление и эшелоны.</string>
+    <string name="map_legend_sigmets_hazard_ts">Гроза</string>
+    <string name="map_legend_sigmets_hazard_turb">Турбулентность</string>
+    <string name="map_legend_sigmets_hazard_ice">Обледенение</string>
+    <string name="map_legend_sigmets_hazard_va">Вулканический пепел</string>
+    <string name="map_legend_sigmets_hazard_mtw">Горные волны</string>
+    <string name="map_legend_sigmets_hazard_tc">Тропический циклон</string>
+    <string name="map_legend_sigmets_hazard_dust">Пыльная или песчаная буря</string>
+    <string name="map_legend_sigmets_validity">Каждая зона действует несколько часов. Их выпускают национальные метеослужбы.</string>
+    <string name="map_legend_sigmets_disclaimer">Не для навигации</string>
     <string name="map_legend_switch_off_x">%1$s: выключено</string>
     <string name="map_options_section_display">Отображение</string>
     <string name="map_options_section_selection">Выбор</string>
@@ -948,6 +959,8 @@
     <string name="map_overlay_wind_summary">Прогноз стрелок ветра и струйного течения</string>
     <string name="map_overlay_wind_level_surface">Земля</string>
     <string name="map_wind_level_label_x">Ветер %1$s</string>
+    <string name="map_overlay_sigmets_title">SIGMET</string>
+    <string name="map_overlay_sigmets_summary">Предупреждения о грозах, турбулентности и обледенении</string>
     <string name="map_overlay_no_data">Сейчас нет данных</string>
     <string name="map_control_military_highlight">Выделять военные</string>
     <string name="map_control_military_highlight_summary">Отмечать военные воздушные суда значком</string>

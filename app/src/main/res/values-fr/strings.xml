@@ -521,6 +521,17 @@
     <string name="map_legend_wind_jet_band_from_x">%1$d kt et plus</string>
     <string name="map_legend_wind_valid_x">Prévision pour %1$s</string>
     <string name="map_legend_wind_disclaimer">Prévision, non destinée à la navigation</string>
+    <string name="map_legend_sigmets_title">SIGMET</string>
+    <string name="map_legend_sigmets_text">Avertissements météo pour l’aviation, colorés selon le phénomène. En zoomant sur une région, les étiquettes indiquent le phénomène et les niveaux de vol.</string>
+    <string name="map_legend_sigmets_hazard_ts">Orage</string>
+    <string name="map_legend_sigmets_hazard_turb">Turbulence</string>
+    <string name="map_legend_sigmets_hazard_ice">Givrage</string>
+    <string name="map_legend_sigmets_hazard_va">Cendres volcaniques</string>
+    <string name="map_legend_sigmets_hazard_mtw">Onde orographique</string>
+    <string name="map_legend_sigmets_hazard_tc">Cyclone tropical</string>
+    <string name="map_legend_sigmets_hazard_dust">Tempête de poussière ou de sable</string>
+    <string name="map_legend_sigmets_validity">Chaque zone est valable quelques heures. Émis par les services météorologiques nationaux.</string>
+    <string name="map_legend_sigmets_disclaimer">Non destiné à la navigation</string>
     <string name="map_legend_switch_off_x">%1$s : désactivé</string>
     <string name="map_options_section_display">Affichage</string>
     <string name="map_options_section_selection">Sélection</string>
@@ -538,6 +549,8 @@
     <string name="map_overlay_wind_summary">Barbules de vent prévues et courant-jet</string>
     <string name="map_overlay_wind_level_surface">Sol</string>
     <string name="map_wind_level_label_x">Vent %1$s</string>
+    <string name="map_overlay_sigmets_title">SIGMET</string>
+    <string name="map_overlay_sigmets_summary">Alertes orages, turbulences et givrage</string>
     <string name="map_overlay_no_data">Aucune donnée pour le moment</string>
 
     <string name="map_control_military">Militaire</string>
