@@ -35,6 +35,7 @@ import eu.darken.apl.common.flight.Airport
 import eu.darken.apl.common.flight.FlightRepo
 import eu.darken.apl.common.flight.FlightRoute
 import eu.darken.apl.common.flight.HeightAboveAirport
+import eu.darken.apl.common.flight.PredictedPathRepo
 import eu.darken.apl.common.flight.RouteProgress
 import eu.darken.apl.common.flight.heightAboveAirport
 import eu.darken.apl.common.flight.progressOf
@@ -69,6 +70,7 @@ import eu.darken.apl.map.core.MapSidebarData
 import eu.darken.apl.map.core.MapViewport
 import eu.darken.apl.map.core.MapWatches
 import eu.darken.apl.map.core.NativeMapStyle
+import eu.darken.apl.map.core.PredictedLine
 import eu.darken.apl.map.core.ReplayCoverage
 import eu.darken.apl.map.core.ReplayDay
 import eu.darken.apl.map.core.ReplayLoad
@@ -78,6 +80,7 @@ import eu.darken.apl.map.core.SavedCamera
 import eu.darken.apl.map.core.Sighting
 import eu.darken.apl.map.core.WatchAreaSource
 import eu.darken.apl.map.core.newestSighting
+import eu.darken.apl.map.core.predictedLine as predictedLineOf
 import eu.darken.apl.map.core.overlay.OverlayLayers
 import eu.darken.apl.map.core.overlay.OverlayRepo
 import eu.darken.apl.map.core.overlay.OverlaySpec
@@ -194,6 +197,7 @@ class NativeMapViewModel @Inject constructor(
     private val aircraftSources: AircraftSource.Factory,
     private val watchAreaSources: WatchAreaSource.Factory,
     private val requestCoordinator: RequestCoordinator,
+    predictedPathRepo: PredictedPathRepo,
 ) : ViewModel4(
     dispatcherProvider = dispatcherProvider,
     tag = logTag("Map", "Native", "ViewModel"),
@@ -292,9 +296,17 @@ class NativeMapViewModel @Inject constructor(
                 .mapNotNull { it.wire }
         }.distinctUntilChanged()
 
+    private val isProSettled: Flow<Boolean> = upgradeRepo.upgradeInfo
+        .map { it.isSettled && it.isPro }
+        .distinctUntilChanged()
+
     private val toggles = combine(
         combine(mapSettings.labelFields, labelFieldAccess) { f, a -> f to a },
-        mapSettings.isAllTracksEnabled.flow,
+        combine(
+            mapSettings.isAllTracksEnabled.flow,
+            mapSettings.isPredictedPathEnabled.flow,
+            isProSettled,
+        ) { a, p, pro -> Triple(a, p, pro) },
         combine(
             mapSettings.isMilitaryOnlyEnabled.flow,
             mapSettings.isMilitaryHighlightEnabled.flow,
@@ -310,9 +322,11 @@ class NativeMapViewModel @Inject constructor(
             ) { t, i, r -> Triple(t, i, r) },
         ) { f, k, s -> Triple(f, k, s) },
         combine(multiSelect, isolate) { m, i -> m to i },
-    ) { (labelFields, access), allTracks, (militaryOnly, militaryHighlight, watchHighlight), (follow, kinds, sizes), (multiSelect, isolate) ->
+    ) { (labelFields, access), (allTracks, predictedPath, isPro), (militaryOnly, militaryHighlight, watchHighlight), (follow, kinds, sizes), (multiSelect, isolate) ->
         Toggles(
             allTracks = allTracks,
+            predictedPath = predictedPath,
+            predictedPathLocked = !isPro,
             militaryOnly = militaryOnly,
             militaryHighlight = militaryHighlight,
             watchHighlight = watchHighlight,
@@ -567,13 +581,17 @@ class NativeMapViewModel @Inject constructor(
         ) : RouteDisplay
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val routeDisplay: Flow<RouteDisplay?> = combine(selectedHex, frameSummary, mapFrames.replay) { hex, summary, replay ->
-        // Today's route says nothing about the flight shown from the history
-        if (replay != null) return@combine null to null
+    /** The selection and its callsign as the frames know it. */
+    private val selectedFlight: Flow<Pair<AircraftHex?, String?>> = combine(selectedHex, frameSummary) { hex, summary ->
         val callsign = summary.selectedDetails?.takeIf { it.hex == hex }?.callsign?.trim()?.takeIf { it.isNotEmpty() }
             ?: summary.selectedPlane?.takeIf { it.hex == hex }?.callsign
         hex to callsign
+    }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val routeDisplay: Flow<RouteDisplay?> = combine(selectedFlight, mapFrames.replay) { flight, replay ->
+        // Today's route says nothing about the flight shown from the history
+        if (replay != null) null to null else flight
     }
         .distinctUntilChanged()
         .transformLatest { (hex, callsign) ->
@@ -589,6 +607,62 @@ class NativeMapViewModel @Inject constructor(
                 }
             )
         }
+        // The sheet and the predicted line both read it, one lookup and one progress ticker serve both
+        .replayingShare(vmScope)
+
+    private val predictedPathKey: Flow<PredictedPathKey?> = selectedFlight
+        .map { (hex, callsign) ->
+            val normalized = callsign?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            if (hex != null && normalized != null) PredictedPathKey(hex, normalized) else null
+        }
+        .distinctUntilChanged()
+
+    private val isReplaying: Flow<Boolean> = mapFrames.replay.map { it != null }.distinctUntilChanged()
+
+    private val serverPaths: Flow<ServerPathState> = predictedPathRequests(
+        key = predictedPathKey,
+        allowed = combine(
+            mapSettings.isPredictedPathEnabled.flow,
+            isProSettled,
+            accessRepo.state.map { it?.offersPredictedPath == true },
+            isReplaying,
+        ) { enabled, isPro, offered, replaying -> enabled && isPro && offered && !replaying },
+        fetch = { hex, callsign -> predictedPathRepo.fetch(hex, callsign) },
+        clock = monotonicClock,
+    )
+
+    /** The selected live aircraft's line to its destination, see [predictedLineOf]. */
+    val predictedLine: StateFlow<PredictedLine?> = combine(
+        routeDisplay,
+        frameSummary.map { it.selectedDetails }.distinctUntilChanged(),
+        predictedPathKey,
+        serverPaths,
+        combine(mapSettings.isPredictedPathEnabled.flow, isProSettled, isReplaying) { e, p, r -> Triple(e, p, r) },
+    ) { route, details, key, server, (enabled, isPro, replaying) ->
+        if (details == null) return@combine null
+        val hex = details.hex
+        // Each can still describe the previous selection
+        val result = (route as? RouteDisplay.Result)?.takeIf { it.hex.equals(hex, ignoreCase = true) }
+            ?: return@combine null
+        val pathKey = key?.takeIf { it.hex.equals(hex, ignoreCase = true) } ?: return@combine null
+        predictedLineOf(
+            hex = hex,
+            callsign = pathKey.callsign,
+            route = result.route,
+            progress = result.progress,
+            latitude = details.location?.latitude,
+            longitude = details.location?.longitude,
+            trackDegrees = details.groundTrack?.toDouble(),
+            onGround = details.onGround,
+            serverPath = server.path.takeIf { server.key == pathKey },
+            enabled = enabled,
+            isPro = isPro,
+            replaying = replaying,
+        )
+    }
+        .distinctUntilChanged()
+        // An old line, e.g. a server path the access policy no longer offers, would be drawn until the fresh one
+        .stateIn(vmScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 
     private val tagline: String = context.resources.getStringArray(R.array.map_taglines).random()
 
@@ -1030,6 +1104,10 @@ class NativeMapViewModel @Inject constructor(
 
     fun toggleAllTracks() {
         mapSettings.isAllTracksEnabled.valueBlocking = !mapSettings.isAllTracksEnabled.valueBlocking
+    }
+
+    fun togglePredictedPath() {
+        mapSettings.isPredictedPathEnabled.valueBlocking = !mapSettings.isPredictedPathEnabled.valueBlocking
     }
 
     fun toggleMilitaryOnly() {
@@ -2391,6 +2469,9 @@ class NativeMapViewModel @Inject constructor(
 
     data class Toggles(
         val allTracks: Boolean = false,
+        /** As stored, also while [predictedPathLocked]. */
+        val predictedPath: Boolean = false,
+        val predictedPathLocked: Boolean = true,
         val militaryOnly: Boolean = false,
         val militaryHighlight: Boolean = true,
         val watchHighlight: Boolean = true,

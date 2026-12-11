@@ -36,6 +36,7 @@ import java.util.TimeZone
 
 private const val MILITARY_OFF = "Highlight military is off"
 private const val WATCH_OFF = "Highlight watched is off"
+private const val PREDICTED_PATH_OFF = "Predict flight path is off"
 
 class MapLegendTest : BaseComposeTest() {
 
@@ -74,12 +75,18 @@ class MapLegendTest : BaseComposeTest() {
         watchHighlight: Boolean = true,
         units: AircraftUnits = AircraftUnits.AVIATION,
         wind: WindInfo? = null,
+        predictedPath: Boolean = true,
     ) = composeRule.setContent {
         PreviewWrapper {
             CompositionLocalProvider(
                 LocalUnitFormatter provides UnitFormatter(units, DistanceUnit.KILOMETERS, Locale.ENGLISH),
             ) {
-                MapLegendContent(militaryHighlight = militaryHighlight, watchHighlight = watchHighlight, wind = wind)
+                MapLegendContent(
+                    militaryHighlight = militaryHighlight,
+                    watchHighlight = watchHighlight,
+                    wind = wind,
+                    predictedPath = predictedPath,
+                )
             }
         }
     }
@@ -102,6 +109,32 @@ class MapLegendTest : BaseComposeTest() {
         note(WATCH_OFF, MAP_LEGEND_WATCHED_TAG).assertExists()
         note(WATCH_OFF, MAP_LEGEND_WATCHED_AREA_TAG).assertExists()
         composeRule.onNodeWithText(MILITARY_OFF).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the predicted path entry has its title`() {
+        setLegend()
+
+        composeRule.onNode(hasText("Predicted path") and hasAnyAncestor(hasTestTag(MAP_LEGEND_PREDICTED_PATH_TAG)))
+            .assertExists()
+    }
+
+    @Test
+    fun `with predicted paths off only the predicted path entry says so`() {
+        setLegend(predictedPath = false)
+
+        note(PREDICTED_PATH_OFF, MAP_LEGEND_PREDICTED_PATH_TAG).assertExists()
+        composeRule.onNodeWithText(MILITARY_OFF).assertDoesNotExist()
+        composeRule.onNodeWithText(WATCH_OFF).assertDoesNotExist()
+    }
+
+    @Test
+    fun `with predicted paths on the predicted path entry has no note`() {
+        setLegend(predictedPath = true)
+
+        composeRule.onNodeWithText(PREDICTED_PATH_OFF).assertDoesNotExist()
+        composeRule.onNode(hasText("is off", substring = true) and hasAnyAncestor(hasTestTag(MAP_LEGEND_PREDICTED_PATH_TAG)))
+            .assertDoesNotExist()
     }
 
     @Test

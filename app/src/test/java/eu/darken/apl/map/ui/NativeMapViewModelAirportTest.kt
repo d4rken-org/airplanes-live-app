@@ -180,6 +180,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
         every { nativeMapStyle } returns setting(NativeMapStyle.AUTO.key)
         every { labelFields } returns flowOf(MapLabelFields())
         every { isAllTracksEnabled } returns setting(false)
+        every { isPredictedPathEnabled } returns setting(false)
         every { isMilitaryHighlightEnabled } returns setting(true)
         every { isWatchHighlightEnabled } returns setting(true)
         every { enabledOverlays } returns setting(emptySet())
@@ -249,6 +250,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
         aircraftSources = mockk(relaxed = true),
         watchAreaSources = mockk(relaxed = true),
         requestCoordinator = mockk(relaxed = true),
+        predictedPathRepo = mockk(relaxed = true),
         serverStatusTracker = mockk<ServerStatusTracker> {
             every { status } returns MutableStateFlow(ServerStatus.Ok)
         },

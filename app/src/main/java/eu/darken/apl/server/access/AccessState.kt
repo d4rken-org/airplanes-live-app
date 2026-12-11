@@ -103,6 +103,9 @@ data class AccessState(
     val offersRouteLookup: Boolean
         get() = OPERATION_ROUTE in aircraftOperations
 
+    val offersPredictedPath: Boolean
+        get() = OPERATION_PREDICTED_PATH in aircraftOperations && limits.predictedPath
+
     val offersFeederMonitor: Boolean
         get() = OPERATION_FEEDER_MONITOR in aircraftOperations
 
@@ -147,6 +150,7 @@ data class AccessState(
         const val OPERATION_WATCHLIST = "watchlist"
         const val OPERATION_WATCHLIST_AIRCRAFT = "watchlist_aircraft"
         const val OPERATION_ROUTE = "route"
+        const val OPERATION_PREDICTED_PATH = "predicted_path"
         const val OPERATION_FEEDER_MONITOR = "feeder_monitor"
         const val OPERATION_OVERLAYS = "overlays"
 

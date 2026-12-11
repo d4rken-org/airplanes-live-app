@@ -347,6 +347,8 @@
 
     <string name="map_control_military">Militar</string>
     <string name="map_control_all_tracks">Todas las trayectorias</string>
+    <string name="map_control_predicted_path">Predecir la ruta de vuelo</string>
+    <string name="map_control_predicted_path_summary">Según vuelos anteriores con este indicativo; si no, una línea directa al destino. Puede ser incorrecta.</string>
     <string name="map_options_section_labels">Etiquetas</string>
     <string name="map_control_multiselect">Selección múltiple</string>
     <string name="map_control_isolate">Seleccionadas y fijadas</string>
@@ -830,6 +832,8 @@
     <string name="map_legend_flown_path_text">Por donde voló la aeronave seleccionada, coloreado según su altitud.</string>
     <string name="map_legend_no_reception_title">Sin recepción</string>
     <string name="map_legend_no_reception_text">Une la última y la siguiente posición conocidas. Se desconoce la ruta que siguió entre ellas.</string>
+    <string name="map_legend_predicted_path_title">Trayectoria prevista</string>
+    <string name="map_legend_predicted_path_text">Por donde fueron los vuelos anteriores con este indicativo; si no, una línea directa al destino. Puede ser incorrecta.</string>
     <string name="map_legend_watched_area_title">Área seguida</string>
     <string name="map_legend_watched_area_text">Un área que sigues, con su etiqueta.</string>
     <string name="map_legend_wind_title">Viento</string>

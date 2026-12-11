@@ -63,6 +63,7 @@ internal const val MAP_LEGEND_MILITARY_TAG = "map_legend_military"
 internal const val MAP_LEGEND_WATCHED_TAG = "map_legend_watched"
 internal const val MAP_LEGEND_WATCHED_AREA_TAG = "map_legend_watched_area"
 internal const val MAP_LEGEND_WIND_TAG = "map_legend_wind"
+internal const val MAP_LEGEND_PREDICTED_PATH_TAG = "map_legend_predicted_path"
 
 private const val DIMMED_ALPHA = 0.38f
 private val SAMPLE_WIDTH = 40.dp
@@ -102,6 +103,7 @@ internal fun MapLegendDialog(
     watchHighlight: Boolean,
     onDismiss: () -> Unit,
     wind: NativeMapViewModel.WindInfo? = null,
+    predictedPath: Boolean = false,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -111,6 +113,7 @@ internal fun MapLegendDialog(
                 militaryHighlight = militaryHighlight,
                 watchHighlight = watchHighlight,
                 wind = wind,
+                predictedPath = predictedPath,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
@@ -126,6 +129,7 @@ internal fun MapLegendContent(
     militaryHighlight: Boolean,
     watchHighlight: Boolean,
     wind: NativeMapViewModel.WindInfo? = null,
+    predictedPath: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val militaryOff = stringResource(
@@ -173,6 +177,15 @@ internal fun MapLegendContent(
             title = stringResource(R.string.map_legend_no_reception_title),
             text = stringResource(R.string.map_legend_no_reception_text),
         ) { NoReceptionSample() }
+        LegendEntry(
+            title = stringResource(R.string.map_legend_predicted_path_title),
+            text = stringResource(R.string.map_legend_predicted_path_text),
+            note = stringResource(
+                R.string.map_legend_switch_off_x,
+                stringResource(R.string.map_control_predicted_path),
+            ).takeUnless { predictedPath },
+            modifier = Modifier.testTag(MAP_LEGEND_PREDICTED_PATH_TAG),
+        ) { PredictedPathSample() }
         LegendEntry(
             title = stringResource(R.string.map_legend_watched_area_title),
             text = stringResource(R.string.map_legend_watched_area_text),
@@ -496,6 +509,27 @@ private fun NoReceptionSample() {
                 dashIntervalsDp(GAP_DASH, GAP_LINE_WIDTH).map { it.dp.toPx() }.toFloatArray(),
             ),
         )
+    }
+}
+
+@Composable
+private fun PredictedPathSample() {
+    val color = Color(PREDICTED_PATH_COLOR)
+    Canvas(Modifier.size(width = LINE_SAMPLE_WIDTH, height = SAMPLE_HEIGHT)) {
+        val y = size.height / 2
+        val dotRadius = PREDICTED_PATH_WIDTH.dp.toPx() / 2
+        val step = dashIntervalsDp(PREDICTED_PATH_DASH, PREDICTED_PATH_WIDTH).sum().dp.toPx()
+        val endRadius = PREDICTED_END_RADIUS.dp.toPx()
+        // The stroke lies outside the marker's radius, as on the map
+        val endOuter = endRadius + PREDICTED_END_STROKE_WIDTH.dp.toPx()
+        val end = Offset(size.width - endOuter, y)
+        var x = dotRadius
+        while (x < end.x) {
+            drawCircle(color.copy(alpha = PREDICTED_PATH_OPACITY), dotRadius, Offset(x, y))
+            x += step
+        }
+        drawCircle(color, endOuter, end)
+        drawCircle(Color.White, endRadius, end)
     }
 }
 

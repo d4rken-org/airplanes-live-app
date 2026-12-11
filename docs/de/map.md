@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 9eae9780ab4fc3a4
+source_hash: ffc0c32bcbc9f951
 ---
 # Karte
 {: #map }
@@ -38,11 +38,12 @@ In den Details kannst du:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Die Kartensteuerung mit Optionen für Anzeige und Beschriftung"></a>
 
-**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest. Zeigt die Live-Karte die Ebene **Wind**, erklärt die Legende auch die Windpfeile, die Höhe, die sie zeigen, und die Farben des Jetstreams.
+**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, den vorhergesagten Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest. Zeigt die Live-Karte die Ebene **Wind**, erklärt die Legende auch die Windpfeile, die Höhe, die sie zeigen, und die Farben des Jetstreams.
 
 **Anzeige**
 
 - **Alle Spuren**: den letzten Weg jedes Flugzeugs anzeigen.
+- **Flugweg vorhersagen**: eine gepunktete Linie vom ausgewählten Flugzeug zu seinem Ziel zeichnen, entlang des Wegs früherer Flüge mit diesem Rufzeichen, sonst direkt zum Zielflughafen. Sie erscheint nur, solange das Flugzeug in der Luft ist und in diese Richtung fliegt, und nicht im Verlauf. Sie kann falsch sein. Gehört zur Pro-Stufe, siehe [Kostenlos und Pro](/de/getting-started#free-and-pro). In der kostenlosen Stufe erscheint die Option gesperrt und zeigt **UPGRADE**. Tippe darauf, um den Upgrade-Bildschirm zu öffnen.
 - **Militär hervorheben**: Militärflugzeuge mit einem Abzeichen markieren.
 - **Beobachtete hervorheben**: Flugzeuge, die zu deinen Beobachtungen passen, mit einem Abzeichen markieren und die beobachteten Bereiche mit ihren Bezeichnungen umranden.
 

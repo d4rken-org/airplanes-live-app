@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 9eae9780ab4fc3a4
+source_hash: ffc0c32bcbc9f951
 ---
 # Carte
 {: #map }
@@ -38,11 +38,12 @@ Depuis les détails, vous pouvez :
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Les contrôles de la carte avec les options d’affichage et d’étiquettes"></a>
 
-**Légende de la carte**, tout en haut, explique les couleurs et les symboles de la carte : les couleurs d’altitude, les badges des militaires et des surveillés, la trajectoire parcourue, la ligne en pointillés sur un tronçon sans réception et les zones que vous surveillez. Quand la carte en direct affiche le calque **Vent**, elle explique aussi les barbules de vent, le niveau qu’elles montrent et les couleurs du courant-jet.
+**Légende de la carte**, tout en haut, explique les couleurs et les symboles de la carte : les couleurs d’altitude, les badges des militaires et des surveillés, la trajectoire parcourue, la trajectoire prévue, la ligne en pointillés sur un tronçon sans réception et les zones que vous surveillez. Quand la carte en direct affiche le calque **Vent**, elle explique aussi les barbules de vent, le niveau qu’elles montrent et les couleurs du courant-jet.
 
 **Affichage**
 
 - **Tous les tracés** : afficher la trajectoire récente de chaque aéronef.
+- **Prédire la trajectoire** : tracer une ligne de points de l’aéronef sélectionné vers sa destination, là où sont allés les vols précédents sous cet indicatif, sinon directement vers l’aéroport de destination. Elle n’apparaît que tant que l’aéronef est en vol et se dirige dans ce sens, et pas dans l’historique. Elle peut être inexacte. Fait partie du niveau Pro, voir [Gratuit et Pro](/fr/getting-started#free-and-pro). Au niveau gratuit, l’option apparaît verrouillée et affiche **MISE À NIVEAU**. Appuyez dessus pour ouvrir l’écran de mise à niveau.
 - **Mettre en évidence les militaires** : marquer les aéronefs militaires d’un badge.
 - **Mettre en évidence les surveillés** : marquer d’un badge les aéronefs qui correspondent à vos surveillances et entourer les zones que vous surveillez avec leurs étiquettes.
 

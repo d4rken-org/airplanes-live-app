@@ -236,6 +236,8 @@ fun NativeMapScreenHost(
 
     // Its progress changes with the answers, only the sheet reads it
     val routeDisplay = vm.routeDisplay.collectAsStateWithLifecycle(initialValue = null)
+    // Only the map reads it
+    val predictedLine = vm.predictedLine.collectAsStateWithLifecycle()
 
     val accessibilityManager = LocalAccessibilityManager.current
     LaunchedEffect(Unit) {
@@ -922,6 +924,7 @@ fun NativeMapScreenHost(
                                 followInset = { followInsetPx },
                                 myLocation = current.myLocation,
                                 lastSeen = current.lastSeenMark,
+                                predictedLine = predictedLine.value,
                                 // Like the airport sheet, the selected airport shows on the live map only
                                 airport = airportSheet.value?.best?.takeIf { !inHistory },
                                 area = areaDraft?.let { draft ->
@@ -1312,6 +1315,7 @@ fun NativeMapScreenHost(
             legendWind = legendWind(current?.wind, current?.overlaySpecs.orEmpty(), inHistory),
             onToggleLabelField = { vm.toggleLabelField(it) },
             onToggleAllTracks = { vm.toggleAllTracks() },
+            onTogglePredictedPath = { vm.togglePredictedPath() },
             onToggleMilitaryHighlight = { vm.toggleMilitaryHighlight() },
             onToggleWatchHighlight = { vm.toggleWatchHighlight() },
             onToggleOverlay = { vm.toggleOverlay(it) },

@@ -637,6 +637,9 @@
     <!-- Legend entry for the dashed grey line across a stretch where no positions were received -->
     <string name="map_legend_no_reception_title">No reception</string>
     <string name="map_legend_no_reception_text">Joins the last and next known positions. The route flown between them is unknown.</string>
+    <!-- Legend entry for the dotted grey line from the selected aircraft toward its destination, ending in a white dot -->
+    <string name="map_legend_predicted_path_title">Predicted path</string>
+    <string name="map_legend_predicted_path_text">Where earlier flights with this callsign went, else a direct line to the destination. Can be wrong.</string>
     <!-- Legend entry for the dashed blue outline of a location watch's area -->
     <string name="map_legend_watched_area_title">Watched area</string>
     <string name="map_legend_watched_area_text">An area you watch, with its label.</string>
@@ -716,6 +719,8 @@
     <string name="map_control_watch_highlight_summary">Mark aircraft that match your watches with a badge and outline the areas you watch</string>
     <string name="map_control_all_tracks">All tracks</string>
     <string name="map_control_all_tracks_summary">Show the recent path of every aircraft</string>
+    <string name="map_control_predicted_path">Predict flight path</string>
+    <string name="map_control_predicted_path_summary">From earlier flights with this callsign, else a direct line to the destination. Can be wrong.</string>
     <!-- Map options section header, the switches below it control the text next to each aircraft -->
     <string name="map_options_section_labels">Labels</string>
     <string name="map_control_label_callsign">Callsign</string>

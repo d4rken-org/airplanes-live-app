@@ -351,6 +351,8 @@
 
     <string name="map_control_military">Militär</string>
     <string name="map_control_all_tracks">Alle Spuren</string>
+    <string name="map_control_predicted_path">Flugweg vorhersagen</string>
+    <string name="map_control_predicted_path_summary">Aus früheren Flügen mit diesem Rufzeichen, sonst eine direkte Linie zum Ziel. Kann falsch sein.</string>
     <string name="map_options_section_labels">Beschriftungen</string>
     <string name="map_control_label_callsign">Rufzeichen</string>
     <string name="map_control_label_callsign_summary">Oder der Hexcode des Flugzeugs, wenn es keines sendet</string>
@@ -843,6 +845,8 @@
     <string name="map_legend_flown_path_text">Wo das ausgewählte Flugzeug geflogen ist, nach seiner Höhe eingefärbt.</string>
     <string name="map_legend_no_reception_title">Kein Empfang</string>
     <string name="map_legend_no_reception_text">Verbindet die letzte und die nächste bekannte Position. Die dazwischen geflogene Route ist unbekannt.</string>
+    <string name="map_legend_predicted_path_title">Vorhergesagter Weg</string>
+    <string name="map_legend_predicted_path_text">Wohin frühere Flüge mit diesem Rufzeichen geflogen sind, sonst eine direkte Linie zum Ziel. Kann falsch sein.</string>
     <string name="map_legend_watched_area_title">Beobachteter Bereich</string>
     <string name="map_legend_watched_area_text">Ein Bereich, den du beobachtest, mit seiner Bezeichnung.</string>
     <string name="map_legend_wind_title">Wind</string>

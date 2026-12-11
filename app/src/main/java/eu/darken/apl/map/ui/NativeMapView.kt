@@ -67,6 +67,7 @@ import eu.darken.apl.map.core.MapOptions
 import eu.darken.apl.map.core.MapPlane
 import eu.darken.apl.map.core.MapViewport
 import eu.darken.apl.map.core.MapWatches
+import eu.darken.apl.map.core.PredictedLine
 import eu.darken.apl.map.core.SelectedMotion
 import eu.darken.apl.map.core.TrailGap
 import eu.darken.apl.map.core.overlay.OverlayLayers
@@ -267,6 +268,8 @@ internal fun NativeMapView(
     followInset: () -> Int,
     myLocation: Pair<Double, Double>?,
     lastSeen: NativeMapViewModel.LastSeenMark?,
+    /** Drawn from the selected aircraft while its live position is shown and its hex matches. */
+    predictedLine: PredictedLine?,
     airport: AirportTarget?,
     /** The areas of location watches. */
     zones: List<WatchZone>,
@@ -308,6 +311,7 @@ internal fun NativeMapView(
     val currentOnCreditsChanged by rememberUpdatedState(onCreditsChanged)
     val currentOnMapTouched by rememberUpdatedState(onMapTouched)
     val currentFollow by rememberUpdatedState(follow)
+    val currentPredictedLine by rememberUpdatedState(predictedLine)
     val currentFollowInset by rememberUpdatedState(followInset)
     val currentMilitaryHighlight by rememberUpdatedState(militaryHighlight)
     val currentWatches by rememberUpdatedState(watches)
@@ -810,6 +814,7 @@ internal fun NativeMapView(
             var movedHead: TrailPoint? = null
             var liveHead: TrailPoint? = null
             var liveCleared = false
+            val predictedFeatures = PredictedLineFeatures()
             var writtenAt = Long.MIN_VALUE / 2
             // A playing history is drawn by the display-frame loop, between the steps it is sent in
             var playingReplay: MapAircraftProvider.Replay? = null
@@ -904,6 +909,7 @@ internal fun NativeMapView(
                                 current.getSourceAs<GeoJsonSource>(SOURCE_TRAIL_HEAD)?.setGeoJson(trailHeadFeatures(null, null))
                                 movedPlane = null
                                 headPlane = null
+                                predictedFeatures.written = null
                                 followed.plane = null
                             }
                             dropMark()
@@ -950,9 +956,16 @@ internal fun NativeMapView(
                             movedPlane = plane
                             writtenAt = frameNanos
                         }
-                        // The trail reaches the mark too
-                        if (!offscreen && (liveHead != movedHead || headPlane == null || (liveHead != null && plane != headPlane))) {
-                            current.getSourceAs<GeoJsonSource>(SOURCE_TRAIL_HEAD)?.setGeoJson(trailHeadFeatures(liveHead, plane))
+                        // The trail reaches the mark too. The predicted line rides on the same write, which follows
+                        // the aircraft anyway: a source of its own would add a write of its own on every frame.
+                        val predicted = currentPredictedLine?.takeIf { replay == null && it.hex.equals(plane.hex, ignoreCase = true) }
+                        val headDue = liveHead != movedHead || headPlane == null || (liveHead != null && plane != headPlane)
+                        if (!offscreen && (headDue || predictedFeatures.isDue(predicted, moved = plane != headPlane))) {
+                            val predictedShown = predicted?.let { predictedFeatures.features(it, plane.latitude, plane.longitude) }
+                            current.getSourceAs<GeoJsonSource>(SOURCE_TRAIL_HEAD)?.setGeoJson(
+                                trailHeadFeatures(liveHead, plane, predictedShown.orEmpty())
+                            )
+                            predictedFeatures.written = predicted
                             headPlane = plane
                             movedHead = liveHead
                         }
@@ -1184,6 +1197,7 @@ internal fun NativeMapView(
                         current.getSourceAs<GeoJsonSource>(SOURCE_TRAIL_HEAD)?.setGeoJson(trailHeadFeatures(null, null))
                         movedPlane = null
                         headPlane = null
+                        predictedFeatures.written = null
                         followed.plane = null
                         dropMark()
                         liveCleared = true
@@ -1221,6 +1235,7 @@ internal fun NativeMapView(
                     selectedSet = true
                     movedPlane = null
                     headPlane = null
+                    predictedFeatures.written = null
                 }
 
                 followed.plane = selected
@@ -1459,6 +1474,28 @@ internal fun installLayers(context: Context, style: Style, halo: HaloReach, scal
                 PropertyFactory.circleRadius(3.5f),
             )
     )
+    // Under the trail and the aircraft it leads away from
+    style.addLayer(
+        LineLayer(LAYER_PREDICTED, SOURCE_TRAIL_HEAD)
+            .withFilter(Expression.eq(Expression.get(PROP_KIND), KIND_PREDICTED))
+            .withProperties(
+                PropertyFactory.lineColor(PREDICTED_PATH_COLOR),
+                PropertyFactory.lineWidth(PREDICTED_PATH_WIDTH),
+                PropertyFactory.lineOpacity(PREDICTED_PATH_OPACITY),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+                PropertyFactory.lineDasharray(PREDICTED_PATH_DASH.toTypedArray()),
+            )
+    )
+    style.addLayer(
+        CircleLayer(LAYER_PREDICTED_END, SOURCE_TRAIL_HEAD)
+            .withFilter(Expression.eq(Expression.get(PROP_KIND), KIND_PREDICTED_END))
+            .withProperties(
+                PropertyFactory.circleRadius(PREDICTED_END_RADIUS),
+                PropertyFactory.circleColor(Color.WHITE),
+                PropertyFactory.circleStrokeColor(PREDICTED_PATH_COLOR),
+                PropertyFactory.circleStrokeWidth(PREDICTED_END_STROKE_WIDTH),
+            )
+    )
     style.addLayer(gapLayer(LAYER_TRAIL_GAPS, SOURCE_TRAIL_GAPS))
     style.addLayer(
         LineLayer(LAYER_TRAIL, SOURCE_TRAIL).withProperties(
@@ -1469,11 +1506,13 @@ internal fun installLayers(context: Context, style: Style, halo: HaloReach, scal
         )
     )
     style.addLayer(
-        LineLayer(LAYER_TRAIL_HEAD, SOURCE_TRAIL_HEAD).withProperties(
-            PropertyFactory.lineColor(altitudeColor()),
-            PropertyFactory.lineWidth(TRAIL_LINE_WIDTH),
-            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-        )
+        LineLayer(LAYER_TRAIL_HEAD, SOURCE_TRAIL_HEAD)
+            .withFilter(Expression.eq(Expression.get(PROP_KIND), KIND_HEAD))
+            .withProperties(
+                PropertyFactory.lineColor(altitudeColor()),
+                PropertyFactory.lineWidth(TRAIL_LINE_WIDTH),
+                PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            )
     )
     installWorldAirports(style)
     // Over the trails that lead to it, under all aircraft, which keep their taps.
@@ -2509,13 +2548,17 @@ private fun Style.showSelectedLayers(visible: Boolean) {
         .forEach { getLayer(it)?.setProperties(visibility) }
 }
 
-/** Joins the trail to where the aircraft is drawn now, which moves on every frame unlike the trail. */
-private fun trailHeadFeatures(head: TrailPoint?, selected: MapPlane?): FeatureCollection {
-    if (head == null || selected == null) return FeatureCollection.fromFeatures(emptyList())
+/** Joins the trail to where the aircraft is drawn now, which moves on every frame unlike the trail. [predicted] goes along. */
+private fun trailHeadFeatures(head: TrailPoint?, selected: MapPlane?, predicted: List<Feature> = emptyList()): FeatureCollection {
+    if (head == null || selected == null) return FeatureCollection.fromFeatures(predicted)
     val line = Feature.fromGeometry(
         lineOf(listOf(head.latitude, selected.latitude), listOf(head.longitude, selected.longitude))
-    ).apply { selected.altitudeFt?.let { addNumberProperty(PROP_ALTITUDE, it) } }
-    return FeatureCollection.fromFeature(line)
+    ).apply {
+        addStringProperty(PROP_KIND, KIND_HEAD)
+        selected.altitudeFt?.let { addNumberProperty(PROP_ALTITUDE, it) }
+    }
+    if (predicted.isEmpty()) return FeatureCollection.fromFeature(line)
+    return FeatureCollection.fromFeatures(listOf(line) + predicted)
 }
 
 private fun trackFeatures(tracks: List<MapAircraftProvider.Track>?): FeatureCollection {
@@ -2585,6 +2628,8 @@ private const val LAYER_SELECTED = "apl-selected-layer"
 private const val LAYER_TRAIL = "apl-trail-layer"
 private const val LAYER_TRAIL_HEAD = "apl-trail-head-layer"
 private const val LAYER_TRAIL_GAPS = "apl-trail-gaps-layer"
+private const val LAYER_PREDICTED = "apl-predicted-layer"
+private const val LAYER_PREDICTED_END = "apl-predicted-end-layer"
 private const val LAYER_HISTORY_GAPS = "apl-history-gaps-layer"
 private const val LAYER_HISTORY_PAST = "apl-history-past-layer"
 private const val LAYER_HISTORY_FUTURE = "apl-history-future-layer"
@@ -2642,6 +2687,13 @@ private const val PROP_END = "end"
 private const val PROP_WIDTH = "width"
 private const val PROP_CODE = "code"
 private const val PROP_NAME = "name"
+
+/** What a feature on the trail head's source is. */
+internal const val PROP_KIND = "kind"
+internal const val KIND_HEAD = "head"
+internal const val KIND_PREDICTED = "predicted"
+internal const val KIND_PREDICTED_END = "predicted-end"
+
 private const val HISTORY_FUTURE_OPACITY = 0.35f
 private const val LAST_SEEN_OPACITY = 0.5f
 private val AREA_COLOR = Color.parseColor("#FB8C00")
