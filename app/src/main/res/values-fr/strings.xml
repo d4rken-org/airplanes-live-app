@@ -405,6 +405,14 @@
     <string name="map_settings_summary">Paramètres d\'affichage de la carte</string>
     <string name="map_settings_restore_last_view_title">Restaurer la dernière vue</string>
     <string name="map_settings_restore_last_view_summary">Restaurer la dernière position et le niveau de zoom de la carte lors de l\'ouverture de l\'application</string>
+    <string name="map_settings_appearance_category">Apparence de la carte</string>
+    <string name="map_settings_text_size_title">Taille du texte de la carte</string>
+    <string name="map_settings_text_size_summary">Par rapport à la taille de police du système</string>
+    <string name="map_settings_icon_size_title">Taille des icônes de la carte</string>
+    <string name="map_settings_icon_size_summary">Aéronefs, aéroports et autres symboles de la carte</string>
+    <string name="map_settings_radar_opacity_title">Opacité du radar de pluie</string>
+    <string name="map_settings_radar_opacity_summary">À quel point le radar de pluie recouvre la carte</string>
+    <string name="map_settings_size_preview_description">Aperçu de la carte avec les tailles et l\'opacité du radar de pluie choisies</string>
 
     <string name="map_my_location_action">Ma position</string>
     <string name="map_my_location_unavailable">Impossible de déterminer la position</string>

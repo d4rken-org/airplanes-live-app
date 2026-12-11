@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: d09990af8f43d715
+source_hash: 9eae9780ab4fc3a4
 ---
 # Carte
 {: #map }
@@ -57,6 +57,7 @@ Depuis les détails, vous pouvez :
 
 - Les calques affichent des informations météo et d’espace aérien sur la carte, comme **Radar de pluie** et **Espace aérien**. La section liste les calques proposés pour le moment, et ils ne sont pas disponibles partout. Certains calques font partie du niveau Pro. Si un calque affiche **MISE À NIVEAU**, appuyer dessus ouvre l’écran de mise à niveau. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro).
 - **Vent** : barbules de vent dont le niveau suit le zoom : FL340 carte dézoomée, FL180 et FL100 sur un pays ou une région, **Sol** à l’échelle d’une ville. Une petite étiquette en haut à gauche de la carte, là où s’affichent les crédits de la carte, indique le niveau, par exemple « Vent FL340 ». Carte dézoomée, des couleurs montrent le courant-jet, la bande des vents les plus forts au FL340. Le vent est une prévision, et **Légende de la carte** indique l’heure pour laquelle elle vaut. Ne l’utilisez pas pour la navigation.
+- **Opacité du radar de pluie** dans **Paramètres** › **Carte** règle à quel point le radar de pluie recouvre la carte, et un aperçu montre le résultat.
 
 **Sélection**
 

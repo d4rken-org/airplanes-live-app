@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.twotone.ArrowBack
 import androidx.compose.material.icons.twotone.Flight
 import androidx.compose.material.icons.twotone.FormatSize
 import androidx.compose.material.icons.twotone.Layers
+import androidx.compose.material.icons.twotone.Opacity
 import androidx.compose.material.icons.twotone.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -63,6 +64,7 @@ import eu.darken.apl.common.settings.UpgradeChip
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.ui.MapSizePreview
 import eu.darken.apl.map.ui.MapSizeSteps
+import eu.darken.apl.map.ui.RadarOpacitySteps
 import kotlin.math.roundToInt
 
 @Composable
@@ -84,10 +86,12 @@ fun MapSettingsScreenHost(
             onUpgrade = { vm.goUpgrade() },
             onSetTextScale = { factor -> vm.setTextScale(factor) },
             onSetIconScale = { factor -> vm.setIconScale(factor) },
-            preview = { text, icon ->
+            onSetRadarOpacity = { factor -> vm.setRadarOpacity(factor) },
+            preview = { text, icon, radar ->
                 MapSizePreview(
                     textScale = text,
                     iconScale = icon,
+                    radarOpacity = radar,
                     styleUrl = current.nativeMapStyle.styleUrl(darkTheme),
                     shapes = shapes,
                     modifier = Modifier.fillMaxSize(),
@@ -106,13 +110,16 @@ fun MapSettingsScreen(
     onUpgrade: () -> Unit,
     onSetTextScale: (Float) -> Unit,
     onSetIconScale: (Float) -> Unit,
+    onSetRadarOpacity: (Float) -> Unit,
     /** Shows the map at the factors the sliders are at, also while they are dragged. */
-    preview: @Composable (text: Float, icon: Float) -> Unit = { _, _ -> },
+    preview: @Composable (text: Float, icon: Float, radar: Float) -> Unit = { _, _, _ -> },
 ) {
     var showStyleDialog by remember { mutableStateOf(false) }
     // Ahead of the stored value while a slider moves, which is saved once the change ends
     var textStep by remember(state.textScaleStep) { mutableIntStateOf(state.textScaleStep) }
     var iconStep by remember(state.iconScaleStep) { mutableIntStateOf(state.iconScaleStep) }
+    var radarStep by remember(state.radarOpacityStep) { mutableIntStateOf(state.radarOpacityStep) }
+    val locale = LocalConfiguration.current.locales[0]
     Scaffold(
         contentWindowInsets = aplContentWindowInsets(),
         topBar = {
@@ -148,14 +155,16 @@ fun MapSettingsScreen(
                 )
             }
             item {
-                SettingsCategoryHeader(title = stringResource(R.string.map_settings_sizes_category))
+                SettingsCategoryHeader(title = stringResource(R.string.map_settings_appearance_category))
             }
             item {
                 MapSizeSliderRow(
                     title = stringResource(R.string.map_settings_text_size_title),
                     summary = stringResource(R.string.map_settings_text_size_summary),
                     icon = Icons.TwoTone.FormatSize,
+                    label = MapSizeSteps.label(MapSizeSteps.factors[textStep], locale),
                     step = textStep,
+                    lastIndex = MapSizeSteps.lastIndex,
                     onStep = { textStep = it },
                     onStepFinished = { onSetTextScale(MapSizeSteps.factors[textStep]) },
                 )
@@ -165,9 +174,23 @@ fun MapSettingsScreen(
                     title = stringResource(R.string.map_settings_icon_size_title),
                     summary = stringResource(R.string.map_settings_icon_size_summary),
                     icon = Icons.TwoTone.Flight,
+                    label = MapSizeSteps.label(MapSizeSteps.factors[iconStep], locale),
                     step = iconStep,
+                    lastIndex = MapSizeSteps.lastIndex,
                     onStep = { iconStep = it },
                     onStepFinished = { onSetIconScale(MapSizeSteps.factors[iconStep]) },
+                )
+            }
+            item {
+                MapSizeSliderRow(
+                    title = stringResource(R.string.map_settings_radar_opacity_title),
+                    summary = stringResource(R.string.map_settings_radar_opacity_summary),
+                    icon = Icons.TwoTone.Opacity,
+                    label = RadarOpacitySteps.label(RadarOpacitySteps.factors[radarStep], locale),
+                    step = radarStep,
+                    lastIndex = RadarOpacitySteps.lastIndex,
+                    onStep = { radarStep = it },
+                    onStepFinished = { onSetRadarOpacity(RadarOpacitySteps.factors[radarStep]) },
                 )
             }
             item {
@@ -178,7 +201,11 @@ fun MapSettingsScreen(
                         .height(PREVIEW_HEIGHT)
                         .clip(RoundedCornerShape(12.dp)),
                 ) {
-                    preview(MapSizeSteps.factors[textStep], MapSizeSteps.factors[iconStep])
+                    preview(
+                        MapSizeSteps.factors[textStep],
+                        MapSizeSteps.factors[iconStep],
+                        RadarOpacitySteps.factors[radarStep],
+                    )
                 }
             }
         }
@@ -210,12 +237,12 @@ private fun MapSizeSliderRow(
     title: String,
     summary: String,
     icon: ImageVector,
+    label: String,
     step: Int,
+    lastIndex: Int,
     onStep: (Int) -> Unit,
     onStepFinished: () -> Unit,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
-    val label = MapSizeSteps.label(MapSizeSteps.factors[step], locale)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -252,10 +279,10 @@ private fun MapSizeSliderRow(
         }
         Slider(
             value = step.toFloat(),
-            onValueChange = { onStep(it.roundToInt().coerceIn(0, MapSizeSteps.lastIndex)) },
+            onValueChange = { onStep(it.roundToInt().coerceIn(0, lastIndex)) },
             onValueChangeFinished = onStepFinished,
-            valueRange = 0f..MapSizeSteps.lastIndex.toFloat(),
-            steps = MapSizeSteps.lastIndex - 1,
+            valueRange = 0f..lastIndex.toFloat(),
+            steps = lastIndex - 1,
             modifier = Modifier
                 .padding(start = 40.dp)
                 .semantics {

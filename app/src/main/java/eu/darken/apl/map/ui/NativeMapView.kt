@@ -258,6 +258,7 @@ internal fun NativeMapView(
     /** The factors of [MapScales]. */
     textScale: Float,
     iconScale: Float,
+    radarOpacity: Float,
     /** Null draws no watch badges. */
     watches: MapWatches?,
     pinned: List<AircraftHex>,
@@ -382,6 +383,8 @@ internal fun NativeMapView(
     val scales = rememberMapScales(textScale, iconScale)
     // Read where the followed mark, new layers and label flags are built, so a size change does not restart drawing the frames
     val currentScales by rememberUpdatedState(scales)
+    // Read where overlay layers are built, so an opacity change does not re-add the overlays
+    val currentRadarOpacity by rememberUpdatedState(radarOpacity)
     val windWanted = overlays.any { it.drawing is OverlaySpec.Wind }
     var barbImages by remember(density) { mutableStateOf<Map<String, Bitmap>?>(null) }
     LaunchedEffect(windWanted, density) {
@@ -753,7 +756,12 @@ internal fun NativeMapView(
             current.addImages(HashMap(images), true)
             appliedOverlays.barbImages = images
         }
-        val failed = applyOverlayOps(current, OverlayLayers.reconcile(appliedOverlays.specs, wanted), currentScales)
+        val failed = applyOverlayOps(
+            current,
+            OverlayLayers.reconcile(appliedOverlays.specs, wanted),
+            currentScales,
+            currentRadarOpacity,
+        )
         // Treated as new next time, so a later change tries them again
         appliedOverlays.specs = wanted.filter { it.id !in failed }
         reportCredits()
@@ -765,6 +773,16 @@ internal fun NativeMapView(
         current.applyScales(reach, scales)
         current.applyBaseMapScales(scales, baseMapSizes)
         current.applyOverlayScales(appliedOverlays.specsOn(current), scales)
+    }
+
+    LaunchedEffect(style, radarOpacity) {
+        val current = style ?: return@LaunchedEffect
+        if (!current.isFullyLoaded) return@LaunchedEffect
+        appliedOverlays.specsOn(current).filter { it.drawing is OverlaySpec.Raster }.forEach { spec ->
+            current.getLayer(spec.rasterLayerId)?.setProperties(
+                PropertyFactory.rasterOpacity(OverlayLayers.rasterOpacity(spec.id, radarOpacity)),
+            )
+        }
     }
 
     LaunchedEffect(style, shapes, shapeImages, genericReach) {
@@ -1619,7 +1637,7 @@ internal fun installLayers(context: Context, style: Style, halo: HaloReach, scal
 }
 
 /** Returns the ids of the overlays that failed, what they had on the map is removed again. */
-private fun applyOverlayOps(style: Style, ops: List<OverlayOp>, scales: MapScales): Set<String> {
+private fun applyOverlayOps(style: Style, ops: List<OverlayOp>, scales: MapScales, radarOpacity: Float): Set<String> {
     val failed = mutableSetOf<String>()
     ops.forEach { op ->
         val spec = op.spec
@@ -1632,7 +1650,7 @@ private fun applyOverlayOps(style: Style, ops: List<OverlayOp>, scales: MapScale
                 is OverlayOp.AddLayers -> {
                     // The overlay to go below may have failed and left no layer
                     val below = op.belowLayerId?.takeIf { style.getLayer(it) != null } ?: LAYER_WATCH_ZONE_FILL
-                    overlayLayers(spec, scales).forEach { style.addLayerBelow(it, below) }
+                    overlayLayers(spec, scales, radarOpacity).forEach { style.addLayerBelow(it, below) }
                     jetLayer(spec)?.let { style.addLayerBelow(it, jetBelowLayerId(style)) }
                 }
             }
@@ -1679,10 +1697,10 @@ private fun overlayTileSet(spec: OverlaySpec, tiles: String, minZoom: Int, maxZo
     }
 
 /** Bottom to top, as [OverlaySpec.layerIds]. */
-private fun overlayLayers(spec: OverlaySpec, scales: MapScales): List<Layer> = when (val drawing = spec.drawing) {
+private fun overlayLayers(spec: OverlaySpec, scales: MapScales, radarOpacity: Float): List<Layer> = when (val drawing = spec.drawing) {
     is OverlaySpec.Raster -> listOf(
         RasterLayer(spec.rasterLayerId, spec.sourceId)
-            .withProperties(PropertyFactory.rasterOpacity(drawing.opacity.toFloat())),
+            .withProperties(PropertyFactory.rasterOpacity(OverlayLayers.rasterOpacity(spec.id, radarOpacity))),
     )
     is OverlaySpec.Vector -> {
         val lineColor = overlayColor(drawing.lineColor, drawing.colorProperty)
@@ -2578,7 +2596,7 @@ private const val LAYER_LAST_SEEN = "apl-last-seen-layer"
 private const val LAYER_LAST_SEEN_RING = "apl-last-seen-ring-layer"
 private const val LAYER_LAST_SEEN_LABEL = "apl-last-seen-label-layer"
 private const val LAYER_AREA_FILL = "apl-area-fill-layer"
-private const val LAYER_WATCH_ZONE_FILL = "apl-watch-zone-fill-layer"
+internal const val LAYER_WATCH_ZONE_FILL = "apl-watch-zone-fill-layer"
 private const val LAYER_WATCH_ZONE_OUTLINE = "apl-watch-zone-outline-layer"
 private const val LAYER_WATCH_ZONE_CENTER = "apl-watch-zone-center-layer"
 private const val LAYER_WATCH_ZONE_LABEL = "apl-watch-zone-label-layer"

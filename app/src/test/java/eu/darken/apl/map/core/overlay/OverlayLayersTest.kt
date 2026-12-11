@@ -83,7 +83,7 @@ class OverlayLayersTest : BaseTest() {
     fun `a raster overlay keeps its tile size, zoom range and bounds`() {
         val spec = drawable(listOf(radar())).single()
 
-        spec.drawing shouldBe OverlaySpec.Raster(tileSize = 256, opacity = OverlayLayers.RADAR_OPACITY)
+        spec.drawing shouldBe OverlaySpec.Raster(tileSize = 256)
         spec.minZoom shouldBe 0
         spec.maxZoom shouldBe 10
         spec.bounds shouldBe OverlaySpec.Bounds(west = -152.0, south = 20.0, east = 69.0, north = 74.0)
@@ -92,13 +92,10 @@ class OverlayLayersTest : BaseTest() {
     }
 
     @Test
-    fun `the radar is drawn partly see-through, other raster overlays opaque`() {
-        val catalog = listOf(radar(), radar().copy(id = "satellite"))
-
-        val (radar, satellite) = drawable(catalog, enabled = ALL + "satellite")
-
-        (radar.drawing as OverlaySpec.Raster).opacity shouldBe OverlayLayers.RADAR_OPACITY
-        (satellite.drawing as OverlaySpec.Raster).opacity shouldBe 1.0
+    fun `the radar is drawn at the given opacity, other raster overlays opaque`() {
+        OverlayLayers.rasterOpacity(OverlayDto.ID_RADAR, 0.3f) shouldBe 0.3f
+        OverlayLayers.rasterOpacity(OverlayDto.ID_RADAR, 1f) shouldBe 1f
+        OverlayLayers.rasterOpacity("satellite", 0.3f) shouldBe 1f
     }
 
     @Test

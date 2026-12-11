@@ -144,7 +144,7 @@ class MapLegendTest : BaseComposeTest() {
             jet = null,
         ),
     )
-    private val radarSpec = spec("radar", OverlaySpec.Raster(tileSize = 256, opacity = 0.6))
+    private val radarSpec = spec("radar", OverlaySpec.Raster(tileSize = 256))
 
     private val windInfo = WindInfo(
         levels = listOf(WindLevelOption(id = "sfc", title = "Surface")),

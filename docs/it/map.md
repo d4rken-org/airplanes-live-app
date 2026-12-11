@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: d09990af8f43d715
+source_hash: 9eae9780ab4fc3a4
 ---
 # Mappa
 {: #map }
@@ -57,6 +57,7 @@ Dai dettagli puoi:
 
 - Le sovrapposizioni mostrano informazioni meteo e sullo spazio aereo sopra la mappa, come **Radar pioggia** e **Spazio aereo**. La sezione elenca le sovrapposizioni offerte al momento, e non sono disponibili ovunque. Alcune sovrapposizioni fanno parte del piano Pro. Se una sovrapposizione mostra **PASSA A PRO**, toccandola si apre la schermata dell’upgrade. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
 - **Vento**: barbe del vento il cui livello segue lo zoom: FL340 con la mappa rimpicciolita, FL180 e FL100 sopra un paese o una regione, **Suolo** a livello di città. Una piccola etichetta in alto a sinistra sulla mappa, dove compaiono i crediti della mappa, indica il livello, per esempio "Vento FL340". Con la mappa rimpicciolita, un’ombreggiatura colorata mostra la corrente a getto, la fascia dei venti più forti a FL340. Il vento è una previsione, e **Legenda della mappa** mostra l’ora a cui si riferisce. Non usarla per la navigazione.
+- **Opacità radar pioggia** in **Impostazioni** › **Mappa** regola quanto il radar pioggia copre la mappa, e un’anteprima mostra il risultato.
 
 **Selezione**
 

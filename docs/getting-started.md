@@ -86,7 +86,7 @@ A linked receiver and a subscription can both be active. With a linked receiver,
 {: #settings }
 
 - **General**: theme mode, style and color (Pro), aircraft and distance units, **Background sync**, and the update check on GitHub builds.
-- **Map**: **Restore last view** and the **Map style** (Pro, except **Automatic (light or dark)**).
+- **Map**: **Restore last view** and the **Map style** (Pro, except **Automatic (light or dark)**). Under **Map appearance**, **Map text size**, **Map icon size** and **Rain radar opacity** change the map, and a preview shows the result.
 - **Receiver**: when the app's server monitors your receivers, **Problem alerts** turns the server's problem notifications on or off. **Show Receiver tab** shows or hides the Receiver tab.
 - **Backup & Restore**: export and import your watches and receivers. See [Backups](/faq#backup).
 - **Support**: these guides, the issue tracker, Discord and the **Debug log**. See [Reporting problems](/bugs).

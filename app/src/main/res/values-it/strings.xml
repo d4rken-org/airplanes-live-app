@@ -323,6 +323,14 @@
     <string name="map_settings_summary">Impostazioni di visualizzazione della mappa</string>
     <string name="map_settings_restore_last_view_title">Ripristina ultima vista</string>
     <string name="map_settings_restore_last_view_summary">Ripristina l\'ultima posizione e livello di zoom della mappa all\'apertura dell\'app</string>
+    <string name="map_settings_appearance_category">Aspetto della mappa</string>
+    <string name="map_settings_text_size_title">Dimensione testo mappa</string>
+    <string name="map_settings_text_size_summary">Rispetto alla dimensione del carattere di sistema</string>
+    <string name="map_settings_icon_size_title">Dimensione icone mappa</string>
+    <string name="map_settings_icon_size_summary">Aeromobili, aeroporti e altri simboli della mappa</string>
+    <string name="map_settings_radar_opacity_title">Opacità radar pioggia</string>
+    <string name="map_settings_radar_opacity_summary">Quanto il radar pioggia copre la mappa</string>
+    <string name="map_settings_size_preview_description">Anteprima della mappa con le dimensioni e l\'opacità del radar pioggia scelte</string>
 
     <string name="map_my_location_action">La mia posizione</string>
     <string name="map_my_location_unavailable">Impossibile determinare la posizione</string>

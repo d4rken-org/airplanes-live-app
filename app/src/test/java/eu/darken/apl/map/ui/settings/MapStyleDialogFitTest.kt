@@ -16,6 +16,7 @@ import eu.darken.apl.R
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.ui.MapSizeSteps
+import eu.darken.apl.map.ui.RadarOpacitySteps
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.floats.shouldBeGreaterThanOrEqual
@@ -65,6 +66,7 @@ class MapStyleDialogFitTest : BaseComposeTest() {
                         isUpgraded = false,
                         textScaleStep = MapSizeSteps.defaultIndex,
                         iconScaleStep = MapSizeSteps.defaultIndex,
+                        radarOpacityStep = RadarOpacitySteps.defaultIndex,
                     ),
                     onBack = {},
                     onSetNativeMapStyle = {},
@@ -72,6 +74,7 @@ class MapStyleDialogFitTest : BaseComposeTest() {
                     onUpgrade = {},
                     onSetTextScale = {},
                     onSetIconScale = {},
+                    onSetRadarOpacity = {},
                 )
             }
         }

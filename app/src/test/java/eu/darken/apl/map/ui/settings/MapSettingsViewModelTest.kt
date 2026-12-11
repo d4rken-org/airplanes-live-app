@@ -5,6 +5,7 @@ import eu.darken.apl.map.core.AircraftShapesRepo
 import eu.darken.apl.map.core.MapSettings
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.ui.MapSizeSteps
+import eu.darken.apl.map.ui.RadarOpacitySteps
 import eu.darken.apl.upgrade.UpgradeRepo
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -51,11 +52,17 @@ class MapSettingsViewModelTest : BaseTest() {
         every { flow } returns MutableStateFlow(1f)
         coEvery { update(any()) } returns DataStoreValue.Updated(1f, 1f)
     }
+    private val radarOpacityFlow = MutableStateFlow(MapSettings.DEFAULT_RADAR_OPACITY)
+    private val radarOpacityValue = mockk<DataStoreValue<Float>> {
+        every { flow } returns radarOpacityFlow
+        coEvery { update(any()) } returns DataStoreValue.Updated(0.7f, 0.7f)
+    }
     private val mapSettings = mockk<MapSettings> {
         every { nativeMapStyle } returns styleValue
         every { isRestoreLastViewEnabled } returns restoreLastViewValue
         every { mapTextScale } returns textScaleValue
         every { mapIconScale } returns iconScaleValue
+        every { radarOpacity } returns radarOpacityValue
     }
 
     private val upgradeInfo = MutableStateFlow<UpgradeRepo.Info>(Info(isPro = true, isSettled = true))
@@ -109,6 +116,31 @@ class MapSettingsViewModelTest : BaseTest() {
 
         states.last().textScaleStep shouldBe 8
         states.last().iconScaleStep shouldBe MapSizeSteps.defaultIndex
+    }
+
+    @Test
+    fun `the stored radar opacity maps to its step`() = runTest(dispatcher) {
+        val vm = createViewModel()
+        val states = mutableListOf<MapSettingsViewModel.State>()
+        backgroundScope.launch { vm.state.collect { states += it } }
+
+        states.last().radarOpacityStep shouldBe RadarOpacitySteps.defaultIndex
+
+        radarOpacityFlow.value = 0.3f
+        states.last().radarOpacityStep shouldBe RadarOpacitySteps.factors.indexOf(0.3f)
+    }
+
+    @Test
+    fun `setting the radar opacity stores it`() = runTest(dispatcher) {
+        val vm = createViewModel()
+
+        vm.setRadarOpacity(0.4f)
+
+        val update = slot<(Float) -> Float?>()
+        coVerify(exactly = 1) { radarOpacityValue.update(capture(update)) }
+        update.captured(0.7f) shouldBe 0.4f
+        coVerify(exactly = 0) { textScaleValue.update(any()) }
+        coVerify(exactly = 0) { iconScaleValue.update(any()) }
     }
 
     @Test

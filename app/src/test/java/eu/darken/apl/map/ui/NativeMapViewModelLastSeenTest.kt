@@ -94,6 +94,7 @@ class NativeMapViewModelLastSeenTest : BaseTest() {
         every { aircraftKinds } returns setting(emptySet())
         every { mapTextScale } returns setting(1f)
         every { mapIconScale } returns setting(1f)
+        every { radarOpacity } returns setting(0.7f)
         every { enabledOverlays } returns setting(emptySet())
     }
 
