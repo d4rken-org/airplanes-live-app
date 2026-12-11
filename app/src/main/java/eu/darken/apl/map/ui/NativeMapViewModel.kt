@@ -58,6 +58,7 @@ import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.AircraftShapes
 import eu.darken.apl.map.core.AircraftShapesRepo
 import eu.darken.apl.map.core.AirplanesLive
+import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.MapAircraftProvider
@@ -364,6 +365,10 @@ class NativeMapViewModel @Inject constructor(
     }
 
     private val historyLoading = MutableStateFlow<AircraftHex?>(null)
+
+    /** The replay Stats was turned on in; any other replay, also a Full flight opened from it, starts with it off. */
+    private val historyStats = MutableStateFlow<MapFrames.Replay?>(null)
+
     private var historyJob: Job? = null
 
     /** A request's own opening of the history, see [replayWhenNotLive] and [replayWindow]. */
@@ -407,15 +412,39 @@ class NativeMapViewModel @Inject constructor(
             if (replay == null) {
                 flowOf(null)
             } else {
-                val views = HistoryViews(replay.days, replay.zone, airborneOnly = replay.source is WatchAreaSource)
+                val views = HistoryViews(replay.days, replay.zone, airborneOnly = replay.airborneOnly)
                 val problems = replay.source?.problem ?: flowOf(ReplaySource.Problem.NONE)
                 val fullFlight = accessRepo.state.map { it.listsFullFlight }.distinctUntilChanged()
-                combine(replay.state, replay.snapshot, problems, fullFlight) { state, snapshot, problem, listed ->
-                    views.of(state, snapshot, problem, fullFlightListed = listed)
+                val stats = historyStats.map { it === replay }.distinctUntilChanged()
+                val shown = combine(replay.state, replay.snapshot, problems, fullFlight, stats) { state, snapshot, problem, listed, on ->
+                    views.of(state, snapshot, problem, fullFlightListed = listed, stats = on)
                 }
+                (replay.source as? AircraftSource)?.let { shown.requestingStatsHours(replay, it) } ?: shown
             }
         }
         .stateIn(vmScope, SharingStarted.WhileSubscribed(), null)
+
+    /** Asks [source] for [replay]'s [HistoryView.statsHours] of the highlighted aircraft while [replay]'s views flow. */
+    private fun Flow<HistoryView>.requestingStatsHours(replay: MapFrames.Replay, source: AircraftSource): Flow<HistoryView> = flow {
+        var applied: Pair<AircraftHex, Set<Long>>? = null
+        try {
+            this@requestingStatsHours.collect { view ->
+                val hex = view.hex
+                val wanted = if (hex != null && view.statsHours.isNotEmpty()) hex to view.statsHours else null
+                if (wanted != applied) {
+                    applied = wanted
+                    if (wanted == null) {
+                        source.clearExtraHours(replay)
+                    } else {
+                        source.requestExtraHours(replay, wanted.first, wanted.second)
+                    }
+                }
+                emit(view)
+            }
+        } finally {
+            source.clearExtraHours(replay)
+        }
+    }
 
     // Playback moves the cursor every frame, the sheet only needs to keep up roughly.
     // Gone with the history at once, what it last showed may be another aircraft than the selection.
@@ -1055,6 +1084,7 @@ class NativeMapViewModel @Inject constructor(
         dropFullFlight()
         if (keepHold) mapFrames.closeBehindHold() else mapFrames.close()
         areaSession = null
+        historyStats.value = null
         airportLookup?.cancel()
         airportReturn = null
         this.flightReturn = flightReturn
@@ -1762,6 +1792,7 @@ class NativeMapViewModel @Inject constructor(
         mapFrames.replay.value
             ?.takeIf { (it.returnTo as? MapFrames.ReturnTarget.Session)?.replay === area }
             ?.let { mapFrames.leave(it) }
+        historyStats.value = null
         follow.value = false
         back.camera?.let { launch { moveCamera(it) } }
     }
@@ -1835,6 +1866,7 @@ class NativeMapViewModel @Inject constructor(
         dropFullFlight()
         mapFrames.close()
         areaSession = null
+        historyStats.value = null
         follow.value = false
     }
 
@@ -1857,6 +1889,13 @@ class NativeMapViewModel @Inject constructor(
     fun toggleHistoryPlaying() {
         val replay = commandedReplay() ?: return
         mapFrames.setPlaying(replay, !replay.state.value.playing)
+    }
+
+    /** Only where [HistoryView.statsOffered]. */
+    fun toggleHistoryStats() {
+        val replay = commandedReplay() ?: return
+        if (replay.timeline == null || replay.airborneOnly) return
+        historyStats.update { if (it === replay) null else replay }
     }
 
     fun cycleHistorySpeed() {
@@ -1905,6 +1944,9 @@ class NativeMapViewModel @Inject constructor(
         historyFit?.cancel()
         historyFits.incrementAndGet()
     }
+
+    /** A location watch's area, see [HistoryView.airborneOnly]. */
+    private val MapFrames.Replay.airborneOnly: Boolean get() = source is WatchAreaSource
 
     /** Whether [replay] is still the history shown, a fit asked for an earlier one is out of date. */
     fun isShowing(replay: MapFrames.Replay): Boolean = mapFrames.replay.value === replay
@@ -2420,7 +2462,8 @@ class NativeMapViewModel @Inject constructor(
     enum class HistoryNote { NOT_SEEN, NOT_RECORDED, NOT_LOADED, OMITTED, ESTIMATED }
 
     /** The shown history session; [hex], [timeline], [aircraftDay] and [callsign] are its highlighted aircraft's, null without one. */
-    data class HistoryView(
+    @ConsistentCopyVisibility
+    data class HistoryView internal constructor(
         val zone: ZoneId,
         val day: ReplayDay,
         val cursor: Long,
@@ -2449,15 +2492,38 @@ class NativeMapViewModel @Inject constructor(
         val terminal: Boolean = false,
         /** The server lists the area replay, which Full flight is part of, see [listsFullFlight]. */
         val fullFlightListed: Boolean = false,
+        /** Stats was turned on in this replay, it shows only while [statsOffered], see [stats]. */
+        val statsOn: Boolean = false,
+        /** The highlighted aircraft's flight around [cursor] on [aircraftDay], only computed while [stats]. */
+        internal val statsFlight: HistoryFlights.FlightAt? = null,
+        /** [statsFlight]'s ends as the sheet shows them. */
+        internal val statsTakeOff: StatsEnd? = null,
+        internal val statsLanding: StatsEnd? = null,
+        /** Hours outside [day] to load for [statsFlight], see [HistoryViews.statsHours]. */
+        internal val statsHours: Set<Long> = emptySet(),
+        /** Why there is no [statsFlight] while [stats], see [HistoryViews.statsEmpty]. */
+        internal val statsEmpty: StatsEmpty? = null,
     ) {
         /** Whether asking again may load more: what the retry control and [NativeMapViewModel.retryHistory] go by. */
-        val showRetry: Boolean get() = retryable || (coverage.failed && !terminal)
+        val showRetry: Boolean get() = retryable || ((coverage.failed || statsRetryable) && !terminal)
+
+        private val statsRetryable: Boolean
+            get() = listOf(statsTakeOff, statsLanding).any { it is StatsEnd.NotLoaded && it.retryable }
+
+        /** The figures that need both ends, airborne time and distance, wait for one to load. */
+        internal val statsPending: Boolean
+            get() = statsTakeOff == StatsEnd.Loading || statsLanding == StatsEnd.Loading
 
         /**
          * An area replay's highlighted aircraft can be opened on its own, or the tier offers the upgrade for it; what
          * [NativeMapViewModel.openFullFlight] goes by.
          */
         val fullFlightOffered: Boolean get() = airborneOnly && hex != null && fullFlightListed
+
+        /** What [NativeMapViewModel.toggleHistoryStats] goes by: a highlighted aircraft, not in an area replay. */
+        val statsOffered: Boolean get() = hex != null && timeline != null && !airborneOnly
+
+        val stats: Boolean get() = statsOn && statsOffered
     }
 
     /** [details] is null for a history without a highlighted aircraft. */

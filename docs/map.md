@@ -85,6 +85,8 @@ With aircraft pinned, the selected aircraft's button reads **History +N pinned**
 
 History loads hour by hour. Parts of the day still loading show hatched on the timeline, and a retry button appears when loading fails. With very many aircraft the trails are simplified and the replay says "Tracks simplified, too many to draw in full".
 
+With an aircraft highlighted, **Stats** beside **Follow** shows graphs of its altitude and speed over the flight at the replay time in its details, and the timeline dims the rest of the day. Tap or drag a graph to move the replay; gaps in reception break the lines, and unknown altitudes show hatched. Swipe the details up for **This flight**: **Took off**, **Landed**, **Airborne**, **Distance flown**, **Highest** and **Fastest**, with "Not seen" for a take-off or landing that wasn't received. A location watch's area replay has no **Stats**.
+
 To replay every aircraft in a location watch's area, see [Watch details](/watchlist#details).
 
 History is part of the Pro tier. See [Free and Pro](/getting-started#free-and-pro).

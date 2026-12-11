@@ -320,6 +320,8 @@ data class TrailPoint(
     val longitude: Double,
     val altitudeFeet: Double? = null,
     val observedAt: Long,
+    /** History points only: true on the ground, false airborne, null unknown. */
+    val onGround: Boolean? = null,
 )
 
 @Serializable

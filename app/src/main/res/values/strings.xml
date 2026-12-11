@@ -600,6 +600,33 @@
     <string name="map_history_omitted">Too far back to keep on this device</string>
     <string name="map_history_estimated">Speed and track estimated from positions</string>
     <string name="map_history_retry">Retry loading the history</string>
+    <string name="map_history_stats">Stats</string>
+    <string name="map_history_stats_show">Show flight stats</string>
+    <string name="map_history_stats_hide">Hide flight stats</string>
+    <string name="map_history_stats_this_flight">This flight</string>
+    <string name="map_history_stats_took_off">Took off</string>
+    <string name="map_history_stats_landed">Landed</string>
+    <string name="map_history_stats_airborne">Airborne</string>
+    <string name="map_history_stats_distance">Distance flown</string>
+    <string name="map_history_stats_highest">Highest</string>
+    <string name="map_history_stats_fastest">Fastest</string>
+    <string name="map_history_stats_loading">Loading…</string>
+    <string name="map_history_stats_not_loaded">Not loaded</string>
+    <string name="map_history_stats_not_seen">Not seen</string>
+    <!-- Airborne time under an hour, %1$d is minutes -->
+    <string name="map_history_stats_minutes_x">%1$d min</string>
+    <!-- Airborne time, %1$d is hours, %2$d minutes -->
+    <string name="map_history_stats_hours_minutes_x">%1$d h %2$d min</string>
+    <!-- Take-off or landing on another day than the one shown: %1$s is the time ("10:50 PM"), %2$s the short weekday ("Wed") -->
+    <string name="map_history_stats_time_other_day_x">%1$s (%2$s)</string>
+    <string name="map_history_stats_altitude">Altitude</string>
+    <string name="map_history_stats_speed">Speed</string>
+    <string name="map_history_stats_unknown">Unknown</string>
+    <string name="map_history_stats_graphs">Altitude and speed of this flight</string>
+    <!-- Spoken state of the graphs at the replay time: %1$s is the time, %2$s the altitude, %3$s the speed -->
+    <string name="map_history_stats_graphs_state_x">%1$s, altitude %2$s, speed %3$s</string>
+    <string name="map_history_stats_outside">Outside this flight</string>
+    <string name="map_history_stats_no_flight">No flight on this day</string>
     <string name="map_history_buffering">Loading this part of the history</string>
     <string name="map_history_reduced_detail">Tracks simplified, too many to draw in full</string>
     <string name="map_history_airborne_only">Airborne aircraft only</string>

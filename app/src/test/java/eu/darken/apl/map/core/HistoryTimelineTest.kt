@@ -566,4 +566,65 @@ class HistoryTimelineTest : BaseTest() {
         // A single history has every hour loaded
         d.spansWith(ReplayLoad.loaded(at(6, 0), at(18, 0))) shouldBe d.spans
     }
+
+    private fun edge(a: TrailPoint, b: TrailPoint) = HistoryTimeline.Edge(a, b, a.observedAt, b.observedAt)
+
+    private fun ground(time: Long, lat: Double = 50.0, altitude: Double? = null) =
+        point(time, lat = lat, altitude = altitude).copy(onGround = true)
+
+    private fun airborne(time: Long, lat: Double = 50.0, altitude: Double = 35_000.0) =
+        point(time, lat = lat, altitude = altitude).copy(onGround = false)
+
+    @Test
+    fun `a take-off edge keeps each end as observed and is unknown in between`() {
+        val a = ground(at(10, 0), lat = 50.0)
+        val b = airborne(at(10, 2), lat = 50.2, altitude = 1_500.0)
+        val e = edge(a, b)
+
+        e.pointAt(at(10, 0)) shouldBe TrailPoint(50.0, 8.0, null, at(10, 0), onGround = true)
+        e.pointAt(at(10, 2)) shouldBe TrailPoint(50.2, 8.0, 1_500.0, at(10, 2), onGround = false)
+        val mid = e.pointAt(at(10, 1))
+        mid.latitude shouldBe (50.1 plusOrMinus 1e-9)
+        mid.altitudeFeet shouldBe null
+        mid.onGround shouldBe null
+        mid.observedAt shouldBe at(10, 1)
+    }
+
+    @Test
+    fun `an airborne edge stays airborne in between`() {
+        val e = edge(airborne(at(10, 0), altitude = 30_000.0), airborne(at(10, 2), lat = 50.2, altitude = 32_000.0))
+
+        e.pointAt(at(10, 0)) shouldBe TrailPoint(50.0, 8.0, 30_000.0, at(10, 0), onGround = false)
+        e.pointAt(at(10, 2)) shouldBe TrailPoint(50.2, 8.0, 32_000.0, at(10, 2), onGround = false)
+        val mid = e.pointAt(at(10, 1))
+        mid.altitudeFeet shouldBe (31_000.0 plusOrMinus 1e-6)
+        mid.onGround shouldBe false
+    }
+
+    @Test
+    fun `a ground edge stays on the ground in between, a ground point keeps its own altitude`() {
+        val e = edge(ground(at(10, 0), altitude = 400.0), ground(at(10, 2), lat = 50.2))
+
+        e.pointAt(at(10, 0)) shouldBe TrailPoint(50.0, 8.0, 400.0, at(10, 0), onGround = true)
+        e.pointAt(at(10, 2)) shouldBe TrailPoint(50.2, 8.0, null, at(10, 2), onGround = true)
+        val mid = e.pointAt(at(10, 1))
+        mid.latitude shouldBe (50.1 plusOrMinus 1e-9)
+        mid.altitudeFeet shouldBe null
+        mid.onGround shouldBe true
+    }
+
+    @Test
+    fun `an edge with an unknown end is unknown in between, a known end keeps its altitude`() {
+        val unknown = point(at(10, 2), lat = 50.2, altitude = null)
+        val e = edge(airborne(at(10, 0), altitude = 3_000.0), unknown)
+
+        e.pointAt(at(10, 0)) shouldBe TrailPoint(50.0, 8.0, 3_000.0, at(10, 0), onGround = false)
+        e.pointAt(at(10, 2)) shouldBe TrailPoint(50.2, 8.0, null, at(10, 2), onGround = null)
+        e.pointAt(at(10, 1)).onGround shouldBe null
+
+        val both = edge(point(at(10, 0), altitude = 5_000.0), point(at(10, 2), altitude = 6_000.0))
+        both.pointAt(at(10, 0)) shouldBe TrailPoint(50.0, 8.0, 5_000.0, at(10, 0), onGround = null)
+        both.pointAt(at(10, 1)).altitudeFeet shouldBe (5_500.0 plusOrMinus 1e-6)
+        both.pointAt(at(10, 1)).onGround shouldBe null
+    }
 }
