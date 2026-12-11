@@ -45,6 +45,8 @@ class HistoryTimeline(
         val bandFeet: Double? get() = b.altitudeFeet?.let { (floor(it / ALTITUDE_BAND_FEET) + 0.5) * ALTITUDE_BAND_FEET }
 
         fun pointAt(time: Long): TrailPoint {
+            if (time == a.observedAt) return a
+            if (time == b.observedAt) return b
             val f = ((time - a.observedAt).toDouble() / (b.observedAt - a.observedAt)).coerceIn(0.0, 1.0)
             val dLon = normalize(b.longitude - a.longitude)
             val altitude = if (a.altitudeFeet != null && b.altitudeFeet != null) {
@@ -57,6 +59,7 @@ class HistoryTimeline(
                 longitude = normalize(a.longitude + dLon * f),
                 altitudeFeet = altitude,
                 observedAt = time,
+                onGround = a.onGround?.takeIf { it == b.onGround },
             )
         }
     }
@@ -219,13 +222,8 @@ class HistoryTimeline(
                 if (previous == null || point.observedAt != previous.observedAt) component.add(current)
             }
             flush()
-            // A gap between two different known callsigns is two flights, not one dropping out of reception
             gaps += TrailGaps.find(firstPerTime(segment.points), track.maxGapMs) { gap ->
-                val before = callsignAt(gap.from.observedAt)
-                    ?: callsignOver(gap.from.observedAt - track.maxGapMs, gap.from.observedAt)
-                val after = callsignAt(gap.to.observedAt)
-                    ?: callsignOver(gap.to.observedAt, gap.to.observedAt + track.maxGapMs)
-                before == null || after == null || before == after
+                callsignsAgreeAcross(gap.from.observedAt, gap.to.observedAt)
             }.filter { it.to.observedAt > lo && it.from.observedAt < hi }
         }
         if (track.segments.size > 1) {
@@ -240,6 +238,9 @@ class HistoryTimeline(
         this.stretches = stretches
         this.gaps = gaps
     }
+
+    /** Worked out on first use. */
+    internal val flights: HistoryFlights by lazy { HistoryFlights(this) }
 
     /** Every local day `[from, until)` touches, oldest first. */
     val days: List<LocalDate> = if (until <= from) {
@@ -396,7 +397,15 @@ class HistoryTimeline(
 
     private fun layout(day: Day) = ReplayClock.Layout(listOf(day), day.start, day.end, ReplayLoad.COMPLETE)
 
-    private fun callsignOver(start: Long, end: Long): String? = track.runs
+    /** False where the known callsigns before [gapFrom] and after [gapTo] differ: two flights, not one dropping out of reception. */
+    internal fun callsignsAgreeAcross(gapFrom: Long, gapTo: Long): Boolean {
+        val before = callsignAt(gapFrom) ?: callsignOver(gapFrom - track.maxGapMs, gapFrom)
+        val after = callsignAt(gapTo) ?: callsignOver(gapTo, gapTo + track.maxGapMs)
+        return before == null || after == null || before == after
+    }
+
+    /** Of the callsign runs overlapping `[start, end]`, the one overlapping most. */
+    internal fun callsignOver(start: Long, end: Long): String? = track.runs
         .filter { it.kind == HistoryRunSpan.KIND_CALLSIGN }
         .map { run -> run to (minOf(run.lastSeenAt, end) - maxOf(run.startAt, start)) }
         .filter { (_, overlap) -> overlap >= 0 }
@@ -434,7 +443,7 @@ class HistoryTimeline(
             return ((Math.toDegrees(atan2(y, x)) + 360.0) % 360.0).toFloat()
         }
 
-        private fun distanceNm(a: TrailPoint, b: TrailPoint): Double {
+        internal fun distanceNm(a: TrailPoint, b: TrailPoint): Double {
             val lat1 = Math.toRadians(a.latitude)
             val lat2 = Math.toRadians(b.latitude)
             val dLat = lat2 - lat1

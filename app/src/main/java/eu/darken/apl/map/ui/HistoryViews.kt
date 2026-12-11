@@ -1,6 +1,8 @@
 package eu.darken.apl.map.ui
 
 import eu.darken.apl.main.core.aircraft.AircraftHex
+import eu.darken.apl.map.core.HistoryFlights
+import eu.darken.apl.map.core.HistoryFlights.FlightEnd
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapFrames
 import eu.darken.apl.map.core.ReplayCoverage
@@ -9,6 +11,7 @@ import eu.darken.apl.map.core.ReplayLoad
 import eu.darken.apl.map.core.ReplayOthers
 import eu.darken.apl.map.core.ReplaySnapshot
 import eu.darken.apl.map.core.ReplaySource
+import eu.darken.apl.map.core.RequestedHours
 import eu.darken.apl.server.api.HistoryHourStatus
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,12 +33,16 @@ internal class HistoryViews(
     private var coverage = ReplayCoverage.EMPTY
     private var reducedDetail = false
 
-    /** [fullFlightListed] see [NativeMapViewModel.HistoryView.fullFlightListed]. */
+    /**
+     * [fullFlightListed] see [NativeMapViewModel.HistoryView.fullFlightListed], [stats] that Stats was turned on in
+     * this replay.
+     */
     fun of(
         state: MapFrames.State,
         snapshot: ReplaySnapshot,
         problem: ReplaySource.Problem = ReplaySource.Problem.NONE,
         fullFlightListed: Boolean = false,
+        stats: Boolean = false,
     ): NativeMapViewModel.HistoryView {
         val day = ReplayDay.of(state.day, zone)
         if (snapshot.tracks !== tracks || snapshot.load !== load || snapshot.hours !== hours || day != this.day) {
@@ -51,7 +58,7 @@ internal class HistoryViews(
         val index = days.indexOf(state.day)
         val timeline = snapshot.highlighted
         val aircraftDay = timeline?.day(state.day)
-        return NativeMapViewModel.HistoryView(
+        val view = NativeMapViewModel.HistoryView(
             zone = zone,
             day = day,
             cursor = state.cursor,
@@ -72,6 +79,104 @@ internal class HistoryViews(
             airborneOnly = airborneOnly,
             terminal = problem.isTerminal,
             fullFlightListed = fullFlightListed,
+            statsOn = stats,
+        )
+        if (!view.stats || timeline == null || aircraftDay == null) return view
+        val held = snapshot.requested?.held == true ||
+            (problem != ReplaySource.Problem.NONE && problem != ReplaySource.Problem.OUT_OF_RANGE)
+        val at = timeline.flights.around(aircraftDay, state.cursor)
+            ?: return view.copy(statsEmpty = statsEmpty(day, snapshot.load, held))
+        val hex = view.hex
+        val requested = snapshot.requested?.takeIf { it.hex == hex }
+        fun status(end: FlightEnd) = statsEnd(end, day, snapshot.load, requested, held)
+        return view.copy(
+            statsFlight = at,
+            statsTakeOff = status(at.flight.takeOff),
+            statsLanding = status(at.flight.landing),
+            statsHours = statsHours(at, day, snapshot.load),
         )
     }
+
+    companion object {
+        /** How far outside the shown day Stats loads the hours a flight runs into. */
+        const val EXTRA_HOURS_BOUND_MS = 24 * ReplayLoad.HOUR_MS
+
+        private fun inDay(hour: Long, day: ReplayDay) = hour + ReplayLoad.HOUR_MS > day.start && hour < day.end
+
+        private fun inBound(hour: Long, day: ReplayDay) =
+            hour >= day.start - EXTRA_HOURS_BOUND_MS && hour < day.end + EXTRA_HOURS_BOUND_MS
+
+        /**
+         * Of [at]'s cut hours, those outside the shown day and within [EXTRA_HOURS_BOUND_MS] of it. Only while the
+         * cursor is at the flight or the whole day is loaded: until then a nearer flight may still turn up.
+         */
+        internal fun statsHours(at: HistoryFlights.FlightAt, day: ReplayDay, load: ReplayLoad): Set<Long> {
+            val hours = at.flight.cutHours.filterTo(HashSet()) { !inDay(it, day) && inBound(it, day) }
+            if (hours.isEmpty()) return emptySet()
+            val settled = at.cursorInRange || load.firstNotLoaded(day.start, day.end) == null
+            return if (settled) hours else emptySet()
+        }
+
+        /**
+         * Without a flight on [day]: loading while one of its hours still may, not loaded where one failed or [held]
+         * stops the rest, no flight once all of them loaded.
+         */
+        internal fun statsEmpty(day: ReplayDay, load: ReplayLoad, held: Boolean): StatsEmpty {
+            var failed = false
+            var hour = ReplayLoad.hourOf(day.start)
+            while (hour < day.end) {
+                when (load.state(hour)) {
+                    ReplayLoad.HourState.LOADING, ReplayLoad.HourState.UNKNOWN -> {
+                        return if (held) StatsEmpty.NOT_LOADED else StatsEmpty.LOADING
+                    }
+
+                    ReplayLoad.HourState.FAILED -> failed = true
+                    ReplayLoad.HourState.LOADED -> Unit
+                }
+                hour += ReplayLoad.HOUR_MS
+            }
+            return if (failed) StatsEmpty.NOT_LOADED else StatsEmpty.NO_FLIGHT
+        }
+
+        /** [requested] only when it is for the highlighted aircraft; [held] when a problem holds all loading. */
+        private fun statsEnd(end: FlightEnd, day: ReplayDay, load: ReplayLoad, requested: RequestedHours?, held: Boolean): StatsEnd {
+            val loading = if (held) StatsEnd.NotLoaded(retryable = false) else StatsEnd.Loading
+            return when (end) {
+                is FlightEnd.Seen -> StatsEnd.Seen(end.time)
+                FlightEnd.NotSeen -> StatsEnd.NotSeen
+                FlightEnd.Capped -> StatsEnd.NotLoaded(retryable = false)
+                is FlightEnd.Cut -> when {
+                    inDay(end.hour, day) -> when (load.state(end.hour)) {
+                        ReplayLoad.HourState.FAILED -> StatsEnd.NotLoaded(retryable = true)
+                        else -> loading
+                    }
+
+                    !inBound(end.hour, day) -> StatsEnd.NotLoaded(retryable = false)
+                    else -> when (requested?.states?.get(end.hour)) {
+                        // The hour came without the rest of the flight
+                        RequestedHours.State.LOADED -> StatsEnd.NotSeen
+                        RequestedHours.State.FAILED -> StatsEnd.NotLoaded(retryable = true)
+                        // Asked for, or not yet: see statsHours
+                        RequestedHours.State.LOADING, null -> loading
+                    }
+                }
+            }
+        }
+    }
 }
+
+/** How a flight's take-off or landing shows while Stats is on. */
+internal sealed interface StatsEnd {
+    data class Seen(val time: Long) : StatsEnd
+
+    /** On its way; the figures that need both ends wait for it. */
+    data object Loading : StatsEnd
+
+    /** [retryable]: the Retry control may load it. */
+    data class NotLoaded(val retryable: Boolean) : StatsEnd
+
+    data object NotSeen : StatsEnd
+}
+
+/** Why Stats shows no flight. */
+internal enum class StatsEmpty { LOADING, NOT_LOADED, NO_FLIGHT }

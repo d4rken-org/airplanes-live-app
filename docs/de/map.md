@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 856ad95b9fb1d2df
+source_hash: cfdc91a293ad1682
 ---
 # Karte
 {: #map }
@@ -85,6 +85,8 @@ Den Grundstil der Karte legst du unter **Einstellungen** › **Karte** › **Kar
 Sind Flugzeuge angeheftet, heißt die Schaltfläche des ausgewählten Flugzeugs **Verlauf +N angeheftet** und spielt die angehefteten Flugzeuge mit ab. Ist nichts ausgewählt, spielt **Verlauf von N angehefteten** auf der Karte nur die angehefteten ab. Das ausgewählte Flugzeug ist zu Beginn hervorgehoben. Tippe auf ein anderes Flugzeug, um stattdessen dieses hervorzuheben, oder tippe auf die Karte, um die Hervorhebung aufzuheben. Ohne Hervorhebung zeigt jede Spur ihre Höhenfarben; ist eines hervorgehoben, werden die anderen Spuren grau. Ein Verlauf, der aus einem Alarm oder einer Stunde einer Flugzeugbeobachtung geöffnet wird, zeigt nur dieses Flugzeug.
 
 Der Verlauf lädt Stunde für Stunde. Teile des Tages, die noch laden, erscheinen auf der Zeitleiste schraffiert, und wenn das Laden fehlschlägt, erscheint eine Schaltfläche für einen neuen Versuch. Bei sehr vielen Flugzeugen werden die Spuren vereinfacht, und die Wiedergabe zeigt „Spuren vereinfacht, zu viele für eine vollständige Darstellung“.
+
+Ist ein Flugzeug hervorgehoben, zeigt **Statistik** neben **Verfolgen** in seinen Details Diagramme seiner Höhe und Geschwindigkeit über den Flug zur Wiedergabezeit, und die Zeitleiste dunkelt den Rest des Tages ab. Tippe auf ein Diagramm oder ziehe darauf, um die Wiedergabe zu verschieben; Empfangslücken unterbrechen die Linien, und unbekannte Höhen erscheinen schraffiert. Wische die Details nach oben für **Dieser Flug**: **Gestartet**, **Gelandet**, **Flugzeit**, **Geflogene Strecke**, **Max. Höhe** und **Max. Geschwindigkeit**, mit „Nicht gesehen“ für einen Start oder eine Landung, die nicht empfangen wurde. Die Wiedergabe des Bereichs einer Standortbeobachtung hat keine **Statistik**.
 
 Um alle Flugzeuge im Bereich einer Standortbeobachtung abzuspielen, siehe [Details einer Beobachtung](/de/watchlist#details).
 

@@ -14,10 +14,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -130,6 +132,9 @@ abstract class PagedReplaySource internal constructor(
     private var retriesSeen = 0L
     private var stopped = false
 
+    /** Under [lock]: a problem holds all loading. */
+    protected val held: Boolean get() = stopped
+
     /** The allowance that ran out while it holds loading, see [renews]. */
     private class Exhaustion(val under: AccessState?)
 
@@ -140,10 +145,11 @@ abstract class PagedReplaySource internal constructor(
         val tracks: Map<AircraftHex, HistoryTimeline>,
         val load: ReplayLoad,
         val hours: List<HistoryHourStatus>,
+        val requested: RequestedHours?,
     )
 
     @Volatile
-    private var published = Published(emptyMap(), ReplayLoad(window.from, window.until), emptyList())
+    private var published = Published(emptyMap(), ReplayLoad(window.from, window.until), emptyList(), null)
 
     @Volatile
     private var target: Pair<MapFrames, MapFrames.Replay>? = null
@@ -160,7 +166,7 @@ abstract class PagedReplaySource internal constructor(
     override fun retry() = retries.update { it + 1 }
 
     override fun snapshot(highlight: AircraftHex?): ReplaySnapshot = published.let {
-        ReplaySnapshot(it.tracks, it.load, highlight?.uppercase(), version = 0, hours = it.hours)
+        ReplaySnapshot(it.tracks, it.load, highlight?.uppercase(), version = 0, hours = it.hours, requested = it.requested)
     }
 
     override suspend fun run(frames: MapFrames, replay: MapFrames.Replay) {
@@ -188,6 +194,7 @@ abstract class PagedReplaySource internal constructor(
     private suspend fun droppableStep(replay: MapFrames.Replay, state: MapFrames.State): Step = coroutineScope {
         val work = async {
             lock.withLock {
+                requestSeen = takeRequest()
                 if (!prepare()) return@withLock Step.Idle()
                 stepping = replay
                 try {
@@ -214,6 +221,17 @@ abstract class PagedReplaySource internal constructor(
 
     /** Under [lock]: sends at most one page for [state], see [sending]. */
     protected abstract suspend fun step(state: MapFrames.State): Step
+
+    // Under lock
+    private var requestSeen = 0L
+
+    /**
+     * Under [lock], before [prepare]: takes in what the source is asked for beside the session's state, for [step] to
+     * plan with, and returns its revision. An idle source wakes once [requestRevisions] says another one.
+     */
+    protected open fun takeRequest(): Long = 0L
+
+    protected open fun requestRevisions(): Flow<Long> = emptyFlow()
 
     // Under lock: the session whose step holds it, only its pages can be dropped
     private var stepping: MapFrames.Replay? = null
@@ -342,20 +360,27 @@ abstract class PagedReplaySource internal constructor(
     }
 
     /** Under [lock]: what the source knows now, into the session while it runs. [hours] see [ReplaySnapshot.hours]. */
-    protected fun publish(tracks: Map<AircraftHex, HistoryTimeline>, load: ReplayLoad, hours: List<HistoryHourStatus> = emptyList()) {
-        val next = Published(tracks, load, hours)
+    protected fun publish(
+        tracks: Map<AircraftHex, HistoryTimeline>,
+        load: ReplayLoad,
+        hours: List<HistoryHourStatus> = emptyList(),
+        requested: RequestedHours? = null,
+    ) {
+        val next = Published(tracks, load, hours, requested)
         published = next
         target?.let { (frames, replay) -> push(frames, replay, next) }
     }
 
     /** Draws nothing of what the source holds in [replay] until [run] goes on, which brings it back. */
     protected fun hide(frames: MapFrames, replay: MapFrames.Replay) =
-        push(frames, replay, Published(emptyMap(), ReplayLoad(window.from, window.until), emptyList()))
+        push(frames, replay, Published(emptyMap(), ReplayLoad(window.from, window.until), emptyList(), null))
 
     private fun push(frames: MapFrames, replay: MapFrames.Replay, next: Published) {
         val current = replay.snapshot.value
-        if (current.tracks == next.tracks && current.load == next.load && current.hours == next.hours) return
-        frames.update(replay) { it.copy(tracks = next.tracks, load = next.load, hours = next.hours) }
+        if (current.tracks == next.tracks && current.load == next.load && current.hours == next.hours && current.requested == next.requested) {
+            return
+        }
+        frames.update(replay) { it.copy(tracks = next.tracks, load = next.load, hours = next.hours, requested = next.requested) }
     }
 
     /** The window's UTC hours overlapping [date]'s local day, ascending. */
@@ -375,11 +400,12 @@ abstract class PagedReplaySource internal constructor(
 
     private suspend fun awaitChange(replay: MapFrames.Replay, state: MapFrames.State, dueAt: Long?) {
         val key = keyOf(state)
-        val seen = lock.withLock { retriesSeen }
+        val (seen, requested) = lock.withLock { retriesSeen to requestSeen }
         val change = merge(
             replay.state.filter { keyOf(it) != key }.map { },
             retries.filter { it != seen }.map { },
             access.filter { renews(it) }.map { },
+            requestRevisions().filter { it != requested }.map { },
         )
         if (dueAt == null) {
             change.first()

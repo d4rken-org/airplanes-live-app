@@ -45,7 +45,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -185,6 +184,8 @@ fun NativeMapScreenHost(
     val inHistory by remember { derivedStateOf { historyView.value != null } }
     // The history's sheet describes its highlighted aircraft, without one it is hidden
     val historyHighlighted by remember { derivedStateOf { historyView.value?.hex != null } }
+    // With Stats on, the sheet shows the highlighted aircraft's flight instead, see [ReplaySheetContent]
+    val statsSheetShown by remember { derivedStateOf { historyView.value?.stats == true } }
     // An aircraft highlighted in an area replay can be opened on its own
     val fullFlightOffered by remember { derivedStateOf { historyView.value?.fullFlightOffered == true } }
     val updateNotice = rememberUpdateRequiredNotice()
@@ -211,10 +212,11 @@ fun NativeMapScreenHost(
     val controller = remember { NativeMapController() }
     val historyLayout = remember { HistoryLayout() }
     val currentLayoutDirection by rememberUpdatedState(LocalLayoutDirection.current)
-    val sheetState = rememberStandardBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        skipHiddenState = false,
-    )
+    // Set below with what the screen shows
+    val sheetRefusesHidden = remember { mutableStateOf(false) }
+    val sheetState = rememberReplaySheetState(refusesHidden = { sheetRefusesHidden.value })
+    // Shared by the Stats sheet and the day timeline, both show the flight a drag on the graphs started on
+    val statsDrag = rememberStatsDragState()
     val sheetRequests = remember { SheetRequests() }
     // Follow keeps the aircraft above it, read outside composition only
     var followInsetPx by remember { mutableIntStateOf(0) }
@@ -308,7 +310,10 @@ fun NativeMapScreenHost(
                             withTimeoutOrNull(HISTORY_FIT_WAIT) {
                                 snapshotFlow {
                                     val rest = if (historyHighlighted) SheetValue.PartiallyExpanded else SheetValue.Hidden
-                                    historyLayout.ready && sheetState.currentValue == rest && sheetState.targetValue == rest
+                                    val current = sheetState.currentValue
+                                    // An expanded Stats sheet stays up while the day changes, the fit keeps clear of it
+                                    val resting = current == rest || (statsSheetShown && current == SheetValue.Expanded)
+                                    historyLayout.ready && resting && sheetState.targetValue == current
                                 }.first { it }
                             }
                             withFrameNanos { }
@@ -490,6 +495,19 @@ fun NativeMapScreenHost(
     // Registered later, so it goes first: back from the history is back to the live map, or from a Full flight to its
     // area. While a history opens it stops only that, the selection stays
     BackHandler(enabled = (inHistory || historyOpening) && !coveredBySheet) { vm.historyBack() }
+    // Registered later, so it goes first: back collapses an expanded Stats sheet before it leaves the replay
+    BackHandler(
+        enabled = statsBackCollapses(
+            inHistory = inHistory,
+            stats = statsSheetShown,
+            expanded = sheetState.currentValue == SheetValue.Expanded,
+            coveredBySheet = coveredBySheet,
+        ),
+    ) {
+        scope.launch { sheetState.partialExpand() }
+    }
+    // The hides the screen asks for come once the highlight cleared, the replay closed or another sheet covers the map
+    sheetRefusesHidden.value = replaySheetRefusesHidden(inHistory, historyHighlighted, coveredBySheet)
     // Large enough, the list stays beside the map instead of covering it. A phone in landscape is wide enough,
     // but the map beside the list would be a strip under the app bar.
     val configuration = LocalConfiguration.current
@@ -548,14 +566,44 @@ fun NativeMapScreenHost(
 
     // The sheet's peek is the glance at rest, measured by the sheet content itself
     var sheetLayoutHeight by remember { mutableIntStateOf(0) }
+    // The Stats content takes the height it needs, the expanded sheet's top is where that leaves it
+    var statsSheetHeight by remember { mutableIntStateOf(0) }
     // Measured by the content shown, neither the aircraft nor the airport peeks at the other's glance
     var glancePeekPx by remember(airportInSheet) { mutableIntStateOf(0) }
     val minPeekPx = with(density) { 180.dp.roundToPx() }
-    val peekPx = when {
+    val naturalPeekPx = when {
         glancePeekPx == 0 || sheetLayoutHeight == 0 -> minPeekPx
         // Large fonts on a short screen must still leave room for the map
         else -> min(glancePeekPx, max(minPeekPx, (sheetLayoutHeight * 0.6f).roundToInt()))
     }
+    val historyGapPx = with(density) { 8.dp.roundToPx() }
+    // The capped Stats sheet keeps the date bar, the controls and the timeline above it when expanded
+    val statsMaxHeight = statsSheetMaxHeight(
+        layoutHeight = sheetLayoutHeight,
+        dateBarBottom = historyLayout.dateBarBottom,
+        timelineHeight = historyLayout.scrubberHeight,
+        gap = historyGapPx,
+        peek = naturalPeekPx,
+    )
+    // At rest too, the timeline riding on the sheet stays below the date bar
+    val statsPeekRoom = if (historyLayout.dateBarBottom > 0 && historyLayout.scrubberHeight > 0) {
+        sheetLayoutHeight - historyLayout.dateBarBottom - historyLayout.scrubberHeight - 2 * historyGapPx
+    } else {
+        0
+    }
+    // The drag's flight while one runs, as the sheet shows it
+    val statsHasFlight by remember { derivedStateOf { historyView.value?.let { statsDrag.flightOf(it) } != null } }
+    val peekPx = replaySheetPeekPx(
+        naturalPeek = naturalPeekPx,
+        cap = statsMaxHeight,
+        statsShown = statsSheetShown,
+        statsHasFlight = statsHasFlight,
+        layoutReady = historyLayout.ready,
+        minTravel = with(density) { 48.dp.roundToPx() },
+        minPeek = with(density) { 48.dp.roundToPx() },
+        room = statsPeekRoom,
+    )
+    val statsSheetRises by remember(peekPx) { derivedStateOf { statsSheetHeight > peekPx } }
     // The peek and not where the sheet is, dragging or expanding the sheet leaves the followed aircraft in place
     val restingSheetInset = if (sheetState.currentValue != SheetValue.Hidden) peekPx else 0
     SideEffect { followInsetPx = restingSheetInset }
@@ -599,6 +647,17 @@ fun NativeMapScreenHost(
         // As the settling decides: a replay without a highlight shows no sheet
         if (!currentSheetWanted) return@LaunchedEffect
         if (expand) sheetState.expand() else sheetState.partialExpand()
+    }
+    // Today's content fills an expanded sheet: once Stats is gone, the sheet returns to its peek, or hides as settled
+    var statsWasShown by remember { mutableStateOf(false) }
+    LaunchedEffect(statsSheetShown) {
+        if (statsSheetShown) {
+            statsWasShown = true
+            return@LaunchedEffect
+        }
+        if (!statsWasShown) return@LaunchedEffect
+        statsWasShown = false
+        if (currentSheetWanted && sheetState.targetValue == SheetValue.Expanded) sheetState.partialExpand()
     }
     // After each composition: a request applies once its selection is shown, whether the event or the state came first
     val sheetRequest = sheetRequests.pending
@@ -646,12 +705,19 @@ fun NativeMapScreenHost(
         }
     }
     val sheetProgress: () -> Float = {
-        val range = sheetLayoutHeight - peekPx
-        val offset = runCatching { sheetState.requireOffset() }.getOrNull()
-        when {
-            offset == null || range <= 0 -> if (sheetState.currentValue == SheetValue.Expanded) 1f else 0f
-            else -> (1f - offset / range).coerceIn(0f, 1f)
+        // Material3 1.4 anchors the expanded sheet's top its height above the bottom, no higher than the top
+        val expandedTop = if (statsSheetShown && statsSheetHeight > 0) {
+            max(sheetLayoutHeight - max(statsSheetHeight, peekPx), 0)
+        } else {
+            0
         }
+        sheetProgressOf(
+            offset = runCatching { sheetState.requireOffset() }.getOrNull(),
+            layoutHeight = sheetLayoutHeight,
+            peek = peekPx,
+            expandedTop = expandedTop,
+            expanded = sheetState.currentValue == SheetValue.Expanded,
+        )
     }
     // A shown sheet is only hidden for a selection when the user swipes it away, which ends the selection
     var sheetShown by remember { mutableStateOf(false) }
@@ -706,7 +772,8 @@ fun NativeMapScreenHost(
                 .padding(top = contentPadding.calculateTopPadding()),
         ) {
             val sheetCornerRadius by animateDpAsState(
-                targetValue = if (sheetState.currentValue == SheetValue.Expanded) 0.dp else 28.dp,
+                // An expanded Stats sheet stops below the history's controls, its corners stay round
+                targetValue = if (sheetState.currentValue == SheetValue.Expanded && !statsSheetShown) 0.dp else 28.dp,
                 label = "sheetCornerRadius",
             )
             // The map runs under the cutout in fullscreen and under side navigation bars in landscape, the overlays must not
@@ -818,75 +885,100 @@ fun NativeMapScreenHost(
                             return@BottomSheetScaffold
                         }
                         val shown = details.value ?: return@BottomSheetScaffold
-                        val latest = fullState.value
-                        val currentRoute = (routeDisplay.value as? NativeMapViewModel.RouteDisplay.Result)
-                            ?.takeIf { it.hex == state?.selectedHex }
-                        val selection = latest?.takeIf { it.selectedHex.equals(shown.hex, ignoreCase = true) }
-                        val lastPositionAt = selection?.let {
-                            lastPositionNoteAt(
-                                inHistory = it.inHistory,
-                                selectedMissing = it.selectedMissing,
-                                seen = it.seen,
-                                partialDetails = shown.isPartial,
-                                unavailable = unavailableText(it, vm::serverNowMillis, barVisible = !isFullscreen) != null,
-                            )
-                        }
-                        // A blocked request explains more than the aircraft missing from older answers
-                        val note = if (latest?.inHistory == true) {
-                            latest.historyNote?.let { stringResource(it.textRes) }
-                        } else if (lastPositionAt != null) {
-                            lastPositionNote(lastPositionAt, vm::serverNowMillis)
-                        } else {
-                            latest?.takeIf { shown.isPartial && !detailsLoading }?.let { current ->
-                                unavailableText(current, vm::serverNowMillis, barVisible = !isFullscreen)
-                                    ?: stringResource(R.string.watch_list_item_no_current_data_msg).takeIf { current.selectedMissing }
-                            }
-                        }
-                        AircraftDetailsSheetContent(
+                        ReplaySheetContent(
+                            history = historyView,
                             details = shown,
-                            loading = detailsLoading,
-                            note = note,
-                            route = currentRoute?.route,
-                            routeProgress = currentRoute?.progress ?: RouteProgress.Unknown,
-                            heightAboveAirport = currentRoute?.heightAboveAirport,
                             progress = sheetProgress,
-                            topInset = cutoutTop,
-                            maxPhotoHeight = (sheetLayoutHeight * 0.45f).roundToInt(),
+                            onSeek = vm::seekHistory,
                             onCollapsedHeight = { glancePeekPx = it },
-                            listState = sheetListState,
-                            watched = shown.hex.trim().uppercase() in watchedHexes,
-                            seen = selection?.seen?.takeIf { lastPositionAt == null },
-                            serverNow = vm::serverNowMillis,
-                            placeAction = remember(vm) { AircraftPlaceAction.ShowInSearch(vm::showInSearch) },
-                            onWatchAction = vm::onWatchAction,
-                            onWatchWithNote = vm::onWatchWithNote,
-                            watchMatches = watchMatches.takeIf { !inHistory }.orEmpty(),
-                            onOpenWatch = vm::openWatch,
-                            onAirportClick = { vm.showAirport(it, controller.camera()) },
-                            onFullFlight = if (fullFlightOffered) {
-                                { vm.openFullFlight(controller.camera()) }
+                            onExpand = if (statsSheetRises) {
+                                { scope.launch { sheetState.expand() } }
                             } else {
                                 null
                             },
-                            onTypeClick = vm::searchForType,
-                            onAirlineClick = vm::searchForAirline,
-                            onSquawkClick = vm::searchForSquawk,
-                            onCopy = copyToClipboard,
-                            onPhotoClick = { link ->
-                                when {
-                                    sheetState.currentValue == SheetValue.Expanded -> vm.onOpenUrl(link)
-                                    !inHistory -> scope.launch { sheetState.expand() }
+                            onCollapse = { scope.launch { sheetState.partialExpand() } },
+                            statsPeek = peekPx,
+                            statsDrag = statsDrag,
+                            statsModifier = Modifier
+                                .onSizeChanged { statsSheetHeight = it.height }
+                                .heightIn(max = with(density) { statsMaxHeight.toDp() })
+                                .windowInsetsPadding(overlayInsets.only(WindowInsetsSides.Horizontal)),
+                        ) {
+                            val latest = fullState.value
+                            val currentRoute = (routeDisplay.value as? NativeMapViewModel.RouteDisplay.Result)
+                                ?.takeIf { it.hex == state?.selectedHex }
+                            val selection = latest?.takeIf { it.selectedHex.equals(shown.hex, ignoreCase = true) }
+                            val lastPositionAt = selection?.let {
+                                lastPositionNoteAt(
+                                    inHistory = it.inHistory,
+                                    selectedMissing = it.selectedMissing,
+                                    seen = it.seen,
+                                    partialDetails = shown.isPartial,
+                                    unavailable = unavailableText(it, vm::serverNowMillis, barVisible = !isFullscreen) != null,
+                                )
+                            }
+                            // A blocked request explains more than the aircraft missing from older answers
+                            val note = if (latest?.inHistory == true) {
+                                latest.historyNote?.let { stringResource(it.textRes) }
+                            } else if (lastPositionAt != null) {
+                                lastPositionNote(lastPositionAt, vm::serverNowMillis)
+                            } else {
+                                latest?.takeIf { shown.isPartial && !detailsLoading }?.let { current ->
+                                    unavailableText(current, vm::serverNowMillis, barVisible = !isFullscreen)
+                                        ?: stringResource(R.string.watch_list_item_no_current_data_msg).takeIf { current.selectedMissing }
                                 }
-                            },
-                            modifier = Modifier.windowInsetsPadding(overlayInsets.only(WindowInsetsSides.Horizontal)),
-                        )
+                            }
+                            AircraftDetailsSheetContent(
+                                details = shown,
+                                loading = detailsLoading,
+                                note = note,
+                                route = currentRoute?.route,
+                                routeProgress = currentRoute?.progress ?: RouteProgress.Unknown,
+                                heightAboveAirport = currentRoute?.heightAboveAirport,
+                                progress = sheetProgress,
+                                topInset = cutoutTop,
+                                maxPhotoHeight = (sheetLayoutHeight * 0.45f).roundToInt(),
+                                onCollapsedHeight = { glancePeekPx = it },
+                                listState = sheetListState,
+                                watched = shown.hex.trim().uppercase() in watchedHexes,
+                                seen = selection?.seen?.takeIf { lastPositionAt == null },
+                                serverNow = vm::serverNowMillis,
+                                placeAction = remember(vm) { AircraftPlaceAction.ShowInSearch(vm::showInSearch) },
+                                onWatchAction = vm::onWatchAction,
+                                onWatchWithNote = vm::onWatchWithNote,
+                                watchMatches = watchMatches.takeIf { !inHistory }.orEmpty(),
+                                onOpenWatch = vm::openWatch,
+                                onAirportClick = { vm.showAirport(it, controller.camera()) },
+                                onFullFlight = if (fullFlightOffered) {
+                                    { vm.openFullFlight(controller.camera()) }
+                                } else {
+                                    null
+                                },
+                                onTypeClick = vm::searchForType,
+                                onAirlineClick = vm::searchForAirline,
+                                onSquawkClick = vm::searchForSquawk,
+                                onCopy = copyToClipboard,
+                                onPhotoClick = { link ->
+                                    when {
+                                        sheetState.currentValue == SheetValue.Expanded -> vm.onOpenUrl(link)
+                                        !inHistory -> scope.launch { sheetState.expand() }
+                                    }
+                                },
+                                modifier = Modifier.windowInsetsPadding(overlayInsets.only(WindowInsetsSides.Horizontal)),
+                            )
+                        }
                     },
                     sheetPeekHeight = with(density) { peekPx.toDp() },
                     sheetShape = RoundedCornerShape(topStart = sheetCornerRadius, topEnd = sheetCornerRadius),
                     sheetDragHandle = null,
                     // A drag would cancel the hide that follows a deselection and leave the sheet up,
-                    // and the history keeps it collapsed
-                    sheetSwipeEnabled = selection != null && !inHistory,
+                    // and the history keeps it collapsed unless it shows Stats. A pinned replay has no selection
+                    sheetSwipeEnabled = sheetSwipeEnabled(
+                        selected = selection != null,
+                        inHistory = inHistory,
+                        highlighted = historyHighlighted,
+                        stats = statsSheetShown,
+                    ),
                     snackbarHost = {
                         // Snackbars appear above the resting sheet, clear of the floating actions or the history
                         val lift = if (sheetState.currentValue == SheetValue.PartiallyExpanded) {
@@ -976,6 +1068,11 @@ fun NativeMapScreenHost(
                         historyLayout.coveredBottom = sheetTop
                             ?.let { (mapSize.height - (it - floatingActionsSpace - historyBarSpace)).roundToInt() }
                             ?.coerceAtLeast(0) ?: 0
+                        historyLayout.restingCoveredBottom = if (statsSheetShown) {
+                            peekPx + floatingActionsSpace + historyBarSpace
+                        } else {
+                            historyLayout.coveredBottom
+                        }
                         historyLayout.coveredEnd = insetEndPx + with(density) { (16.dp + MapControlRailWidth).roundToPx() }
                         val railRoom = with(density) { (freeBottomPx - insetTopPx).toDp() } - 16.dp
                         val railMaxHeight = if (mapSize != IntSize.Zero) {
@@ -1160,6 +1257,8 @@ fun NativeMapScreenHost(
                                     onCycleSpeed = vm::cycleHistorySpeed,
                                     onToggleFollow = vm::toggleFollow,
                                     onRetry = vm::retryHistory,
+                                    onToggleStats = vm::toggleHistoryStats,
+                                    statsFlight = statsDrag.flightOf(scrubbed),
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(horizontal = 12.dp)
@@ -1423,6 +1522,9 @@ private class HistoryLayout {
     var dateBarBottom by mutableIntStateOf(0)
     var scrubberHeight by mutableIntStateOf(0)
     var coveredBottom = 0
+
+    /** [coveredBottom] with the sheet at its peek, where an expanded Stats sheet goes back to. */
+    var restingCoveredBottom = 0
     var coveredEnd = 0
     var mapHeight = 0
     var map: LayoutCoordinates? = null
@@ -1434,9 +1536,13 @@ private class HistoryLayout {
     fun padding(density: Density, direction: LayoutDirection): NativeMapController.Padding {
         val margin = with(density) { 16.dp.roundToPx() }
         val top = dateBarBottom + margin
-        val bottom = coveredBottom + margin
-        // Too little room left between them: centred on the whole map is better than squeezed
-        if (mapHeight - top - bottom < with(density) { 96.dp.roundToPx() }) return NativeMapController.Padding(margin)
+        val minRoom = with(density) { 96.dp.roundToPx() }
+        // Too little room left above an expanded Stats sheet: where it rests. Then still too little: centred on the
+        // whole map is better than squeezed
+        val bottom = listOf(coveredBottom, restingCoveredBottom)
+            .map { it + margin }
+            .firstOrNull { mapHeight - top - it >= minRoom }
+            ?: return NativeMapController.Padding(margin)
         val end = coveredEnd + margin
         return if (direction == LayoutDirection.Rtl) {
             NativeMapController.Padding(left = end, top = top, right = margin, bottom = bottom)

@@ -18,6 +18,8 @@ data class ReplaySnapshot(
      * Empty where only each aircraft's track says it.
      */
     val hours: List<HistoryHourStatus> = emptyList(),
+    /** Null without such a request. */
+    val requested: RequestedHours? = null,
 ) {
     val highlighted: HistoryTimeline? get() = highlight?.let { tracks[it] }
 
@@ -29,5 +31,23 @@ data class ReplaySnapshot(
     /** Every aircraft seen at [cursor], the [highlight]ed one too unless [withHighlight] is false. */
     fun planesAt(cursor: Long, withHighlight: Boolean = true): List<MapPlane> = tracks.mapNotNull { (hex, timeline) ->
         if (!withHighlight && hex == highlight) null else timeline.planeAt(hex, cursor)
+    }
+}
+
+/** How far the hours [AircraftSource.requestExtraHours] asked for loaded for [hex], as of the request's [revision]. */
+data class RequestedHours(
+    val hex: AircraftHex,
+    val revision: Long,
+    val states: Map<Long, State>,
+    /** A problem holds all loading, see [ReplaySource.problem]. */
+    val held: Boolean,
+) {
+    enum class State {
+        /** Not loaded yet and nothing failed for it, on its way unless [held]. */
+        LOADING,
+        LOADED,
+
+        /** Loads again after [ReplaySource.retry]. */
+        FAILED,
     }
 }

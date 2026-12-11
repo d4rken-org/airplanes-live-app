@@ -18,11 +18,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.twotone.ShowChart
 import androidx.compose.material.icons.twotone.Close
 import androidx.compose.material.icons.twotone.Pause
 import androidx.compose.material.icons.twotone.PlayArrow
 import androidx.compose.material.icons.twotone.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
 import eu.darken.apl.common.time.bestDateTimeFormatter
 import eu.darken.apl.common.time.dateTimeFormatterOf
+import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryTimeline
 import java.time.Instant
 import java.time.LocalTime
@@ -128,7 +131,10 @@ internal fun HistoryDateBar(
     }
 }
 
-/** The playback controls above the timeline, which gets the whole width below them. */
+/**
+ * The playback controls above the timeline, which gets the whole width below them. The timeline marks [statsFlight]'s
+ * range, e.g. the one a drag on the Stats graphs started on.
+ */
 @Composable
 internal fun HistoryScrubber(
     view: NativeMapViewModel.HistoryView,
@@ -140,6 +146,8 @@ internal fun HistoryScrubber(
     /** Asks again for the hours of the shown day that failed to load, or after a problem held all loading. */
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleStats: () -> Unit = {},
+    statsFlight: HistoryFlights.FlightAt? = view.statsFlight,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HistoryControls(
@@ -148,11 +156,12 @@ internal fun HistoryScrubber(
             onTogglePlaying = onTogglePlaying,
             onCycleSpeed = onCycleSpeed,
             onToggleFollow = onToggleFollow,
+            onToggleStats = onToggleStats,
             onRetry = onRetry,
         )
         if (view.airborneOnly) HistoryBarNote(stringResource(R.string.map_history_airborne_only))
         if (view.reducedDetail) HistoryBarNote(stringResource(R.string.map_history_reduced_detail))
-        HistoryDayTimeline(view = view, onSeek = onSeek)
+        HistoryDayTimeline(view = view, statsFlight = statsFlight, onSeek = onSeek)
     }
 }
 
@@ -172,7 +181,7 @@ private fun HistoryBarNote(text: String) {
     }
 }
 
-/** Play and speed in one pill, follow beside it; follow drops its label where the row does not fit. */
+/** Play and speed in one pill, follow and stats beside it; both drop their labels where the row does not fit. */
 @Composable
 private fun HistoryControls(
     view: NativeMapViewModel.HistoryView,
@@ -180,6 +189,7 @@ private fun HistoryControls(
     onTogglePlaying: () -> Unit,
     onCycleSpeed: () -> Unit,
     onToggleFollow: () -> Unit,
+    onToggleStats: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val speedDescription = stringResource(R.string.map_history_speed_description, view.speed)
@@ -252,6 +262,18 @@ private fun HistoryControls(
                 // Only a highlighted aircraft can be followed
                 enabled = view.hex != null,
             )
+            if (view.statsOffered) {
+                ToggleChip(
+                    checked = view.stats,
+                    compact = compact,
+                    onToggle = onToggleStats,
+                    icon = Icons.AutoMirrored.TwoTone.ShowChart,
+                    label = stringResource(R.string.map_history_stats),
+                    compactDescription = stringResource(
+                        if (view.stats) R.string.map_history_stats_hide else R.string.map_history_stats_show,
+                    ),
+                )
+            }
         }
     }
 
@@ -273,6 +295,7 @@ private fun HistoryControls(
 @Composable
 private fun HistoryDayTimeline(
     view: NativeMapViewModel.HistoryView,
+    statsFlight: HistoryFlights.FlightAt?,
     onSeek: (Long) -> Unit,
 ) {
     val formats = rememberHistoryFormats()
@@ -341,13 +364,7 @@ private fun HistoryDayTimeline(
                 spans.forEach { gap ->
                     val left = x(gap.start)
                     val width = (x(gap.end) - left).coerceAtLeast(1f)
-                    val color = when (gap.kind) {
-                        HistoryTimeline.SpanKind.PARTIAL -> colors.onSurfaceVariant.copy(alpha = 0.12f)
-                        HistoryTimeline.SpanKind.NOT_RECORDED -> colors.error.copy(alpha = 0.25f)
-                        HistoryTimeline.SpanKind.NOT_LOADED -> colors.onSurfaceVariant.copy(alpha = 0.2f)
-                        HistoryTimeline.SpanKind.OMITTED -> colors.tertiary.copy(alpha = 0.3f)
-                        HistoryTimeline.SpanKind.OUTSIDE -> colors.onSurfaceVariant.copy(alpha = 0.35f)
-                    }
+                    val color = gap.kind.shade(colors)
                     drawRect(color, topLeft = Offset(left, barTop), size = Size(width, barHeight))
                     if (gap.kind == HistoryTimeline.SpanKind.NOT_RECORDED) hatch(left, barTop, width, barHeight, color)
                 }
@@ -400,6 +417,13 @@ private fun HistoryDayTimeline(
                     val at = x(sighting.observedAt)
                     drawLine(colors.primary, Offset(at, barTop), Offset(at, barTop + barHeight), strokeWidth = 2.dp.toPx())
                 }
+                statsFlight?.let { flight ->
+                    val scrim = colors.surfaceContainerHigh.copy(alpha = 0.6f)
+                    val rangeLeft = x(flight.rangeStart).coerceIn(0f, size.width)
+                    val rangeRight = x(flight.rangeEnd).coerceIn(rangeLeft, size.width)
+                    drawRect(scrim, topLeft = Offset(0f, barTop), size = Size(rangeLeft, barHeight))
+                    drawRect(scrim, topLeft = Offset(rangeRight, barTop), size = Size(size.width - rangeRight, barHeight))
+                }
                 val cursorX = fraction * size.width
                 drawLine(colors.onSurface, Offset(cursorX, 0f), Offset(cursorX, size.height), strokeWidth = 2.dp.toPx())
                 drawCircle(colors.onSurface, radius = 5.dp.toPx(), center = Offset(cursorX, barTop + barHeight / 2))
@@ -434,7 +458,16 @@ private fun HourLabels(view: NativeMapViewModel.HistoryView, style: TextStyle, f
     }
 }
 
-private fun DrawScope.hatch(left: Float, top: Float, width: Float, height: Float, color: Color) {
+/** How the timelines shade a span of [this] kind. */
+internal fun HistoryTimeline.SpanKind.shade(colors: ColorScheme): Color = when (this) {
+    HistoryTimeline.SpanKind.PARTIAL -> colors.onSurfaceVariant.copy(alpha = 0.12f)
+    HistoryTimeline.SpanKind.NOT_RECORDED -> colors.error.copy(alpha = 0.25f)
+    HistoryTimeline.SpanKind.NOT_LOADED -> colors.onSurfaceVariant.copy(alpha = 0.2f)
+    HistoryTimeline.SpanKind.OMITTED -> colors.tertiary.copy(alpha = 0.3f)
+    HistoryTimeline.SpanKind.OUTSIDE -> colors.onSurfaceVariant.copy(alpha = 0.35f)
+}
+
+internal fun DrawScope.hatch(left: Float, top: Float, width: Float, height: Float, color: Color) {
     val step = 6.dp.toPx()
     clipRect(left, top, left + width, top + height) {
         var x = left - height
@@ -445,15 +478,16 @@ private fun DrawScope.hatch(left: Float, top: Float, width: Float, height: Float
     }
 }
 
-private class HistoryFormats(
+internal class HistoryFormats(
     val date: DateTimeFormatter,
     val time: DateTimeFormatter,
     val hour: DateTimeFormatter,
     val endOfDay: String,
+    val weekday: DateTimeFormatter,
 )
 
 @Composable
-private fun rememberHistoryFormats(): HistoryFormats {
+internal fun rememberHistoryFormats(): HistoryFormats {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val is24Hour = DateFormat.is24HourFormat(context)
@@ -470,6 +504,7 @@ private fun rememberHistoryFormats(): HistoryFormats {
             } else {
                 LocalTime.MIDNIGHT.format(hour)
             },
+            weekday = bestDateTimeFormatter(locale, "EEE"),
         )
     }
 }

@@ -16,6 +16,7 @@ import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.AircraftKind
 import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.FakeTracksServer
+import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryStore
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapLabelFields
@@ -37,6 +38,8 @@ import eu.darken.apl.server.api.HistoryHourStatus
 import eu.darken.apl.server.api.HistoryTrackAircraft
 import eu.darken.apl.server.api.HistoryTrackSegment
 import eu.darken.apl.server.api.HistoryTracksCursor
+import eu.darken.apl.server.api.HistoryTracksRequest
+import eu.darken.apl.server.api.HistoryTracksResponse
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.TrailPoint
@@ -970,6 +973,283 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
 
         vm.historyView.value.shouldNotBeNull().hex shouldBe "CCCCCC"
         vm.current.selection shouldBe Selected.Aircraft("CCCCCC")
+    }
+
+    // Stats
+
+    /** [fly], every point airborne and climbing, so each of the two minute flights counts as a flight. */
+    private fun flyClimbing(hex: String) {
+        fly(hex)
+        server.script = { request ->
+            val response = server.answer(request)
+            response.copy(
+                hours = response.hours.map { hour ->
+                    hour.copy(
+                        aircraft = hour.aircraft.map { aircraft ->
+                            aircraft.copy(
+                                segments = aircraft.segments.map { segment ->
+                                    segment.copy(
+                                        points = segment.points.mapIndexed { index, point ->
+                                            point.copy(altitudeFeet = 30_000.0 + index * 1_000, onGround = false)
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    @Test
+    fun `Stats turned on in one history is off when History opens again`() = historyTest {
+        offering()
+        flyClimbing("CCCCCC")
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+
+        val off = vm.historyView.value.shouldNotBeNull()
+        off.statsOffered shouldBe true
+        off.stats shouldBe false
+        off.statsFlight shouldBe null
+
+        vm.toggleHistoryStats()
+
+        val on = vm.historyView.value.shouldNotBeNull()
+        on.stats shouldBe true
+        on.statsFlight.shouldNotBeNull().cursorInRange shouldBe true
+
+        vm.closeHistory()
+        vm.openHistory()
+        runCurrent()
+
+        val again = vm.historyView.value.shouldNotBeNull()
+        again.statsOffered shouldBe true
+        again.stats shouldBe false
+        again.statsFlight shouldBe null
+    }
+
+    @Test
+    fun `Stats stays on for another day of the same history`() = historyTest {
+        offering()
+        flyClimbing("CCCCCC")
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        vm.toggleHistoryStats()
+
+        vm.showHistoryDay(forward = false)
+        runCurrent()
+
+        val view = vm.historyView.value.shouldNotBeNull()
+        view.day.date shouldBe earlierDay
+        view.stats shouldBe true
+        view.statsFlight.shouldNotBeNull().cursorInRange shouldBe true
+    }
+
+    @Test
+    fun `without a highlighted aircraft Stats is not offered and can't be turned on`() = historyTest {
+        offering()
+        flyClimbing("CCCCCC")
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        vm.onMapTapped()
+
+        val cleared = vm.historyView.value.shouldNotBeNull()
+        cleared.hex shouldBe null
+        cleared.statsOffered shouldBe false
+
+        vm.toggleHistoryStats()
+        vm.onAircraftTapped("CCCCCC")
+
+        val view = vm.historyView.value.shouldNotBeNull()
+        view.hex shouldBe "CCCCCC"
+        view.stats shouldBe false
+        view.statsFlight shouldBe null
+    }
+
+    // Stats: the hours a flight runs into
+
+    private val midnight: Long get() = newestDay.atStartOfDay(zone).toInstant().toEpochMilli()
+
+    private val takeOff: Long get() = midnight - 3 * MINUTE
+
+    /** Points a minute apart from 23:55 before [newestDay] through 00:02. */
+    private fun flyOverMidnight(hex: String) = listOf(5L, 2L, 0L).forEach { server.fly(hex, midnight - it * MINUTE) }
+
+    /** [answer]'s points before [takeOff] on the ground, from it on airborne and climbing 500 ft a minute. */
+    private fun takingOff(answer: (HistoryTracksRequest) -> HistoryTracksResponse = server::answer) {
+        server.script = { request ->
+            val response = answer(request)
+            response.copy(
+                hours = response.hours.map { hour ->
+                    hour.copy(
+                        aircraft = hour.aircraft.map { aircraft ->
+                            aircraft.copy(
+                                segments = aircraft.segments.map { segment ->
+                                    segment.copy(
+                                        points = segment.points.map { point ->
+                                            if (point.observedAt < takeOff) {
+                                                point.copy(altitudeFeet = null, onGround = true)
+                                            } else {
+                                                point.copy(altitudeFeet = 1_000.0 + (point.observedAt - takeOff) / MINUTE * 500, onGround = false)
+                                            }
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+        }
+    }
+
+    /** The pins' history, opened at 13:00 on [newestDay] with the whole day loaded. */
+    private fun TestScope.pinnedHistory(vararg pins: String): NativeMapViewModel = viewModel().also { vm ->
+        vm.init()
+        pins.forEach { vm.onSidebarAircraftLongClicked(it) }
+        vm.openPinnedHistory()
+        runCurrent()
+    }
+
+    /** The page of the hour before [newestDay] for [id] alone. */
+    private fun HistoryTracksRequest.shouldBeHourBeforeFor(id: String) {
+        aircraftIds shouldBe listOf(id)
+        from shouldBe midnight - HOUR
+        until shouldBe midnight
+    }
+
+    @Test
+    fun `Stats loads the hour the highlighted pin's flight took off in the day before, for that pin alone`() = historyTest {
+        offering()
+        flyOverMidnight("AAAAAA")
+        flyOverMidnight("BBBBBB")
+        takingOff()
+        val vm = pinnedHistory("AAAAAA", "BBBBBB")
+        vm.onAircraftTapped("AAAAAA")
+        server.gated = true
+        val sent = server.requests.size
+
+        vm.toggleHistoryStats()
+        runCurrent()
+
+        server.requests.drop(sent).single().shouldBeHourBeforeFor("aaaaaa")
+        vm.historyView.value.shouldNotBeNull().let {
+            it.hex shouldBe "AAAAAA"
+            it.statsFlight.shouldNotBeNull().cursorInRange shouldBe false
+            it.statsTakeOff shouldBe StatsEnd.Loading
+            it.statsPending shouldBe true
+        }
+
+        // The same hour, now for the other pin
+        vm.onAircraftTapped("BBBBBB")
+        runCurrent()
+
+        server.requests.drop(sent + 1).single().shouldBeHourBeforeFor("bbbbbb")
+        vm.historyView.value.shouldNotBeNull().let {
+            it.hex shouldBe "BBBBBB"
+            it.statsTakeOff shouldBe StatsEnd.Loading
+        }
+
+        server.permit()
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.statsTakeOff shouldBe StatsEnd.Seen(takeOff)
+            it.statsLanding shouldBe StatsEnd.NotSeen
+            it.statsPending shouldBe false
+        }
+
+        vm.onAircraftTapped("AAAAAA")
+        runCurrent()
+
+        server.requests.drop(sent + 2).single().shouldBeHourBeforeFor("aaaaaa")
+
+        vm.toggleHistoryStats()
+        runCurrent()
+        server.permit()
+        runCurrent()
+
+        server.requests.size shouldBe sent + 3
+        vm.historyView.value.shouldNotBeNull().let {
+            it.hex shouldBe "AAAAAA"
+            it.statsTakeOff shouldBe null
+            // Its answer, no longer asked for, isn't taken in
+            it.timeline.shouldNotBeNull().flights.flights.single().takeOff shouldBe HistoryFlights.FlightEnd.Cut(midnight - HOUR)
+        }
+    }
+
+    @Test
+    fun `a flight's hour that failed to load shows its take-off not loaded, and Retry loads it`() = historyTest {
+        offering()
+        flyOverMidnight("AAAAAA")
+        flyOverMidnight("BBBBBB")
+        var failing = true
+        takingOff { request ->
+            if (failing && request.from == midnight - HOUR) throw IOException("offline")
+            server.answer(request)
+        }
+        val vm = pinnedHistory("AAAAAA", "BBBBBB")
+        vm.onAircraftTapped("AAAAAA")
+
+        vm.toggleHistoryStats()
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = true)
+            it.statsPending shouldBe false
+            it.showRetry shouldBe true
+        }
+
+        failing = false
+        vm.retryHistory()
+        runCurrent()
+
+        server.requests.filter { it.from == midnight - HOUR }.also { it.size shouldBe 2 }.forEach { it.shouldBeHourBeforeFor("aaaaaa") }
+        vm.historyView.value.shouldNotBeNull().let {
+            it.statsTakeOff shouldBe StatsEnd.Seen(takeOff)
+            it.showRetry shouldBe false
+        }
+    }
+
+    @Test
+    fun `while the day loads and the cursor is away from the flight Stats asks for nothing yet`() = historyTest {
+        offering()
+        flyOverMidnight("AAAAAA")
+        takingOff { request ->
+            val start = request.cursor?.hour ?: request.from
+            val next = (start + HOUR).takeIf { it < request.until }?.let { HistoryTracksCursor(it) }
+            server.response(listOf(server.hour(start, request.aircraftIds)), next = next)
+        }
+        server.gated = true
+        val vm = pinnedHistory("AAAAAA")
+        // The cursor's hour, then the day's first, which has the flight
+        repeat(2) {
+            server.permit()
+            runCurrent()
+        }
+        vm.onAircraftTapped("AAAAAA")
+
+        vm.toggleHistoryStats()
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.hex shouldBe "AAAAAA"
+            it.statsFlight.shouldNotBeNull().cursorInRange shouldBe false
+            it.statsHours shouldBe emptySet()
+            it.statsTakeOff shouldBe StatsEnd.Loading
+        }
+        server.requests.none { it.from == midnight - HOUR } shouldBe true
+
+        server.open()
+        runCurrent()
+
+        server.requests.filter { it.from == midnight - HOUR }.single().shouldBeHourBeforeFor("aaaaaa")
+        vm.historyView.value.shouldNotBeNull().statsTakeOff shouldBe StatsEnd.Seen(takeOff)
     }
 
     // The map during the opening

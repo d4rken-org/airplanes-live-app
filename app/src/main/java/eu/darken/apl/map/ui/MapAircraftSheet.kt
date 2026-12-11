@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1215,17 +1216,40 @@ internal fun FollowToggle(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Surface(
+    ToggleChip(
         checked = follow,
+        compact = compact,
+        onToggle = onToggle,
+        icon = if (follow) Icons.TwoTone.CenterFocusStrong else Icons.TwoTone.CenterFocusWeak,
+        label = stringResource(R.string.map_control_follow),
+        compactDescription = stringResource(if (follow) R.string.map_control_unfollow else R.string.map_control_follow),
+        modifier = modifier,
+        enabled = enabled,
+    )
+}
+
+/** [compactDescription] stands in for [label], which [compact] drops. */
+@Composable
+internal fun ToggleChip(
+    checked: Boolean,
+    compact: Boolean,
+    onToggle: () -> Unit,
+    icon: ImageVector,
+    label: String,
+    compactDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Surface(
+        checked = checked,
         onCheckedChange = { onToggle() },
         enabled = enabled,
         shape = CircleShape,
-        color = if (follow) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (follow) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         shadowElevation = 4.dp,
         modifier = modifier,
     ) {
-        val label = stringResource(if (follow) R.string.map_control_unfollow else R.string.map_control_follow)
         Row(
             modifier = if (compact) {
                 Modifier.padding(8.dp)
@@ -1237,13 +1261,13 @@ internal fun FollowToggle(
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         ) {
             Icon(
-                if (follow) Icons.TwoTone.CenterFocusStrong else Icons.TwoTone.CenterFocusWeak,
-                contentDescription = if (compact) label else null,
+                icon,
+                contentDescription = if (compact) compactDescription else null,
                 modifier = Modifier.size(20.dp),
             )
             if (!compact) {
                 Text(
-                    text = stringResource(R.string.map_control_follow),
+                    text = label,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
