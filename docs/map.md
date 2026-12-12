@@ -83,7 +83,7 @@ The map's base style is set in **Settings** › **Map** › **Map style**. **Aut
 
 With aircraft pinned, the selected aircraft's button reads **History +N pinned** and replays the pinned aircraft along with it. With nothing selected, **History of N pinned** on the map replays just the pinned ones. The selected aircraft starts highlighted. Tap another aircraft to highlight it instead, or tap the map to clear the highlight. With nothing highlighted, every trail shows its altitude colours; with one highlighted, the other trails turn grey. History opened from an alert or an aircraft watch's hour shows only that aircraft.
 
-History loads hour by hour. Parts of the day still loading show hatched on the timeline, and a retry button appears when loading fails. With very many aircraft the trails are simplified and the replay says "Tracks simplified, too many to draw in full".
+History loads hour by hour. Parts of the day still loading show hatched on the timeline, and a retry button appears when loading fails. With very many aircraft the trails are simplified and a **Simplified tracks** chip shows below the date bar. Tap a chip to see what it means.
 
 With an aircraft highlighted, **Stats** beside **Follow** shows graphs of its altitude and speed over the flight at the replay time in its details, and the timeline dims the rest of the day. Tap or drag a graph to move the replay; gaps in reception break the lines, and unknown altitudes show hatched. Swipe the details up for **This flight**: **Took off**, **Landed**, **Airborne**, **Distance flown**, **Highest** and **Fastest**, with "Not seen" for a take-off or landing that wasn't received. A location watch's area replay has no **Stats**.
 

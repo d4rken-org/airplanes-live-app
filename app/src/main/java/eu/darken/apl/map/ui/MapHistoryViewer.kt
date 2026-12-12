@@ -8,11 +8,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -20,20 +22,28 @@ import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.twotone.ShowChart
 import androidx.compose.material.icons.twotone.Close
+import androidx.compose.material.icons.twotone.Flight
+import androidx.compose.material.icons.twotone.Grain
 import androidx.compose.material.icons.twotone.Pause
 import androidx.compose.material.icons.twotone.PlayArrow
 import androidx.compose.material.icons.twotone.Refresh
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -51,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +73,8 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
 import eu.darken.apl.common.time.bestDateTimeFormatter
@@ -159,25 +173,108 @@ internal fun HistoryScrubber(
             onToggleStats = onToggleStats,
             onRetry = onRetry,
         )
-        if (view.airborneOnly) HistoryBarNote(stringResource(R.string.map_history_airborne_only))
-        if (view.reducedDetail) HistoryBarNote(stringResource(R.string.map_history_reduced_detail))
         HistoryDayTimeline(view = view, statsFlight = statsFlight, onSeek = onSeek)
     }
 }
 
+internal enum class ReplayNote { AIRBORNE_ONLY, SIMPLIFIED }
+
+internal val ReplayNote.explanationRes: Int
+    get() = when (this) {
+        ReplayNote.AIRBORNE_ONLY -> R.string.map_history_airborne_only_explanation
+        ReplayNote.SIMPLIFIED -> R.string.map_history_simplified_tracks_explanation
+    }
+
+/** What the replay leaves out or draws simplified; a tap asks for the explanation. */
 @Composable
-private fun HistoryBarNote(text: String) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 4.dp,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
+internal fun HistoryNoteChips(
+    view: NativeMapViewModel.HistoryView,
+    onInfo: (ReplayNote) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!view.airborneOnly && !view.reducedDetail) return
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        FlowRow(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (view.airborneOnly) HistoryNoteChip(ReplayNote.AIRBORNE_ONLY, onInfo)
+            if (view.reducedDetail) HistoryNoteChip(ReplayNote.SIMPLIFIED, onInfo)
+        }
+    }
+}
+
+@Composable
+private fun HistoryNoteChip(note: ReplayNote, onInfo: (ReplayNote) -> Unit) {
+    val (label, icon) = when (note) {
+        ReplayNote.AIRBORNE_ONLY -> R.string.map_history_airborne_only to Icons.TwoTone.Flight
+        ReplayNote.SIMPLIFIED -> R.string.map_history_simplified_tracks to Icons.TwoTone.Grain
+    }
+    val explanationText = stringResource(note.explanationRes)
+    AssistChip(
+        onClick = { onInfo(note) },
+        label = { Text(stringResource(label)) },
+        modifier = Modifier.semantics { contentDescription = explanationText },
+        leadingIcon = {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize))
+        },
+        colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = AssistChipDefaults.assistChipElevation(elevation = 3.dp),
+    )
+}
+
+/** e.g. rowTop 100, rowHeight 40, gap 8: scrubberTop 148 shows, 147 hides, null shows. */
+internal fun historyNotesShown(rowTop: Int, rowHeight: Int, scrubberTop: Int?, gap: Int): Boolean =
+    scrubberTop == null || scrubberTop >= rowTop + rowHeight + gap
+
+/** The date bar with the replay's notes 8dp below it; the notes give way where they would come near the scrubber. */
+@Composable
+internal fun HistoryTopOverlay(
+    view: NativeMapViewModel.HistoryView,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+    onNoteInfo: (ReplayNote) -> Unit,
+    /** The scrubber's top in this overlay's coordinates, px; null while it is not measured. Read during layout. */
+    scrubberTop: () -> Int?,
+    /** In this overlay's coordinates, px: the date bar's bottom, and the shown chip row's bottom or 0. */
+    onLayout: (dateBarBottom: Int, notesBottom: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // An unplaced row stays in the semantics tree, TalkBack could still reach hidden chips
+    var notesHidden by remember { mutableStateOf(false) }
+    Layout(
+        contents = listOf(
+            { HistoryDateBar(view, onPrevious, onNext, onClose, Modifier.widthIn(max = 420.dp)) },
+            {
+                HistoryNoteChips(
+                    view = view,
+                    onInfo = onNoteInfo,
+                    modifier = if (notesHidden) Modifier.clearAndSetSemantics {} else Modifier,
+                )
+            },
+        ),
+        modifier = modifier,
+    ) { (dateBarMeasurables, notesMeasurables), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val dateBar = dateBarMeasurables.single().measure(loose)
+        // Measured even while hidden: a row that gets shorter must be able to come back without the scrubber moving
+        val notes = notesMeasurables.singleOrNull()?.measure(loose)
+        val gap = 8.dp.roundToPx()
+        val rowTop = dateBar.height + gap
+        val rowHeight = notes?.height ?: 0
+        // Decided with this pass's row height, so a chip that appears near the scrubber is never drawn for a frame
+        val shown = rowHeight > 0 && historyNotesShown(rowTop, rowHeight, scrubberTop(), gap)
+        val notesBottom = if (shown) rowTop + rowHeight else 0
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(dateBar.width, notes?.width ?: 0)
+        val height = if (shown) notesBottom else dateBar.height
+        layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
+            dateBar.placeRelative(0, 0)
+            if (shown) notes?.placeRelative(0, rowTop)
+            notesHidden = !shown
+            onLayout(dateBar.height, notesBottom)
+        }
     }
 }
 

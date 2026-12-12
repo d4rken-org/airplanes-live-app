@@ -847,8 +847,10 @@
     <string name="map_history_stats_outside">Fuori da questo volo</string>
     <string name="map_history_stats_no_flight">Nessun volo in questo giorno</string>
     <string name="map_history_buffering">Caricamento di questa parte della cronologia</string>
-    <string name="map_history_reduced_detail">Tracce semplificate, troppe per mostrarle per intero</string>
     <string name="map_history_airborne_only">Solo aeromobili in volo</string>
+    <string name="map_history_airborne_only_explanation">La riproduzione di un’osservazione per posizione esclude gli aeromobili a terra.</string>
+    <string name="map_history_simplified_tracks">Tracce semplificate</string>
+    <string name="map_history_simplified_tracks_explanation">Troppe tracce per mostrarle per intero, quindi gli altri aeromobili sono disegnati in modo semplificato.</string>
     <string name="map_history_full_flight_action">Volo completo</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>

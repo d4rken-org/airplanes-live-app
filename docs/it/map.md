@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: cfdc91a293ad1682
+source_hash: 6548e6a675ca790e
 ---
 # Mappa
 {: #map }
@@ -84,7 +84,7 @@ Lo stile di base della mappa si imposta in **Impostazioni** › **Mappa** › **
 
 Con aeromobili fissati, il pulsante dell’aeromobile selezionato mostra **Cronologia +N fissati** e riproduce gli aeromobili fissati insieme a esso. Senza selezione, **Cronologia dei N fissati** sulla mappa riproduce solo quelli fissati. L’aeromobile selezionato parte evidenziato. Tocca un altro aeromobile per evidenziarlo al suo posto, oppure tocca la mappa per togliere l’evidenziazione. Senza evidenziazione ogni traccia mostra i suoi colori dell’altitudine; con un aeromobile evidenziato, le altre tracce diventano grigie. La cronologia aperta da un avviso o da un’ora di un’osservazione di aeromobile mostra solo quell’aeromobile.
 
-La cronologia si carica ora per ora. Le parti del giorno ancora in caricamento appaiono con un tratteggio obliquo sulla linea del tempo, e se il caricamento non riesce compare un pulsante per riprovare. Con moltissimi aeromobili le tracce vengono semplificate e la riproduzione mostra "Tracce semplificate, troppe per mostrarle per intero".
+La cronologia si carica ora per ora. Le parti del giorno ancora in caricamento appaiono con un tratteggio obliquo sulla linea del tempo, e se il caricamento non riesce compare un pulsante per riprovare. Con moltissimi aeromobili le tracce vengono semplificate e sotto la barra della data compare un chip **Tracce semplificate**. Tocca un chip per vedere cosa significa.
 
 Con un aeromobile evidenziato, **Statistiche** accanto a **Segui** mostra nei suoi dettagli i grafici della sua altitudine e velocità lungo il volo al momento riprodotto, e la linea del tempo attenua il resto del giorno. Tocca o trascina un grafico per spostare la riproduzione; le interruzioni nella ricezione spezzano le linee e le altitudini sconosciute appaiono con un tratteggio obliquo. Scorri i dettagli verso l’alto per **Questo volo**: **Decollo**, **Atterraggio**, **Tempo di volo**, **Distanza percorsa**, **Quota max.** e **Velocità max.**, con "Non visto" per un decollo o un atterraggio non ricevuto. La riproduzione dell’area di un’osservazione per posizione non ha **Statistiche**.
 

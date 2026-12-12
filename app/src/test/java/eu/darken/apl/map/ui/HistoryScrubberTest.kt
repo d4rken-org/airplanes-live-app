@@ -70,6 +70,7 @@ class HistoryScrubberTest : BaseComposeTest() {
         terminal: Boolean = false,
         hex: String? = null,
         airborneOnly: Boolean = false,
+        reducedDetail: Boolean = false,
         statsOn: Boolean = false,
     ) = NativeMapViewModel.HistoryView(
         zone = utc,
@@ -93,6 +94,7 @@ class HistoryScrubberTest : BaseComposeTest() {
         timeline = timeline.takeIf { hex != null },
         aircraftDay = timeline.day(day.date).takeIf { hex != null },
         airborneOnly = airborneOnly,
+        reducedDetail = reducedDetail,
         statsOn = statsOn,
     )
 
@@ -176,6 +178,15 @@ class HistoryScrubberTest : BaseComposeTest() {
         setScrubber(view)
 
         composeRule.onNodeWithContentDescription(context.getString(R.string.map_history_retry)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `the replay's notes are not part of the scrubber`() {
+        setScrubber(view(airborneOnly = true, reducedDetail = true))
+
+        composeRule.onNodeWithText(context.getString(R.string.map_history_airborne_only)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.map_history_simplified_tracks)).assertDoesNotExist()
+        composeRule.onNodeWithText("Tracks simplified, too many to draw in full").assertDoesNotExist()
     }
 
     @Test

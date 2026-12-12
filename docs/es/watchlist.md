@@ -4,7 +4,7 @@ description: "Sigue aeronaves, vuelos, códigos squawk y áreas, y recibe una no
 permalink: /es/watchlist
 translation_key: watchlist
 lang: es
-source_hash: 96de82ce6d606e83
+source_hash: bd20c81cdb7b2595
 ---
 # Lista de seguimiento y alertas
 {: #watchlist }
@@ -74,7 +74,7 @@ Toca un seguimiento para ver:
 - **Máximo de aeronaves por hora, 30 días**: en los seguimientos de squawk y de ubicación, una columna por día con el máximo de aeronaves que contó el servidor en una hora de ese día. Encima del gráfico aparece la hora más activa de los 30 días.
 - **Área**: en los seguimientos de ubicación, el centro, el radio y el rango de altitud. Toca **Editar** para cambiarlos.
 
-En un seguimiento de ubicación, toca una hora en **Actividad, últimos 7 días** y luego **Mapa** en la tarjeta de la hora. El mapa se abre en pausa a esa hora y reproduce todas las aeronaves que volaron dentro del círculo del seguimiento. Pasa a los demás días de los últimos 7 días con **Día anterior** y **Día siguiente**. La reproducción indica "Solo aeronaves en vuelo": las aeronaves estacionadas en el área no se reproducen. Toca una aeronave para resaltarla y luego **Vuelo completo** muestra su vuelo entero, también fuera del círculo. Atrás vuelve a la reproducción del área en el mismo momento. La reproducción del área forma parte del plan Pro. Consulta [Gratis y Pro](/es/getting-started#free-and-pro).
+En un seguimiento de ubicación, toca una hora en **Actividad, últimos 7 días** y luego **Mapa** en la tarjeta de la hora. El mapa se abre en pausa a esa hora y reproduce todas las aeronaves que volaron dentro del círculo del seguimiento. Pasa a los demás días de los últimos 7 días con **Día anterior** y **Día siguiente**. Un chip **Solo aeronaves en vuelo** debajo de la barra de fecha te recuerda que las aeronaves estacionadas en el área no se reproducen. Toca una aeronave para resaltarla y luego **Vuelo completo** muestra su vuelo entero, también fuera del círculo. Atrás vuelve a la reproducción del área en el mismo momento. La reproducción del área forma parte del plan Pro. Consulta [Gratis y Pro](/es/getting-started#free-and-pro).
 
 El menú **Más** tiene **Editar nota**, **Editar área** para los seguimientos de ubicación y **Eliminar seguimiento**.
 

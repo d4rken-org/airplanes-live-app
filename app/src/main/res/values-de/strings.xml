@@ -843,8 +843,10 @@
     <string name="map_history_stats_outside">Außerhalb dieses Flugs</string>
     <string name="map_history_stats_no_flight">Kein Flug an diesem Tag</string>
     <string name="map_history_buffering">Dieser Teil des Verlaufs wird geladen</string>
-    <string name="map_history_reduced_detail">Spuren vereinfacht, zu viele für eine vollständige Darstellung</string>
     <string name="map_history_airborne_only">Nur Flugzeuge in der Luft</string>
+    <string name="map_history_airborne_only_explanation">Die Wiedergabe einer Standortbeobachtung lässt Flugzeuge am Boden weg.</string>
+    <string name="map_history_simplified_tracks">Vereinfachte Spuren</string>
+    <string name="map_history_simplified_tracks_explanation">Zu viele Spuren für eine vollständige Darstellung, daher werden die anderen Flugzeuge vereinfacht gezeichnet.</string>
     <string name="map_history_full_flight_action">Ganzer Flug</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
