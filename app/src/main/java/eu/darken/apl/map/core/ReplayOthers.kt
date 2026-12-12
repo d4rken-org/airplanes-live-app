@@ -11,9 +11,12 @@ import kotlin.math.ceil
  * its timeline or the day changes, and within it each UTC hour's lines and dots until what the hour holds changes, so
  * a page that adds an hour only builds that hour. Not thread safe.
  */
-class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
+class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT, private val lineLimit: Int = LINE_LIMIT) {
 
-    /** An edge, or a reception gap when [gap]; [id] is stable per aircraft, UTC hour of its start and index in that hour. */
+    /**
+     * Edges of one UTC hour that each start where the one before ended, in one band unless [Policy.oneColour], or a
+     * reception gap when [gap]; [id] is stable per aircraft, UTC hour of its start and index in that hour.
+     */
     class Line(
         val id: String,
         val hex: AircraftHex,
@@ -26,7 +29,7 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
 
     class Dot(val id: String, val hex: AircraftHex, val latitude: Double, val longitude: Double, val altitudeFeet: Double?)
 
-    /** What [hex] adds to the UTC [hour] starting then; the same instance as long as that hour's data and the step stay. */
+    /** What [hex] adds to the UTC [hour] starting then; the same instance as long as that hour's data and the policy stay. */
     class HourPart internal constructor(
         val hex: AircraftHex,
         val hour: Long,
@@ -35,12 +38,12 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
         val dots: List<Dot>,
     )
 
-    /** What [hex] adds to a day; the same instance as long as the aircraft's data and [step] stay. */
+    /** What [hex] adds to a day; the same instance as long as the aircraft's data and [policy] stay. */
     class Part internal constructor(
         val hex: AircraftHex,
         internal val timeline: HistoryTimeline,
         internal val date: LocalDate,
-        internal val step: Int,
+        internal val policy: Policy,
         /** Ascending by hour. */
         val hours: List<HourPart>,
     ) {
@@ -48,37 +51,46 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
         val dots: List<Dot> = hours.flatMap { it.dots }
     }
 
+    /**
+     * How a day's aircraft are drawn: every [step]-th point of each stretch and gap, and no sightings above 1. With
+     * [oneColour] a line runs on across band changes, coloured by the band most of its edges or pieces carry.
+     */
+    data class Policy(val step: Int, val oneColour: Boolean)
+
     /** With [reducedDetail] each stretch and gap keeps only some of its points, and no sightings are drawn. */
-    class Drawing(val date: LocalDate, val parts: List<Part>, val reducedDetail: Boolean)
+    class Drawing(val date: LocalDate, val parts: List<Part>, val policy: Policy) {
+        val reducedDetail: Boolean get() = policy.step > 1
+    }
 
     /** What an hour's lines and dots are made of: [edges] are the day's edges at step 1, else thinned [Piece]s. */
     internal data class HourKey(
-        val step: Int,
+        val policy: Policy,
         val edges: List<Any>,
         val gaps: List<TrailGap>,
         val sightings: List<TrailPoint>,
     )
 
     /** An edge of a thinned stretch, from one kept point to the next. */
-    private data class Piece(val from: TrailPoint, val to: TrailPoint, val start: Long, val bandFeet: Double?)
+    private data class Piece(val from: TrailPoint, val to: TrailPoint, val start: Long, val end: Long, val bandFeet: Double?)
 
     private val parts = HashMap<AircraftHex, Part>()
 
     fun build(tracks: Map<AircraftHex, HistoryTimeline>, date: LocalDate): Drawing {
-        val step = step(tracks.values, date, edgeLimit)
+        val policy = policy(tracks.values, date, edgeLimit, lineLimit)
         parts.keys.retainAll(tracks.keys)
         val built = tracks.map { (hex, timeline) ->
             val previous = parts[hex]
-            previous?.takeIf { it.timeline === timeline && it.date == date && it.step == step }
-                ?: partOf(hex, timeline, date, step, previous?.takeIf { it.date == date }).also { parts[hex] = it }
+            previous?.takeIf { it.timeline === timeline && it.date == date && it.policy == policy }
+                ?: partOf(hex, timeline, date, policy, previous?.takeIf { it.date == date }).also { parts[hex] = it }
         }
-        return Drawing(date, built, reducedDetail = step > 1)
+        return Drawing(date, built, policy)
     }
 
     /** Drops every kept part. */
     fun clear() = parts.clear()
 
-    private fun partOf(hex: AircraftHex, timeline: HistoryTimeline, date: LocalDate, step: Int, previous: Part?): Part {
+    private fun partOf(hex: AircraftHex, timeline: HistoryTimeline, date: LocalDate, policy: Policy, previous: Part?): Part {
+        val step = policy.step
         val day = timeline.day(date)
         val edges = LinkedHashMap<Long, MutableList<Any>>()
         if (step == 1) {
@@ -90,7 +102,13 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
                 var kept = 0
                 while (kept < n) {
                     val next = minOf(kept + step, n)
-                    val piece = Piece(stretch[kept].startPoint, stretch[next - 1].endPoint, stretch[kept].start, stretch[next - 1].bandFeet)
+                    val piece = Piece(
+                        from = stretch[kept].startPoint,
+                        to = stretch[next - 1].endPoint,
+                        start = stretch[kept].start,
+                        end = stretch[next - 1].end,
+                        bandFeet = stretch[next - 1].bandFeet,
+                    )
                     edges.getOrPut(ReplayLoad.hourOf(piece.start)) { ArrayList() }.add(piece)
                     kept = next
                 }
@@ -100,35 +118,49 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
         val sightings = if (step == 1) day.sightings.groupBy { ReplayLoad.hourOf(it.observedAt) } else emptyMap()
         val kept = previous?.hours?.associateBy { it.hour }.orEmpty()
         val hours = (edges.keys + gaps.keys + sightings.keys).sorted().map { hour ->
-            val key = HourKey(step, edges[hour].orEmpty(), gaps[hour].orEmpty(), sightings[hour].orEmpty())
+            val key = HourKey(policy, edges[hour].orEmpty(), gaps[hour].orEmpty(), sightings[hour].orEmpty())
             kept[hour]?.takeIf { it.key == key } ?: hourPartOf(hex, hour, key)
         }
-        return Part(hex, timeline, date, step, hours)
+        return Part(hex, timeline, date, policy, hours)
     }
 
     private fun hourPartOf(hex: AircraftHex, hour: Long, key: HourKey): HourPart {
         val ids = Ids(hex, hour)
-        val lines = ArrayList<Line>(key.edges.size + key.gaps.size)
-        fun edge(from: TrailPoint, to: TrailPoint, bandFeet: Double?) {
+        val oneColour = key.policy.oneColour
+        val lines = ArrayList<Line>()
+        val items = ArrayList<Any>()
+        fun flush() {
+            if (items.isEmpty()) return
+            val latitudes = DoubleArray(items.size + 1)
+            val longitudes = DoubleArray(items.size + 1)
+            val first = fromOf(items[0])
+            latitudes[0] = first.latitude
+            longitudes[0] = first.longitude
+            items.forEachIndexed { index, item ->
+                val to = toOf(item)
+                latitudes[index + 1] = to.latitude
+                longitudes[index + 1] = to.longitude
+            }
             lines.add(
                 Line(
                     id = ids.next(KIND_EDGE),
                     hex = hex,
-                    bandFeet = bandFeet,
+                    bandFeet = if (oneColour) mostCommonBand(items) else bandOf(items[0]),
                     gap = false,
-                    latitudes = doubleArrayOf(from.latitude, to.latitude),
-                    longitudes = doubleArrayOf(from.longitude, to.longitude),
+                    latitudes = latitudes,
+                    longitudes = longitudes,
                 )
             )
+            items.clear()
         }
         key.edges.forEach { item ->
-            when (item) {
-                is HistoryTimeline.Edge -> edge(item.startPoint, item.endPoint, item.bandFeet)
-                is Piece -> edge(item.from, item.to, item.bandFeet)
-            }
+            val last = items.lastOrNull()
+            if (last != null && !continues(endOf(last), bandOf(last), startOf(item), bandOf(item), oneColour)) flush()
+            items.add(item)
         }
+        flush()
         key.gaps.forEach { gap ->
-            val path = thinned(gap.path(), key.step)
+            val path = thinned(gap.path(), key.policy.step)
             lines.add(
                 Line(
                     id = ids.next(KIND_GAP),
@@ -159,9 +191,20 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
         /** Features of a day (edges, sightings and gap points) above which the others are thinned; tuned on devices. */
         const val EDGE_LIMIT = 60_000
 
+        /** Lines of a day at full detail above which each line keeps one colour, see [Policy.oneColour]. */
+        const val LINE_LIMIT = 6_000
+
         private const val KIND_EDGE = "e"
         private const val KIND_GAP = "g"
         private const val KIND_DOT = "d"
+
+        /** How the others of [timelines] are drawn on [date], see [step] and [lineCount]. Counted before anything is built. */
+        fun policy(
+            timelines: Collection<HistoryTimeline>,
+            date: LocalDate,
+            edgeLimit: Int = EDGE_LIMIT,
+            lineLimit: Int = LINE_LIMIT,
+        ): Policy = Policy(step = step(timelines, date, edgeLimit), oneColour = lineCount(timelines, date, lineLimit) > lineLimit)
 
         /**
          * Every how many points of a stretch or gap are drawn: 1 while the edges, sightings and gap points of all
@@ -174,6 +217,84 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT) {
                 day.edges.size.toLong() + day.sightings.size + day.gaps.sumOf { it.pathSize().toLong() }
             }
             return if (features <= limit) 1 else ceil(features.toDouble() / limit).toInt()
+        }
+
+        /**
+         * The lines [build] makes of [timelines] on [date] at step 1 and without [Policy.oneColour]. Counting stops
+         * once it is above [limit], so a larger count only means more than [limit].
+         */
+        internal fun lineCount(timelines: Collection<HistoryTimeline>, date: LocalDate, limit: Int = Int.MAX_VALUE): Int {
+            var count = 0
+            for (timeline in timelines) {
+                val day = timeline.day(date)
+                count += day.gaps.size
+                var last: HistoryTimeline.Edge? = null
+                var lastBand: Double? = null
+                for (edge in day.edges) {
+                    if (count > limit) return count
+                    val band = edge.bandFeet
+                    val joins = last != null &&
+                        ReplayLoad.hourOf(last.start) == ReplayLoad.hourOf(edge.start) &&
+                        continues(last.end, lastBand, edge.start, band, oneColour = false)
+                    if (!joins) count++
+                    last = edge
+                    lastBand = band
+                }
+                if (count > limit) return count
+            }
+            return count
+        }
+
+        /** Whether an edge or piece from [start] in [band] runs on from one that ended at [end] in [lastBand]. */
+        private fun continues(end: Long, lastBand: Double?, start: Long, band: Double?, oneColour: Boolean) =
+            start == end && (oneColour || band == lastBand)
+
+        /** Of a run's edges or pieces, the band most of them carry; on a tie the one that came first. */
+        private fun mostCommonBand(items: List<Any>): Double? {
+            val counts = LinkedHashMap<Double?, Int>()
+            items.forEach { item ->
+                val band = bandOf(item)
+                counts[band] = (counts[band] ?: 0) + 1
+            }
+            var best: Double? = null
+            var bestCount = 0
+            for ((band, count) in counts) {
+                if (count > bestCount) {
+                    best = band
+                    bestCount = count
+                }
+            }
+            return best
+        }
+
+        private fun startOf(item: Any): Long = when (item) {
+            is HistoryTimeline.Edge -> item.start
+            is Piece -> item.start
+            else -> error("Not an edge: $item")
+        }
+
+        private fun endOf(item: Any): Long = when (item) {
+            is HistoryTimeline.Edge -> item.end
+            is Piece -> item.end
+            else -> error("Not an edge: $item")
+        }
+
+        private fun bandOf(item: Any): Double? = when (item) {
+            is HistoryTimeline.Edge -> item.bandFeet
+            is Piece -> item.bandFeet
+            else -> error("Not an edge: $item")
+        }
+
+        private fun fromOf(item: Any): TrailPoint = when (item) {
+            is HistoryTimeline.Edge -> item.startPoint
+            is Piece -> item.from
+            else -> error("Not an edge: $item")
+        }
+
+        private fun toOf(item: Any): TrailPoint = when (item) {
+            is HistoryTimeline.Edge -> item.endPoint
+            is Piece -> item.to
+            else -> error("Not an edge: $item")
         }
 
         /** Every [step]-th of [path], its ends always. */

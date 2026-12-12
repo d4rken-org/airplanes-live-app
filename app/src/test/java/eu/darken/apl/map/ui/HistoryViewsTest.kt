@@ -112,6 +112,32 @@ class HistoryViewsTest : BaseTest() {
         HistoryViews(days, utc).of(state, snapshot(null)).airborneOnly shouldBe false
     }
 
+    /** [count] edges from midnight, one every [intervalMs], each in the band [altitudeOf] gives its end. */
+    private fun dense(count: Int, intervalMs: Long, altitudeOf: (Int) -> Double) = HistoryTimeline(
+        AircraftHistoryTracks.Track(
+            (0..count).map { TrailPoint(50.0, 8.0, altitudeOf(it), day.start + it * intervalMs) },
+            300_000L,
+            day.start,
+            day.end,
+        ),
+        utc,
+    )
+
+    private fun crowd(timeline: HistoryTimeline) = ReplaySnapshot(mapOf("CCCCCC" to timeline), load, null, version = 1)
+
+    @Test
+    fun `reduced detail follows the shown aircraft above the line or edge limit`() {
+        val views = HistoryViews(days, utc)
+
+        // Below the edge limit, but every edge changes band: more lines than the line limit
+        views.of(state, crowd(dense(6_001, 10_000L) { if (it % 2 == 0) 1_000.0 else 5_000.0 })).reducedDetail shouldBe true
+
+        views.of(state, snapshot(null)).reducedDetail shouldBe false
+
+        // One band, but more edges than the edge limit
+        views.of(state, crowd(dense(60_001, 1_000L) { 35_000.0 })).reducedDetail shouldBe true
+    }
+
     // Stats: the flight's ends
 
     private val hour = ReplayLoad.HOUR_MS

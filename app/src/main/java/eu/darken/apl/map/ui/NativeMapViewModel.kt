@@ -2482,7 +2482,7 @@ class NativeMapViewModel @Inject constructor(
         /** Playback waits at the cursor for an hour to load. */
         val buffering: Boolean = false,
         val aircraftCount: Int = 0,
-        /** The map draws the aircraft besides the highlighted one with fewer points, see [ReplayOthers]. */
+        /** The map draws the aircraft besides the highlighted one with fewer points or colours, see [ReplayOthers.Policy]. */
         val reducedDetail: Boolean = false,
         /** A problem holds all of the session's loading, and asking again may clear it. */
         val retryable: Boolean = false,
