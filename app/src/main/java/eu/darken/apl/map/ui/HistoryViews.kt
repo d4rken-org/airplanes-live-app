@@ -47,7 +47,8 @@ internal class HistoryViews(
         val day = ReplayDay.of(state.day, zone)
         if (snapshot.tracks !== tracks || snapshot.load !== load || snapshot.hours !== hours || day != this.day) {
             if (snapshot.tracks !== tracks || day != this.day) {
-                reducedDetail = ReplayOthers.step(snapshot.tracks.values, day.date) > 1
+                val policy = ReplayOthers.policy(snapshot.tracks.values, day.date)
+                reducedDetail = policy.step > 1 || policy.oneColour
             }
             tracks = snapshot.tracks
             load = snapshot.load
