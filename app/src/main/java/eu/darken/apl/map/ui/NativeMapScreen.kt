@@ -211,6 +211,25 @@ fun NativeMapScreenHost(
     val density = LocalDensity.current
     val controller = remember { NativeMapController() }
     val historyLayout = remember { HistoryLayout() }
+    val noteExplanations = remember {
+        ReplayNoteExplanations { text -> scope.launch { snackbarHostState.showSnackbar(text) } }
+    }
+    // A set and not the view, so the playback's steps don't run the effect below
+    val shownReplayNotes by remember {
+        derivedStateOf<Set<ReplayNote>> {
+            val view = historyView.value
+            if (view == null || historyLayout.notesBottom == 0) {
+                emptySet()
+            } else {
+                buildSet {
+                    if (view.airborneOnly) add(ReplayNote.AIRBORNE_ONLY)
+                    if (view.reducedDetail) add(ReplayNote.SIMPLIFIED)
+                }
+            }
+        }
+    }
+    // An explanation for a chip that is gone would describe nothing on screen
+    LaunchedEffect(shownReplayNotes) { noteExplanations.keepOnly(shownReplayNotes) }
     val currentLayoutDirection by rememberUpdatedState(LocalLayoutDirection.current)
     // Set below with what the screen shows
     val sheetRefusesHidden = remember { mutableStateOf(false) }
@@ -980,12 +999,9 @@ fun NativeMapScreenHost(
                         stats = statsSheetShown,
                     ),
                     snackbarHost = {
-                        // Snackbars appear above the resting sheet, clear of the floating actions or the history
-                        val lift = if (sheetState.currentValue == SheetValue.PartiallyExpanded) {
-                            val actionsSpace = if (showFloatingActions) floatingRowHeight + with(density) { 8.dp.roundToPx() } else 0
-                            with(density) { (actionsSpace + historyBarSpace).toDp() }
-                        } else {
-                            0.dp
+                        val actionsSpace = if (showFloatingActions) floatingRowHeight + with(density) { 8.dp.roundToPx() } else 0
+                        val lift = with(density) {
+                            snackbarLiftPx(sheetState.currentValue, inHistory, actionsSpace, historyBarSpace).toDp()
                         }
                         SnackbarHost(snackbarHostState, modifier = Modifier.padding(bottom = lift + with(density) { areaCoveredPx.toDp() }))
                     },
@@ -1045,6 +1061,7 @@ fun NativeMapScreenHost(
                         var mapSize by remember { mutableStateOf(IntSize.Zero) }
                         val layoutDirection = LocalLayoutDirection.current
                         val insetTopPx = overlayInsets.getTop(density)
+                        val insetBottomPx = overlayInsets.getBottom(density)
                         val insetEndPx = if (layoutDirection == LayoutDirection.Ltr) {
                             overlayInsets.getRight(density, layoutDirection)
                         } else {
@@ -1094,19 +1111,40 @@ fun NativeMapScreenHost(
                             // 0 while no chip shows
                             var chipsHeightPx by remember { mutableIntStateOf(0) }
                             HistoryShown(historyView) { history ->
-                                HistoryDateBar(
+                                val overlayPlacement = remember { HistoryOverlayPlacement(historyLayout) }
+                                DisposableEffect(Unit) {
+                                    onDispose {
+                                        historyLayout.notesBottom = 0
+                                        noteExplanations.clear()
+                                    }
+                                }
+                                HistoryTopOverlay(
                                     view = history,
                                     onPrevious = { vm.showHistoryDay(forward = false) },
                                     onNext = { vm.showHistoryDay(forward = true) },
                                     onClose = { vm.closeHistory() },
+                                    onNoteInfo = { note -> noteExplanations.show(note, context.getString(note.explanationRes)) },
+                                    // Read while the overlay measures, so the sheet's offset of this frame decides
+                                    scrubberTop = {
+                                        val top = overlayPlacement.top
+                                        val sheetOffset = runCatching { sheetState.requireOffset() }.getOrNull()
+                                        val height = historyLayout.scrubberHeight
+                                        if (top == null || sheetOffset == null || height == 0) {
+                                            null
+                                        } else {
+                                            // As the scrubber below is offset, inside the overlays' bottom inset
+                                            val bottom = sheetOffset - floatingActionsSpace -
+                                                    with(density) { 8.dp.roundToPx() } - insetBottomPx
+                                            bottom.roundToInt() - height - top
+                                        }
+                                    },
+                                    onLayout = overlayPlacement::onLayout,
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
                                         .padding(start = 16.dp, top = 16.dp, end = 16.dp + MapControlRailWidth + 8.dp)
-                                        .widthIn(max = 420.dp)
-                                        .onGloballyPositioned { bar ->
+                                        .onGloballyPositioned { overlay ->
                                             val map = historyLayout.map?.takeIf { it.isAttached } ?: return@onGloballyPositioned
-                                            historyLayout.dateBarBottom =
-                                                map.localPositionOf(bar, Offset(0f, bar.size.height.toFloat())).y.roundToInt()
+                                            overlayPlacement.onPositioned(map.localPositionOf(overlay, Offset.Zero).y.roundToInt())
                                         },
                                 )
                             }
@@ -1206,14 +1244,14 @@ fun NativeMapScreenHost(
                                 }
                             }
 
-                            val dateBarBottom = historyLayout.dateBarBottom
-                            val creditTop = with(density) {
-                                when {
-                                    inHistory && dateBarBottom > 0 -> (dateBarBottom - insetTopPx).toDp() + 8.dp
-                                    !inHistory && chipsHeightPx > 0 -> 16.dp + chipsHeightPx.toDp() + 8.dp
-                                    else -> 16.dp
-                                }
-                            }
+                            val creditTop = mapCreditTop(
+                                inHistory = inHistory,
+                                dateBarBottomPx = historyLayout.dateBarBottom,
+                                notesBottomPx = historyLayout.notesBottom,
+                                insetTopPx = insetTopPx,
+                                liveChipsHeightPx = chipsHeightPx,
+                                density = density,
+                            )
                             val creditDarkStyle = when (current?.style) {
                                 NativeMapStyle.DARK, NativeMapStyle.FIORD -> true
                                 NativeMapStyle.POSITRON, NativeMapStyle.LIBERTY, NativeMapStyle.BRIGHT -> false
@@ -1456,6 +1494,35 @@ internal fun mapCreditRoom(statusRoom: Dp, creditTop: Dp, statusHeight: Dp): Dp 
     return (bottom - 8.dp - creditTop).coerceAtLeast(0.dp)
 }
 
+/**
+ * The map credit's top, measured from the overlays' top ([insetTopPx] below the map's): 8dp below the history's
+ * replay notes, or its date bar without them, both in map px. On the live map below its filter chips.
+ */
+internal fun mapCreditTop(
+    inHistory: Boolean,
+    dateBarBottomPx: Int,
+    notesBottomPx: Int,
+    insetTopPx: Int,
+    liveChipsHeightPx: Int,
+    density: Density,
+): Dp = with(density) {
+    when {
+        inHistory && dateBarBottomPx > 0 -> (max(dateBarBottomPx, notesBottomPx) - insetTopPx).toDp() + 8.dp
+        !inHistory && liveChipsHeightPx > 0 -> 16.dp + liveChipsHeightPx.toDp() + 8.dp
+        else -> 16.dp
+    }
+}
+
+/**
+ * How far snackbars rise above their place at the bottom: above the resting sheet, clear of the floating actions or
+ * the history's scrubber. A replay without a sheet keeps its scrubber at the bottom, they stay above it.
+ */
+internal fun snackbarLiftPx(sheet: SheetValue, inHistory: Boolean, actionsSpace: Int, historyBarSpace: Int): Int = when {
+    sheet == SheetValue.PartiallyExpanded -> actionsSpace + historyBarSpace
+    sheet == SheetValue.Hidden && inHistory -> historyBarSpace
+    else -> 0
+}
+
 /** The name of the level whose barbs [wind] shows at [mapLibreZoom]; null without [wind] or levels. */
 internal fun windLevelName(wind: NativeMapViewModel.WindInfo?, mapLibreZoom: Double, surfaceName: String): String? {
     if (wind == null) return null
@@ -1520,6 +1587,9 @@ private data class ScreenState(
  */
 private class HistoryLayout {
     var dateBarBottom by mutableIntStateOf(0)
+
+    /** The shown replay notes' bottom, 0 while none show. */
+    var notesBottom by mutableIntStateOf(0)
     var scrubberHeight by mutableIntStateOf(0)
     var coveredBottom = 0
 
@@ -1532,23 +1602,75 @@ private class HistoryLayout {
 
     val ready: Boolean get() = dateBarBottom > 0 && scrubberHeight > 0
 
-    /** The rail sits at the end, which is the left in right-to-left layouts; the map's padding is not mirrored. */
-    fun padding(density: Density, direction: LayoutDirection): NativeMapController.Padding {
-        val margin = with(density) { 16.dp.roundToPx() }
-        val top = dateBarBottom + margin
-        val minRoom = with(density) { 96.dp.roundToPx() }
-        // Too little room left above an expanded Stats sheet: where it rests. Then still too little: centred on the
-        // whole map is better than squeezed
-        val bottom = listOf(coveredBottom, restingCoveredBottom)
-            .map { it + margin }
-            .firstOrNull { mapHeight - top - it >= minRoom }
-            ?: return NativeMapController.Padding(margin)
-        val end = coveredEnd + margin
-        return if (direction == LayoutDirection.Rtl) {
-            NativeMapController.Padding(left = end, top = top, right = margin, bottom = bottom)
-        } else {
-            NativeMapController.Padding(left = margin, top = top, right = end, bottom = bottom)
-        }
+    fun padding(density: Density, direction: LayoutDirection): NativeMapController.Padding = historyFitPadding(
+        dateBarBottom = dateBarBottom,
+        notesBottom = notesBottom,
+        coveredBottom = coveredBottom,
+        restingCoveredBottom = restingCoveredBottom,
+        coveredEnd = coveredEnd,
+        mapHeight = mapHeight,
+        margin = with(density) { 16.dp.roundToPx() },
+        minRoom = with(density) { 96.dp.roundToPx() },
+        rtl = direction == LayoutDirection.Rtl,
+    )
+}
+
+/**
+ * The padding a replay's day is fitted within, px: below the date bar and its notes, above what covers the map's
+ * bottom, clear of the rail at the end. The rail's end is the left in right-to-left layouts; the map's padding is not
+ * mirrored.
+ */
+internal fun historyFitPadding(
+    dateBarBottom: Int,
+    notesBottom: Int,
+    coveredBottom: Int,
+    restingCoveredBottom: Int,
+    coveredEnd: Int,
+    mapHeight: Int,
+    margin: Int,
+    minRoom: Int,
+    rtl: Boolean,
+): NativeMapController.Padding {
+    val top = max(dateBarBottom, notesBottom) + margin
+    // Too little room left above an expanded Stats sheet: where it rests. Then still too little: centred on the
+    // whole map is better than squeezed
+    val bottom = listOf(coveredBottom, restingCoveredBottom)
+        .map { it + margin }
+        .firstOrNull { mapHeight - top - it >= minRoom }
+        ?: return NativeMapController.Padding(margin)
+    val end = coveredEnd + margin
+    return if (rtl) {
+        NativeMapController.Padding(left = end, top = top, right = margin, bottom = bottom)
+    } else {
+        NativeMapController.Padding(left = margin, top = top, right = end, bottom = bottom)
+    }
+}
+
+/** Where the history's top overlay sits in the map, and the map px of the bottoms from its latest layout pass. */
+private class HistoryOverlayPlacement(private val layout: HistoryLayout) {
+    /** The overlay's top in the map, px; null until it was positioned. */
+    var top by mutableStateOf<Int?>(null)
+        private set
+    private var dateBarBottom = 0
+    private var notesBottom = 0
+
+    /** In the overlay's own coordinates, see [HistoryTopOverlay]. */
+    fun onLayout(dateBarBottom: Int, notesBottom: Int) {
+        this.dateBarBottom = dateBarBottom
+        this.notesBottom = notesBottom
+        publish()
+    }
+
+    fun onPositioned(top: Int) {
+        this.top = top
+        publish()
+    }
+
+    // Every layout pass repeats its values, the states ignore writes of the value they hold
+    private fun publish() {
+        val top = top ?: return
+        layout.dateBarBottom = top + dateBarBottom
+        layout.notesBottom = if (notesBottom > 0) top + notesBottom else 0
     }
 }
 

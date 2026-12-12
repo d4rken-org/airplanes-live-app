@@ -912,8 +912,10 @@
     <string name="map_history_stats_outside">Вне этого полёта</string>
     <string name="map_history_stats_no_flight">В этот день полётов нет</string>
     <string name="map_history_buffering">Загрузка этой части истории</string>
-    <string name="map_history_reduced_detail">Треки упрощены, их слишком много для полной отрисовки</string>
     <string name="map_history_airborne_only">Только воздушные суда в полёте</string>
+    <string name="map_history_airborne_only_explanation">При воспроизведении наблюдения за местоположением воздушные суда на земле не показываются.</string>
+    <string name="map_history_simplified_tracks">Упрощённые треки</string>
+    <string name="map_history_simplified_tracks_explanation">Треков слишком много для полной отрисовки, поэтому остальные воздушные суда нарисованы упрощённо.</string>
     <string name="map_history_full_flight_action">Весь полёт</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>

@@ -830,8 +830,10 @@
     <string name="map_history_stats_outside">Fuera de este vuelo</string>
     <string name="map_history_stats_no_flight">Ningún vuelo este día</string>
     <string name="map_history_buffering">Cargando esta parte del historial</string>
-    <string name="map_history_reduced_detail">Trayectorias simplificadas, son demasiadas para dibujarlas completas</string>
     <string name="map_history_airborne_only">Solo aeronaves en vuelo</string>
+    <string name="map_history_airborne_only_explanation">La reproducción de un seguimiento de ubicación omite las aeronaves en tierra.</string>
+    <string name="map_history_simplified_tracks">Trayectorias simplificadas</string>
+    <string name="map_history_simplified_tracks_explanation">Hay demasiadas trayectorias para dibujarlas completas, así que las demás aeronaves se dibujan simplificadas.</string>
     <string name="map_history_full_flight_action">Vuelo completo</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>

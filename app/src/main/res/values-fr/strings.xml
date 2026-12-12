@@ -508,8 +508,10 @@
     <string name="map_history_stats_outside">Hors de ce vol</string>
     <string name="map_history_stats_no_flight">Aucun vol ce jour-là</string>
     <string name="map_history_buffering">Chargement de cette partie de l’historique</string>
-    <string name="map_history_reduced_detail">Traces simplifiées, trop nombreuses pour être affichées en entier</string>
     <string name="map_history_airborne_only">Aéronefs en vol uniquement</string>
+    <string name="map_history_airborne_only_explanation">La relecture d’une surveillance de position omet les aéronefs au sol.</string>
+    <string name="map_history_simplified_tracks">Traces simplifiées</string>
+    <string name="map_history_simplified_tracks_explanation">Trop de traces pour les afficher en entier, les autres aéronefs sont donc dessinés de façon simplifiée.</string>
     <string name="map_history_full_flight_action">Vol complet</string>
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
