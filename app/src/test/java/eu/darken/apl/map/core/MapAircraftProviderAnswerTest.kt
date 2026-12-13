@@ -117,21 +117,24 @@ class MapAircraftProviderAnswerTest : BaseTest() {
         withSelected: Boolean = true,
         cutoffAltitudeFeet: Double? = null,
         lastSeen: SelectedLastSeen? = null,
+        totalMatching: Int? = null,
+        /** Set, [trail] is a delta since this cursor instead of the whole trail. */
+        trailSince: Long? = null,
     ): AircraftRepo.MapViewingState {
         val now = serverClock.now().toEpochMilli()
         return AircraftRepo.MapViewingState.Snapshot(
             MapSnapshot(
                 query = query,
-                trailSince = if (query.selected != null) 0L else null,
+                trailSince = trailSince ?: if (query.selected != null) 0L else null,
                 aircraft = aircraft,
                 selected = query.selected
                     ?.takeIf { withSelected }
                     ?.let { FakeAircraft(hex = it.uppercase(), callsign = "gen${query.selectionGeneration}") },
                 trail = trail,
-                trailReset = trail != null,
+                trailReset = trail != null && trailSince == null,
                 complete = true,
                 capped = capped,
-                totalMatching = null,
+                totalMatching = totalMatching,
                 snapshot = QuerySnapshot(
                     serverTime = Instant.ofEpochMilli(now),
                     receivedAtElapsed = serverClock.elapsed(),
@@ -1550,6 +1553,163 @@ class MapAircraftProviderAnswerTest : BaseTest() {
         answers.emit(answer(lastQuery()))
         settle(100)
         latest!!.viewPending shouldBe false
+    }
+
+    private fun at(id: String, lat: Double, lon: Double, observedAt: Long = now()) =
+        MapAircraft(id = id, position = AircraftPosition(lat, lon, observedAt))
+
+    // The answered area of view() is 49.5..52.5 north, 7..13 east
+    private fun selectedAnd(lat: Double, lon: Double) = listOf(
+        at("3c65a3", lat, lon),
+        at("4ca123", 51.1, 10.0),
+        at("4ca456", 51.2, 10.5),
+    )
+
+    @Test
+    fun `a selected aircraft answered from outside the answered area is drawn live but not counted`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view())
+        provider.select("3C65A3")
+        settle()
+        answers.emit(answerWith(lastQuery(), selectedAnd(51.0, 14.0)))
+        settle()
+
+        val frame = latest!!
+        frame.shownCount shouldBe 2
+        frame.selected?.hex shouldBe "3C65A3"
+        (frame.selectedAircraft != null) shouldBe true
+        frame.selectedDetails?.hex shouldBe "3C65A3"
+        frame.selectedMissing shouldBe null
+        frame.selectedLastSeen shouldBe null
+        frame.onScreenHexes() shouldBe listOf("4CA123", "4CA456")
+        frame.selectedInDrawnArea shouldBe false
+    }
+
+    @Test
+    fun `a selected aircraft inside the answered area is counted and lies in the drawn area`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view())
+        provider.select("3C65A3")
+        settle()
+        answers.emit(answerWith(lastQuery(), selectedAnd(51.0, 10.0)))
+        settle()
+
+        latest!!.shownCount shouldBe 3
+        latest!!.selectedInDrawnArea shouldBe true
+    }
+
+    @Test
+    fun `a capped answer keeps its cutoff and total while the selected aircraft outside is not counted`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view())
+        provider.select("3C65A3")
+        settle()
+        answers.emit(
+            answerWith(lastQuery(), selectedAnd(51.0, 14.0), capped = true, totalMatching = 500, cutoffAltitudeFeet = 24_125.0)
+        )
+        settle()
+
+        latest!!.capped shouldBe true
+        latest!!.cutoffAltitudeFeet shouldBe 24_125.0
+        latest!!.shownCount shouldBe 2
+        latest!!.totalMatching shouldBe 500
+    }
+
+    @Test
+    fun `zoomed in on an answered area, the selected aircraft outside the drawn area is still counted`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view())
+        provider.select("3C65A3")
+        settle()
+        // 12.5 east is answered but beyond the drawn area once zoomed in, 52 north too
+        answers.emit(
+            answerWith(lastQuery(), listOf(at("3c65a3", 51.0, 12.5), at("4ca123", 51.0, 10.0), at("4ca456", 52.0, 10.0)))
+        )
+        settle()
+        latest!!.trafficHexes() shouldBe listOf("4CA123", "4CA456")
+        latest!!.selectedInDrawnArea shouldBe true
+
+        val before = queryCount()
+        provider.onViewport(zoomedIn())
+        settle(MapAircraftProvider.moveInterval(zoomedIn()).inWholeMilliseconds + 200)
+
+        queryCount() shouldBe before
+        // Rebuilt for the smaller drawn area
+        latest!!.trafficHexes() shouldBe listOf("4CA123")
+        latest!!.shownCount shouldBe 3
+        latest!!.selectedInDrawnArea shouldBe false
+    }
+
+    @Test
+    fun `whether the selected aircraft lies in the drawn area follows every answer, also between rebuilds`() = runTest {
+        val provider = provider()
+        start(provider)
+        // Far out the traffic is rebuilt every 5 s at most
+        provider.onViewport(view(zoom = 5.0))
+        provider.select("3C65A3")
+        settle()
+        answers.emit(answerWith(lastQuery(), listOf(at("3c65a3", 51.0, 10.0), at("4ca123", 51.1, 10.0))))
+        settle()
+        val drawn = latest!!.trafficVersion
+        latest!!.selectedInDrawnArea shouldBe true
+
+        answers.emit(answerWith(lastQuery(), listOf(at("3c65a3", 51.0, 14.0), at("4ca123", 51.1, 10.0))))
+        settle()
+        latest!!.trafficVersion shouldBe drawn
+        latest!!.selected?.hex shouldBe "3C65A3"
+        latest!!.selectedInDrawnArea shouldBe false
+
+        answers.emit(answerWith(lastQuery(), listOf(at("4ca123", 51.1, 10.0)), withSelected = false))
+        settle()
+        latest!!.trafficVersion shouldBe drawn
+        latest!!.selected shouldBe null
+        latest!!.selectedInDrawnArea shouldBe false
+    }
+
+    @Test
+    fun `a pan keeps the selection's trail, a delta answered from outside the new area extends it`() = runTest {
+        val provider = provider()
+        start(provider)
+        provider.onViewport(view())
+        provider.select("3C65A3")
+        settle()
+        val base = now()
+        val first = TrailPoint(50.9, 9.9, null, base - 60_000)
+        val second = TrailPoint(50.95, 9.95, null, base - 30_000)
+        answers.emit(answerWith(lastQuery(), listOf(at("3c65a3", 51.0, 10.0, base)), trail = listOf(first, second)))
+        settle()
+        latest!!.selectedTrailHead shouldBe second
+        val generation = lastQuery().selectionGeneration
+
+        provider.onViewport(east(14.0))
+        settle()
+        val panned = lastQuery()
+        panned.selectionGeneration shouldBe generation
+        trailCursor!!(panned) shouldBe AircraftRepo.TrailCursor(second.observedAt)
+
+        val freshAt = now()
+        val newest = TrailPoint(51.0, 10.3, null, freshAt)
+        answers.emit(
+            answerWith(
+                panned,
+                listOf(at("3c65a3", 51.0, 10.3, freshAt), at("4ca123", 51.0, 15.0)),
+                trail = listOf(newest),
+                trailSince = second.observedAt,
+            )
+        )
+        settle()
+
+        latest!!.selectedTrail shouldBe listOf(listOf(first, second, newest))
+        latest!!.selectedTrailNewest shouldBe newest
+        latest!!.selectedTrailHead shouldBe newest
+        latest!!.selected?.latitude shouldBe 51.0
+        latest!!.selected?.longitude shouldBe 10.3
+        latest!!.shownCount shouldBe 1
+        latest!!.selectedInDrawnArea shouldBe false
     }
 
     companion object {

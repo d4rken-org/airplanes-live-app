@@ -83,6 +83,7 @@ class MapAircraftProvider @Inject constructor(
         val viewport: MapViewport?,
         /** Without the list's own [Filter.query] and [Filter.watches], so the list applies them without waiting for a frame. */
         val onScreen: List<MapPlane>,
+        /** The newest answer's aircraft inside the area it was asked for, the selected one can be answered from outside it. */
         val shownCount: Int,
         val capped: Boolean,
         val totalMatching: Int?,
@@ -113,6 +114,8 @@ class MapAircraftProvider @Inject constructor(
         val selectionGeneration: Long = 0,
         /** An answer for [selectionGeneration] arrived, until then [selected] can still be drawn from earlier traffic. */
         val selectionAnswered: Boolean = false,
+        /** [selected] lies inside the area [traffic] was last built for, false without [selected]. */
+        val selectedInDrawnArea: Boolean = false,
     )
 
     /**
@@ -193,6 +196,7 @@ class MapAircraftProvider @Inject constructor(
     private val history = AircraftHistoryTracks()
     private val recentTracks = RecentTracks()
     private var latest: MapSnapshot? = null
+    private var latestShownCount = 0
     // What a collection before this one answered can be far out of date
     private var answeredThisVisit = false
     private var selectedDetails: Aircraft? = null
@@ -253,6 +257,7 @@ class MapAircraftProvider @Inject constructor(
         recentTracks.clear()
         trail.select(selection.value.generation)
         latest = null
+        latestShownCount = 0
         traffic.clear()
         _state.value = null
     }
@@ -369,13 +374,14 @@ class MapAircraftProvider @Inject constructor(
                 } else {
                     previous.onScreen
                 }
+                val selectedPlane = currentSelection.hex?.let { traffic.plane(it, now) }
 
                 Frame(
                     traffic = trafficNow,
                     trafficVersion = version,
                     fades = fades,
                     selectedHex = currentSelection.hex,
-                    selected = currentSelection.hex?.let { traffic.plane(it, now) },
+                    selected = selectedPlane,
                     selectedDetails = selectedDetails,
                     selectedMissing = selectedMissing,
                     selectedTrail = trail.segments(),
@@ -383,7 +389,7 @@ class MapAircraftProvider @Inject constructor(
                     tracks = tracks,
                     viewport = currentViewport,
                     onScreen = onScreen,
-                    shownCount = snapshot?.aircraft?.size ?: 0,
+                    shownCount = latestShownCount,
                     capped = snapshot?.capped == true,
                     totalMatching = snapshot?.totalMatching,
                     cutoffAltitudeFeet = snapshot?.cutoffAltitudeFeet?.takeIf { snapshot.capped },
@@ -404,6 +410,8 @@ class MapAircraftProvider @Inject constructor(
                     ),
                     selectionGeneration = currentSelection.generation,
                     selectionAnswered = answeredGeneration == currentSelection.generation,
+                    selectedInDrawnArea = selectedPlane != null &&
+                            drawnArea?.containsPoint(selectedPlane.latitude, selectedPlane.longitude) != false,
                 )
             }
             built = frame
@@ -439,6 +447,8 @@ class MapAircraftProvider @Inject constructor(
 
     private fun apply(snapshot: MapSnapshot) = synchronized(lock) {
         latest = snapshot
+        val answeredArea = snapshot.query.fetchedArea()
+        latestShownCount = snapshot.aircraft.count { answeredArea.containsPoint(it.position.latitude, it.position.longitude) }
         answeredThisVisit = true
         traffic.replace(snapshot.aircraft, snapshot.snapshot.serverTime.toEpochMilli(), snapshot.snapshot.receivedAtElapsed)
         if (tracksEnabled.value) recentTracks.record(traffic.aircraft, preferred = drawnHexes)
