@@ -1223,6 +1223,8 @@
     <string name="watch_details_squawk_meaning_x">Squawk %1$s bedeutet: %2$s</string>
     <string name="watch_details_activity_title">Aktivität, letzte 7 Tage</string>
     <string name="watch_details_activity_empty">Für diese Tage ist kein Verlauf verfügbar</string>
+    <string name="watch_details_activity_recalculating">Die letzten 7 Tage werden neu berechnet…</string>
+    <string name="watch_details_activity_loading">Die letzten 7 Tage werden geladen…</string>
     <string name="watch_details_activity_today">Heute</string>
     <string name="watch_details_activity_legend_seen">Gesehen</string>
     <string name="watch_details_activity_legend_quiet">Nichts gesehen</string>
