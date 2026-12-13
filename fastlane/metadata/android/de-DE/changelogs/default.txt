@@ -1,1 +1,5 @@
-Fehlerbehebungen und Verbesserungen.
+Fehlerbehebungen und kleine Verbesserungen, damit du mit weniger Aufwand mehr von dem siehst, was über dir fliegt.
+
+Was sich in dieser Version geändert hat: apl.darken.eu/changelog
+
+Nach dem Update funktioniert etwas nicht oder verhält sich seltsam? Sag mir über Einstellungen > Support Bescheid. Das ist ein Ein-Personen-Projekt, daher können Antworten etwas dauern. Aber jeder Bericht wird gelesen.

@@ -1,1 +1,5 @@
-Corrections de bogues et améliorations.
+Corrections de bugs et petites améliorations pour que tu voies plus facilement ce qui vole au-dessus de toi.
+
+Changements de cette version : apl.darken.eu/changelog
+
+Quelque chose ne marche plus ou se comporte bizarrement après la mise à jour ? Dis-le-moi via Paramètres > Support. C’est un projet mené en solo : les réponses peuvent prendre un peu de temps, mais je lis chaque rapport.
