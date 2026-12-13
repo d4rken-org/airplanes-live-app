@@ -44,5 +44,8 @@ data class WatchServerStateEntity(
 
         /** The server neither stores nor monitors a watch in these states. */
         val UPLOAD_REFUSED = setOf(UPLOAD_REJECTED_INVALID, UPLOAD_REJECTED_STORAGE)
+
+        /** The server is still filling the history of the held revision. */
+        const val BACKFILL_PENDING = "pending"
     }
 }

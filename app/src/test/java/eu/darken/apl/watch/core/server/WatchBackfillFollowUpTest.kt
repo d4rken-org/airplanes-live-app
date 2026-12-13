@@ -36,6 +36,7 @@ class WatchBackfillFollowUpTest : BaseTest() {
 
     private val keyA = PendingBackfill(watchId = "watch-a", serverWatchId = "srv-a", revision = 1)
     private val keyB = PendingBackfill(watchId = "watch-b", serverWatchId = "srv-b", revision = 3)
+    private val keyC = PendingBackfill(watchId = "watch-c", serverWatchId = "srv-c", revision = 2)
 
     private fun at(time: String): Instant = Instant.parse("2026-12-08T${time}Z")
 
@@ -182,6 +183,49 @@ class WatchBackfillFollowUpTest : BaseTest() {
         followUp.isOpen(at("12:13:30")) shouldBe true
         followUp.isOpen(at("12:14:30")) shouldBe true
         followUp.isOpen(at("12:14:31")) shouldBe false
+    }
+
+    @Test
+    fun `companion isOpen ends right after the last slot plus grace`() {
+        val period = BackfillFollowUpPeriod(keys = setOf(keyA), since = at("12:00:00"))
+
+        WatchBackfillFollowUp.isOpen(period, at("12:00:00")) shouldBe true
+        WatchBackfillFollowUp.isOpen(period, at("12:14:30")) shouldBe true
+        WatchBackfillFollowUp.isOpen(period, at("12:14:30.001")) shouldBe false
+    }
+
+    @Test
+    fun `owed rollups keep a finished key while another one is pending`() = runBlocking<Unit> {
+        val followUp = followUpOver(openStore())
+
+        followUp.wakeAt(setOf(keyA, keyB), null, at("12:00:00")) shouldBe at("12:00:30")
+        followUp.wakeAt(setOf(keyB), null, at("12:00:40"), rollupsOwed = true) shouldBe at("12:01:30")
+        followUp.period.first() shouldBe BackfillFollowUpPeriod(keys = setOf(keyA, keyB), since = at("12:00:00"))
+
+        followUp.wakeAt(setOf(keyB), null, at("12:01:40")) shouldBe at("12:03:30")
+        followUp.period.first() shouldBe BackfillFollowUpPeriod(keys = setOf(keyB), since = at("12:00:00"))
+    }
+
+    @Test
+    fun `owed rollups without pending keys keep all stored keys`() = runBlocking<Unit> {
+        val followUp = followUpOver(openStore())
+
+        followUp.wakeAt(setOf(keyA, keyB), null, at("12:00:00")) shouldBe at("12:00:30")
+        followUp.wakeAt(emptySet(), null, at("12:00:40"), rollupsOwed = true) shouldBe at("12:01:30")
+        followUp.period.first() shouldBe BackfillFollowUpPeriod(keys = setOf(keyA, keyB), since = at("12:00:00"))
+    }
+
+    @Test
+    fun `a new key while rollups are owed starts a new period that keeps the owed key`() = runBlocking<Unit> {
+        val followUp = followUpOver(openStore())
+
+        followUp.wakeAt(setOf(keyA, keyB), null, at("12:00:00")) shouldBe at("12:00:30")
+        followUp.wakeAt(setOf(keyB), null, at("12:00:40"), rollupsOwed = true) shouldBe at("12:01:30")
+        followUp.wakeAt(setOf(keyB, keyC), null, at("12:01:40"), rollupsOwed = true) shouldBe at("12:02:10")
+        followUp.period.first() shouldBe BackfillFollowUpPeriod(
+            keys = setOf(keyA, keyB, keyC),
+            since = at("12:01:40"),
+        )
     }
 
     @Test

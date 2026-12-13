@@ -6,6 +6,7 @@ import eu.darken.apl.common.debug.logging.log
 import eu.darken.apl.common.debug.logging.logTag
 import eu.darken.apl.watch.core.WatchSettings
 import eu.darken.apl.watch.core.server.WatchListSync.PendingBackfill
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -31,11 +32,14 @@ data class BackfillFollowUpPeriod(
  * - wakeAt({A, B}, null, 12:14:00) = 12:14:30, B starts a new period
  * - wakeAt({A}, 12:05:00, 12:00:40) = 12:05:00
  * - wakeAt({}, null, 12:00:40, rollupsOwed = true) = 12:01:30, the period stays until a run read the rollups
+ * - after {A, B}: wakeAt({B}, null, 12:00:40, rollupsOwed = true) = 12:01:30, A stays until a run read the rollups
  */
 @Singleton
 class WatchBackfillFollowUp @Inject constructor(
     private val settings: WatchSettings,
 ) {
+
+    val period: Flow<BackfillFollowUpPeriod?> = settings.backfillFollowUp.flow
 
     suspend fun wakeAt(
         pending: Set<PendingBackfill>,
@@ -47,8 +51,12 @@ class WatchBackfillFollowUp @Inject constructor(
             when {
                 pending.isEmpty() && rollupsOwed -> stored
                 pending.isEmpty() -> null
-                stored == null || !stored.keys.containsAll(pending) -> BackfillFollowUpPeriod(pending, now)
-                else -> stored.copy(keys = pending)
+                stored == null || !stored.keys.containsAll(pending) -> BackfillFollowUpPeriod(
+                    keys = if (rollupsOwed && stored != null) stored.keys + pending else pending,
+                    since = now,
+                )
+
+                else -> stored.copy(keys = if (rollupsOwed) stored.keys + pending else pending)
             }
         }
         val period = updated.new ?: return null
@@ -63,7 +71,7 @@ class WatchBackfillFollowUp @Inject constructor(
 
     suspend fun isOpen(now: Instant): Boolean {
         val period = settings.backfillFollowUp.value() ?: return false
-        return !now.isAfter(period.since.plus(SLOT_OFFSETS.last()).plus(LAST_RUN_GRACE))
+        return isOpen(period, now)
     }
 
     companion object {
@@ -73,5 +81,8 @@ class WatchBackfillFollowUp @Inject constructor(
         val LAST_RUN_GRACE: Duration = Duration.ofSeconds(60)
 
         private val TAG = logTag("Watch", "Backfill", "FollowUp")
+
+        fun isOpen(period: BackfillFollowUpPeriod, now: Instant): Boolean =
+            !now.isAfter(period.since.plus(SLOT_OFFSETS.last()).plus(LAST_RUN_GRACE))
     }
 }
