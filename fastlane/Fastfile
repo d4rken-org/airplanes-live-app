@@ -6,15 +6,16 @@ platform :android do
   # Play's API track names do not line up with the Console labels:
   # internal = Internal testing, alpha = Closed testing, beta = Open testing, production = Production.
   #
-  # APL is in closed testing, so -rc tags upload to 'alpha'. No rollout percentage: a staged
-  # rollout on a test track would leave most testers on the previous build.
+  # -rc tags upload to open testing ('beta'); production gets a build by promoting it in the
+  # Play Console. No rollout percentage: a staged rollout on a test track would leave most
+  # testers on the previous build.
   #
   # eu.darken.apl has a published release, so supply's default "completed" status applies.
   lane :production do
     gradle(task: 'clean bundleGplayRelease')
     sh "bash ./remove_unsupported_languages.sh"
     supply(
-        track: 'alpha',
+        track: 'beta',
         package_name: 'eu.darken.apl',
         skip_upload_changelogs: false,
         skip_upload_apk: true,
@@ -25,8 +26,8 @@ platform :android do
   end
 
   # The listing lanes upload no binary, but supply still needs a release on the target track.
-  # They use 'alpha' because production stays empty while APL is in closed testing. When alpha
-  # holds more than one release (for example a draft beside the live one), pick one with
+  # They use 'alpha', which keeps the last closed-testing release and gets no new uploads. When
+  # alpha holds more than one release (for example a draft beside the live one), pick one with
   # version_code:<code>.
   lane :listing_only do |options|
     sh "bash ./remove_unsupported_languages.sh"
