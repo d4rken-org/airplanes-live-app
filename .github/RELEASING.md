@@ -30,9 +30,9 @@ Files updated by every release:
 
 | Tag | FOSS build | GitHub release | Gplay lane | Play track | Play release status |
 |---|---|---|---|---|---|
-| `v<M.m.p>-rc<n>` | `assembleFossRelease` | release | `lane :production` | `alpha` | completed |
+| `v<M.m.p>-rc<n>` | `assembleFossRelease` | release | `lane :production` | `beta` | completed |
 
-Play's API track names do not match the Console labels: `internal` is Internal testing, `alpha` is Closed testing, `beta` is Open testing. APL is in closed testing, so `lane :production` uploads to **`alpha`**, not to production. Release notes come from `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`, or `default.txt` when that file does not exist.
+Play's API track names do not match the Console labels: `internal` is Internal testing, `alpha` is Closed testing, `beta` is Open testing. `lane :production` uploads to **`beta`** (Open testing), not to production; production gets a build by promoting it in the Play Console. Release notes come from `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`, or `default.txt` when that file does not exist.
 
 After a successful run, `refresh-pages` dispatches the Pages workflow on `main` so the website changelog picks up the new GitHub release.
 
@@ -44,7 +44,7 @@ A rejected deployment never executes a step, so nothing reaches Play. Cancelling
 
 ## Play uploads are completed releases
 
-`lane :production` sets no `release_status`, so supply uploads with its default, `completed`. Once the Play job is approved, the build goes out to Closed testing testers without a roll-out step in the Play Console. Play accepts that because `eu.darken.apl` has a published release; an app without one only takes drafts.
+`lane :production` sets no `release_status`, so supply uploads with its default, `completed`. Once the Play job is approved, the build goes out to Open testing testers without a roll-out step in the Play Console. Play accepts that because `eu.darken.apl` has a published release; an app without one only takes drafts.
 
 ### First Play upload
 
@@ -91,7 +91,7 @@ Instead of `SUPPLY_JSON_KEY`, a local `fastlane/Appfile` can hold `json_key_file
 - `lane :listing_only` uploads the listing texts from `fastlane/metadata/android`.
 - `lane :screenshots_only` uploads only the screenshots in `fastlane/metadata/android/*/images/*Screenshots`.
 
-Neither uploads a binary, but both target `alpha` and need a release there. When `alpha` holds more than one release (for example a draft beside the live one), pick one with `bundle exec fastlane listing_only version_code:<code>`.
+Neither uploads a binary, but both target `alpha`, which keeps the last Closed testing release, and need a release there. When `alpha` holds more than one release (for example a draft beside the live one), pick one with `bundle exec fastlane listing_only version_code:<code>`.
 
 Every lane first runs `fastlane/remove_unsupported_languages.sh`, which deletes the metadata folders of locales Play does not support. Locales that Play rejects go in its list. A local run deletes those folders from the working tree, so restore any tracked ones with git afterwards.
 
