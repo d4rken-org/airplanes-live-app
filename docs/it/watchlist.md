@@ -4,7 +4,7 @@ description: "Osserva aeromobili, voli, codici squawk e aree, e ricevi una notif
 permalink: /it/watchlist
 translation_key: watchlist
 lang: it
-source_hash: bd20c81cdb7b2595
+source_hash: 2d06af3e7592d94d
 ---
 # Lista di osservazione e avvisi
 {: #watchlist }
@@ -34,7 +34,7 @@ Un’osservazione per posizione conta gli aeromobili entro un raggio intorno a u
 
 Per contare solo gli aeromobili a certe altitudini, compila **Min.**, **Max.** o entrambi sotto **Altitudine**. Un campo lasciato vuoto mostra "Nessun limite" e non ne pone. Le altitudini vanno da 0 a 60.000 ft e usano le tue **Unità aeromobili**: metri con Metrico, piedi altrimenti.
 
-Puoi anche tenere premuto sulla mappa per osservare l’area intorno a quel punto. Con **Evidenzia osservati** attivo, la mappa mostra l’area di ogni osservazione per posizione con la sua etichetta: tocca il punto al suo centro o l’etichetta per aprire i dettagli dell’osservazione, oppure tieni premuto il punto per modificare l’area. Se il punto si trova su un aeroporto, toccarlo apre l’aeroporto; tocca l’etichetta per aprire l’osservazione. Se in seguito cambi l’area o l’intervallo di altitudine, ad esempio con **Modifica** nella sezione **Area** dei dettagli dell’osservazione, la cronologia dell’osservazione riparte da zero.
+Puoi anche tenere premuto sulla mappa per osservare l’area intorno a quel punto. Con **Evidenzia osservati** attivo, la mappa mostra l’area di ogni osservazione per posizione con la sua etichetta: tocca il punto al suo centro o l’etichetta per aprire i dettagli dell’osservazione, oppure tieni premuto il punto per modificare l’area. Se il punto si trova su un aeroporto, toccarlo apre l’aeroporto; tocca l’etichetta per aprire l’osservazione. Se in seguito cambi l’area o l’intervallo di altitudine, ad esempio con **Modifica** nella sezione **Area** dei dettagli dell’osservazione, gli ultimi 7 giorni vengono ricalcolati e la cronologia più vecchia viene eliminata. Mentre l’app attende la nuova cronologia, **Attività, ultimi 7 giorni** mostra "Ricalcolo degli ultimi 7 giorni…".
 
 ## Ricevere notifiche
 {: #notifications }

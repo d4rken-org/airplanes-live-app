@@ -4,7 +4,7 @@ description: "Sigue aeronaves, vuelos, códigos squawk y áreas, y recibe una no
 permalink: /es/watchlist
 translation_key: watchlist
 lang: es
-source_hash: bd20c81cdb7b2595
+source_hash: 2d06af3e7592d94d
 ---
 # Lista de seguimiento y alertas
 {: #watchlist }
@@ -34,7 +34,7 @@ Un seguimiento de ubicación cuenta las aeronaves dentro de un radio alrededor d
 
 Para contar solo las aeronaves a ciertas altitudes, rellena **Mín.**, **Máx.** o ambos en **Altitud**. Un campo vacío muestra "Sin límite" y no pone ninguno. Las altitudes van de 0 a 60.000 ft y usan tus **Unidades de aeronave**: metros con Métrico, pies en los demás casos.
 
-También puedes mantener pulsado el mapa para seguir el área alrededor de ese punto. Con **Resaltar seguidas** activado, el mapa muestra el área de cada seguimiento de ubicación con su etiqueta: toca el punto de su centro o la etiqueta para abrir los detalles del seguimiento, o mantén pulsado el punto para cambiar el área. Si el punto está sobre un aeropuerto, al tocarlo se abre el aeropuerto; toca la etiqueta para abrir el seguimiento. Si más tarde cambias el área o el rango de altitud, por ejemplo con **Editar** en la sección **Área** de los detalles del seguimiento, el historial del seguimiento empieza de cero.
+También puedes mantener pulsado el mapa para seguir el área alrededor de ese punto. Con **Resaltar seguidas** activado, el mapa muestra el área de cada seguimiento de ubicación con su etiqueta: toca el punto de su centro o la etiqueta para abrir los detalles del seguimiento, o mantén pulsado el punto para cambiar el área. Si el punto está sobre un aeropuerto, al tocarlo se abre el aeropuerto; toca la etiqueta para abrir el seguimiento. Si más tarde cambias el área o el rango de altitud, por ejemplo con **Editar** en la sección **Área** de los detalles del seguimiento, se recalculan los últimos 7 días y se descarta el historial anterior. Mientras la app espera el nuevo historial, **Actividad, últimos 7 días** muestra "Recalculando los últimos 7 días…".
 
 ## Recibir notificaciones
 {: #notifications }
