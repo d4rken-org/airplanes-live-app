@@ -21,7 +21,9 @@ import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapLabelFields
+import eu.darken.apl.map.core.MapPlane
 import eu.darken.apl.map.core.MapSettings
+import eu.darken.apl.map.core.MapViewport
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.core.PredictedLine
 import eu.darken.apl.map.core.overlay.OverlayRepo
@@ -393,11 +395,32 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
         positionSeenAt = Instant.now(),
     )
 
-    private fun frame(selectedDetails: Aircraft) = MapAircraftProvider.Frame(
-        traffic = emptyList(), trafficVersion = 1, fades = emptyMap(), selected = null,
+    private fun frame(
+        selectedDetails: Aircraft,
+        selected: MapPlane? = null,
+        viewport: MapViewport? = null,
+    ) = MapAircraftProvider.Frame(
+        traffic = emptyList(), trafficVersion = 1, fades = emptyMap(), selected = selected,
         selectedHex = selectedDetails.hex,
         selectedDetails = selectedDetails, selectedMissing = null, selectedTrail = emptyList(), selectedTrailHead = null,
-        tracks = null, viewport = null, onScreen = emptyList(), shownCount = 0, capped = false, totalMatching = null,
+        tracks = null, viewport = viewport, onScreen = emptyList(), shownCount = 0, capped = false, totalMatching = null,
+    )
+
+    /** Where [airborne] is drawn. */
+    private val airbornePlane = MapPlane(
+        hex = HEX,
+        latitude = 0.0,
+        longitude = 0.5,
+        trackDegrees = 90f,
+        altitudeFt = 30_000,
+        groundSpeedKnots = 450,
+        onGround = false,
+        callsign = "DLH123",
+        squawk = null,
+        aircraftType = null,
+        category = null,
+        military = false,
+        opacity = 1f,
     )
 
     private val flightRepo = mockk<FlightRepo>(relaxed = true) {
@@ -527,6 +550,22 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
 
         viewModel.predictedLine.value shouldBe greatCircle
         coVerify(exactly = 0) { endpoint.predictedPath(any(), any()) }
+    }
+
+    @Test
+    fun `a selected aircraft outside the drawn area still gets its line`() = vmTest {
+        providerFrames.value = frame(
+            selectedDetails = airborne(),
+            selected = airbornePlane,
+            viewport = MapViewport(south = 40.0, north = 45.0, west = 10.0, east = 15.0, zoom = 8.0),
+        )
+        val viewModel = createViewModel(access = mockk<AccessState>(relaxed = true) {
+            every { offersPredictedPath } returns false
+        })
+
+        showSelected(viewModel)
+
+        viewModel.predictedLine.value shouldBe greatCircle
     }
 
     @Test

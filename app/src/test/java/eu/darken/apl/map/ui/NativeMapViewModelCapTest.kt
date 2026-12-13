@@ -32,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -118,27 +119,28 @@ class NativeMapViewModelCapTest : BaseTest() {
         opacity = 1f,
     )
 
-    // A capped answer of 2,000 out of 5,000, of which 3 are drawn
-    private val providerFrames = MutableStateFlow(
-        MapAircraftProvider.Frame(
-            traffic = listOf(plane("AAAAAA"), plane("BBBBBB"), plane("CCCCCC")),
-            trafficVersion = 1,
-            fades = emptyMap(),
-            selectedHex = null,
-            selected = null,
-            selectedDetails = null,
-            selectedMissing = null,
-            selectedTrail = emptyList(),
-            selectedTrailHead = null,
-            tracks = null,
-            viewport = null,
-            onScreen = emptyList(),
-            shownCount = 2000,
-            capped = true,
-            totalMatching = 5000,
-            cutoffAltitudeFeet = 24_125.0,
-        )
+    // A capped answer of 2,000 out of 5,000, of which 3 are drawn besides the selection
+    private fun frame(selected: MapPlane? = null, selectedInDrawnArea: Boolean = false) = MapAircraftProvider.Frame(
+        traffic = listOf(plane("AAAAAA"), plane("BBBBBB"), plane("CCCCCC")),
+        trafficVersion = 1,
+        fades = emptyMap(),
+        selectedHex = selected?.hex,
+        selected = selected,
+        selectedDetails = null,
+        selectedMissing = null,
+        selectedTrail = emptyList(),
+        selectedTrailHead = null,
+        tracks = null,
+        viewport = null,
+        onScreen = emptyList(),
+        shownCount = 2000,
+        capped = true,
+        totalMatching = 5000,
+        cutoffAltitudeFeet = 24_125.0,
+        selectedInDrawnArea = selectedInDrawnArea,
     )
+
+    private val providerFrames = MutableStateFlow(frame())
 
     private val provider = mockk<MapAircraftProvider>(relaxed = true) {
         every { frames } returns providerFrames
@@ -244,5 +246,42 @@ class NativeMapViewModelCapTest : BaseTest() {
         viewModel.toggleListWatchedOnly()
         counts() shouldBe (3 to null)
         viewModel.state.value!!.capAltitude shouldBe CapAltitude(aboveFeet = 24_000, shownCount = 3, totalMatching = null)
+    }
+
+    private fun TestScope.listFiltered(): NativeMapViewModel {
+        val viewModel = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        viewModel.setListQuery("aaa")
+        return viewModel
+    }
+
+    @Test
+    fun `while the list filters the map, a selected aircraft outside the drawn area is not counted`() = runTest {
+        val viewModel = listFiltered()
+
+        providerFrames.value = frame(selected = plane("AAA111"), selectedInDrawnArea = false)
+
+        viewModel.state.value!!.shownCount shouldBe 3
+        viewModel.state.value!!.capAltitude shouldBe CapAltitude(aboveFeet = 24_000, shownCount = 3, totalMatching = null)
+    }
+
+    @Test
+    fun `while the list filters the map, a selected aircraft inside the drawn area is counted once`() = runTest {
+        val viewModel = listFiltered()
+
+        providerFrames.value = frame(selected = plane("AAA111"), selectedInDrawnArea = true)
+
+        viewModel.state.value!!.shownCount shouldBe 4
+        viewModel.state.value!!.capAltitude shouldBe CapAltitude(aboveFeet = 24_000, shownCount = 4, totalMatching = null)
+    }
+
+    @Test
+    fun `while the list filters the map, a selected aircraft the query does not match is still counted once`() = runTest {
+        val viewModel = listFiltered()
+
+        providerFrames.value = frame(selected = plane("DDDDDD"), selectedInDrawnArea = true)
+
+        viewModel.state.value!!.shownCount shouldBe 4
+        viewModel.state.value!!.capAltitude shouldBe CapAltitude(aboveFeet = 24_000, shownCount = 4, totalMatching = null)
     }
 }

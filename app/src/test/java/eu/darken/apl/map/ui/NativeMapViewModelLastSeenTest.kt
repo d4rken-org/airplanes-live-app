@@ -11,7 +11,9 @@ import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapLabelFields
+import eu.darken.apl.map.core.MapPlane
 import eu.darken.apl.map.core.MapSettings
+import eu.darken.apl.map.core.MapViewport
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.core.Sighting
 import eu.darken.apl.map.core.overlay.OverlayRepo
@@ -49,12 +51,37 @@ import java.time.Instant
 
 class NativeMapViewModelLastSeenTest : BaseTest() {
 
-    private fun frame(selectedHex: String? = null, lastSeen: Sighting? = null) = MapAircraftProvider.Frame(
-        traffic = emptyList(), trafficVersion = 1, fades = emptyMap(), selectedHex = selectedHex, selected = null,
-        selectedDetails = null, selectedMissing = selectedHex, selectedTrail = emptyList(), selectedTrailHead = null,
-        tracks = null, viewport = null, onScreen = emptyList(), shownCount = 0, capped = false, totalMatching = null,
-        selectedLastSeen = lastSeen,
+    private fun frame(
+        selectedHex: String? = null,
+        lastSeen: Sighting? = null,
+        selected: MapPlane? = null,
+        viewport: MapViewport? = null,
+        selectedInDrawnArea: Boolean = false,
+    ) = MapAircraftProvider.Frame(
+        traffic = emptyList(), trafficVersion = 1, fades = emptyMap(), selectedHex = selectedHex, selected = selected,
+        selectedDetails = null, selectedMissing = selectedHex.takeIf { selected == null }, selectedTrail = emptyList(),
+        selectedTrailHead = null, tracks = null, viewport = viewport, onScreen = emptyList(), shownCount = 0,
+        capped = false, totalMatching = null, selectedLastSeen = lastSeen, selectedInDrawnArea = selectedInDrawnArea,
     )
+
+    /** Live at full opacity, far south-west of [elsewhere]. */
+    private val livePlane = MapPlane(
+        hex = HEX,
+        latitude = 51.0,
+        longitude = 10.0,
+        trackDegrees = 90f,
+        altitudeFt = 30_000,
+        groundSpeedKnots = 450,
+        onGround = false,
+        callsign = null,
+        squawk = null,
+        aircraftType = null,
+        category = null,
+        military = false,
+        opacity = 1f,
+    )
+
+    private val elsewhere = MapViewport(south = 60.0, north = 62.0, west = 20.0, east = 24.0, zoom = 8.0)
 
     private val providerFrames = MutableStateFlow(frame())
 
@@ -194,6 +221,27 @@ class NativeMapViewModelLastSeenTest : BaseTest() {
             lastSeenMark?.latitude shouldBe 48.0
             lastSeenMark?.longitude shouldBe 11.0
             lastSeenMark?.trackDegrees shouldBe 45f
+        }
+    }
+
+    @Test
+    fun `a live selected aircraft outside the drawn area is shown live without a last seen mark`() = runTest {
+        cached.value = cachedAt(lat = 52.0, observedAt = SERVER_TIME - 60_000)
+        val viewModel = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+        viewModel.onAircraftTapped(HEX)
+
+        providerFrames.value = frame(
+            selectedHex = HEX,
+            lastSeen = Sighting(48.0, 11.0, SERVER_TIME - 600_000, 45f),
+            selected = livePlane,
+            viewport = elsewhere,
+            selectedInDrawnArea = false,
+        )
+
+        viewModel.state.value!!.apply {
+            seen shouldBe Seen.Live
+            lastSeenMark shouldBe null
         }
     }
 
