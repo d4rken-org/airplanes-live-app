@@ -33,6 +33,7 @@ import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity.Companio
 import eu.darken.apl.watch.core.db.server.WatchServerEventEntity
 import eu.darken.apl.watch.core.db.server.WatchServerRollupEntity
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
+import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.BACKFILL_PENDING
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_PENDING
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_REFUSED
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_REJECTED_INVALID
@@ -1065,7 +1066,6 @@ class WatchListSync @Inject constructor(
         private const val PRESENCE_ABSENT = "absent"
         private const val EVENT_MATCHED = "matched"
         private const val EVENT_CLEARED = "cleared"
-        private const val BACKFILL_PENDING = "pending"
         private val CONCLUSIVE_PRESENCE = setOf(PRESENCE_PRESENT, PRESENCE_ABSENT)
 
         private val CREATION_ORDER = compareBy<Watch>({ it.addedAt }, { it.id })
