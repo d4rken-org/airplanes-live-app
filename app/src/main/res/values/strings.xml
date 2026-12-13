@@ -1419,7 +1419,7 @@
     <string name="watch_location_altitude_band_above_x">above %1$s</string>
     <!-- Only an upper altitude limit, e.g. "below 10,000 ft" -->
     <string name="watch_location_altitude_band_below_x">below %1$s</string>
-    <string name="watch_location_reset_warning">Saving starts this watch\'s history over.</string>
+    <string name="watch_location_edit_recalc_warning">Saving recalculates the last 7 days and drops older history.</string>
     <string name="watch_location_changed_title">Watch changed meanwhile</string>
     <string name="watch_location_changed_msg">This watch\'s area was changed somewhere else. Open it again to edit it.</string>
     <string name="map_area_watch_title">Watch this area</string>

@@ -1298,7 +1298,7 @@
     <string name="watch_location_altitude_band_range_x_y">%1$s–%2$s</string>
     <string name="watch_location_altitude_band_above_x">sopra %1$s</string>
     <string name="watch_location_altitude_band_below_x">sotto %1$s</string>
-    <string name="watch_location_reset_warning">Salvando, la cronologia di questa osservazione riparte da zero.</string>
+    <string name="watch_location_edit_recalc_warning">Salvando, gli ultimi 7 giorni vengono ricalcolati e la cronologia più vecchia viene eliminata.</string>
     <string name="watch_location_changed_title">Osservazione modificata nel frattempo</string>
     <string name="watch_location_changed_msg">L’area di questa osservazione è stata modificata altrove. Riaprila per modificarla.</string>
     <string name="map_area_watch_title">Osserva quest’area</string>

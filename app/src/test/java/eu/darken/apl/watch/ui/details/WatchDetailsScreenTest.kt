@@ -297,7 +297,7 @@ class WatchDetailsScreenTest : BaseComposeTest() {
         bands.single().maxFt shouldBe AltitudeBandUnit.METERS.toFeet(3000)
     }
 
-    private val resetWarning get() = context.getString(R.string.watch_location_reset_warning)
+    private val resetWarning get() = context.getString(R.string.watch_location_edit_recalc_warning)
 
     private val coordinatesText
         get() = LocationWatch.formatCoordinates(baseStatus.watch.latitude, baseStatus.watch.longitude, decimals = 4)

@@ -1299,7 +1299,7 @@ private fun ResetWarning(modifier: Modifier = Modifier) {
         ) {
             Icon(Icons.TwoTone.History, contentDescription = null, modifier = Modifier.size(20.dp))
             Text(
-                text = stringResource(R.string.watch_location_reset_warning),
+                text = stringResource(R.string.watch_location_edit_recalc_warning),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(start = 12.dp),
             )

@@ -951,7 +951,7 @@
     <string name="watch_location_altitude_band_range_x_y">%1$s–%2$s</string>
     <string name="watch_location_altitude_band_above_x">au-dessus de %1$s</string>
     <string name="watch_location_altitude_band_below_x">en dessous de %1$s</string>
-    <string name="watch_location_reset_warning">Enregistrer remet à zéro l’historique de cette surveillance.</string>
+    <string name="watch_location_edit_recalc_warning">Enregistrer recalcule les 7 derniers jours et supprime l’historique plus ancien.</string>
     <string name="watch_location_changed_title">Surveillance modifiée entre-temps</string>
     <string name="watch_location_changed_msg">La zone de cette surveillance a été modifiée ailleurs. Ouvre-la à nouveau pour la modifier.</string>
     <string name="map_area_watch_title">Surveiller cette zone</string>
