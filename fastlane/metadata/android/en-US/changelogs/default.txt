@@ -1,3 +1,5 @@
-🐛 Bug fixes, 🚀 performance boosts, maybe even ✨ new features.
+Bug fixes and small improvements, so you see more of what's flying over you with less hassle.
 
-Changelog: https://github.com/d4rken-org/airplanes-live-app/releases
+What changed in this version: apl.darken.eu/changelog
+
+Something broke or behaves oddly after updating? Tell me via Settings > Support. It's a one-person project, so replies can take a little while, but every report gets read.

@@ -1,1 +1,5 @@
-Correcciones de errores y mejoras.
+Correcciones de errores y pequeñas mejoras para que veas más de lo que vuela sobre ti con menos complicaciones.
+
+Cambios de esta versión: apl.darken.eu/changelog
+
+¿Algo falla o se comporta de forma extraña tras actualizar? Cuéntamelo en Configuración > Soporte. Es un proyecto de una sola persona, así que las respuestas pueden tardar un poco, pero leo todos los informes.

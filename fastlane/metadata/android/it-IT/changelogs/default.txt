@@ -1,1 +1,5 @@
-Correzioni di bug e miglioramenti.
+Correzioni e piccoli miglioramenti, per vedere con meno fatica più di ciò che vola sopra di te.
+
+Novità di questa versione: apl.darken.eu/changelog
+
+Qualcosa non funziona o si comporta in modo strano dopo l’aggiornamento? Scrivimi da Impostazioni > Supporto. È un progetto di una sola persona: le risposte possono richiedere un po’ di tempo, ma ogni segnalazione viene letta.
