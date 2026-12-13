@@ -83,6 +83,7 @@ class WatchDetailsViewModelLocationTest : BaseTest() {
         hourAircraftRepo = mockk(relaxed = true),
         accessRepo = accessRepo,
         serverMode = mockk(relaxed = true),
+        backfillFollowUp = mockk { every { period } returns flowOf(null) },
     ).apply { init(WATCH_ID) }
 
     @Test

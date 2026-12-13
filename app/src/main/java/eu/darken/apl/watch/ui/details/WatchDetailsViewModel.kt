@@ -52,6 +52,7 @@ import eu.darken.apl.watch.core.LocationRadiusException
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchLiveCheck
 import eu.darken.apl.watch.core.WatchRepo
+import eu.darken.apl.watch.core.history.HistoryFill
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.HourAircraftState
 import eu.darken.apl.watch.core.history.HourCoverage
@@ -60,6 +61,8 @@ import eu.darken.apl.watch.core.history.WatchCountChartData
 import eu.darken.apl.watch.core.history.WatchHistoryRepo
 import eu.darken.apl.watch.core.history.WatchHourAircraftRepo
 import eu.darken.apl.watch.core.history.WatchServerIdentity
+import eu.darken.apl.watch.core.server.BackfillFollowUpPeriod
+import eu.darken.apl.watch.core.server.WatchBackfillFollowUp
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.types.AircraftWatch
@@ -116,6 +119,7 @@ class WatchDetailsViewModel @Inject constructor(
     private val hourAircraftRepo: WatchHourAircraftRepo,
     private val accessRepo: AccessRepo,
     serverMode: WatchServerMode,
+    backfillFollowUp: WatchBackfillFollowUp,
 ) : ViewModel4(
     dispatcherProvider = dispatcherProvider,
     tag = logTag("Watch", "Action", "Dialog", "ViewModel"),
@@ -286,6 +290,9 @@ class WatchDetailsViewModel @Inject constructor(
         }
     }
 
+    /** A follow-up period closes without emitting, the ticks notice its end. */
+    private val followUpPeriod: Flow<BackfillFollowUpPeriod?> = combine(clockTicks, backfillFollowUp.period) { _, period -> period }
+
     /** The UTC hours picked in the activity grid, one or two, none while nothing is picked. */
     private val selectedHours = MutableStateFlow<List<Instant>>(emptyList())
     private val hourRetries = MutableStateFlow(0)
@@ -410,10 +417,10 @@ class WatchDetailsViewModel @Inject constructor(
         counts,
         historyLastSeen,
         maxRadiusKm,
-        clockTicks,
+        followUpPeriod,
         serverMode.state,
         live,
-    ) { locationState, alert, aircraft, flightRoute, activityState, countState, historyLastSeenAt, maxRadius, _, mode, liveState ->
+    ) { locationState, alert, aircraft, flightRoute, activityState, countState, historyLastSeenAt, maxRadius, period, mode, liveState ->
         val ourLocation = (locationState as? LocationManager2.State.Available)?.location
         val now = serverClock.now()
         val liveCount = alert.tracked.count { it.isLiveAt(now) }
@@ -441,6 +448,7 @@ class WatchDetailsViewModel @Inject constructor(
             countState = countState,
             maxRadiusKm = maxRadius,
             serverLabel = WatchServerLabel.of(alert, mode.isActive),
+            historyFill = HistoryFill.of(alert.watch, mode, period, now),
         )
     }
 
@@ -731,6 +739,8 @@ class WatchDetailsViewModel @Inject constructor(
         val hourSelection: HourSelection? = null,
         /** A tap on a seen hour opens it on the map, see [replayHourSlot]. */
         val hourReplay: Boolean = false,
+        /** Non-null while the history of the current definition is still being filled. */
+        val historyFill: HistoryFill? = null,
     )
 
     data class HourSelection(
