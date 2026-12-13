@@ -470,7 +470,7 @@ class NativeMapViewModel @Inject constructor(
                 selectedSquawk = frame.selected?.squawk,
                 selectedMissing = frame.selectedMissing,
                 shownCount = frame.shownCount,
-                drawnCount = frame.traffic.size + if (frame.selected != null) 1 else 0,
+                drawnCount = frame.traffic.size + if (frame.selectedInDrawnArea) 1 else 0,
                 capped = frame.capped,
                 totalMatching = frame.totalMatching,
                 cutoffAltitudeFeet = frame.cutoffAltitudeFeet,
