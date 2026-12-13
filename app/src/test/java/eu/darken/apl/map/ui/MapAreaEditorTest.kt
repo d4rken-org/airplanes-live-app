@@ -26,7 +26,7 @@ import testhelper.BaseComposeTest
 class MapAreaEditorTest : BaseComposeTest() {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val resetWarning get() = context.getString(R.string.watch_location_reset_warning)
+    private val resetWarning get() = context.getString(R.string.watch_location_edit_recalc_warning)
     private val created = mutableListOf<Float>()
     private val bands = mutableListOf<AltitudeBandInput>()
     private var deleted = 0

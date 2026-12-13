@@ -1401,7 +1401,7 @@
     <string name="watch_location_altitude_band_range_x_y">%1$s–%2$s</string>
     <string name="watch_location_altitude_band_above_x">выше %1$s</string>
     <string name="watch_location_altitude_band_below_x">ниже %1$s</string>
-    <string name="watch_location_reset_warning">После сохранения история этого наблюдения начнётся заново.</string>
+    <string name="watch_location_edit_recalc_warning">После сохранения история за последние 7 дней будет пересчитана, а более старая удалена.</string>
     <string name="watch_location_changed_title">Наблюдение тем временем изменилось</string>
     <string name="watch_location_changed_msg">Область этого наблюдения изменили в другом месте. Открой его снова, чтобы отредактировать.</string>
     <string name="map_area_watch_title">Наблюдать за этой областью</string>

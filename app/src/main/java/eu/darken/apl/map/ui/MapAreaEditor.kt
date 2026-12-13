@@ -105,7 +105,7 @@ internal fun MapAreaEditor(
             )
             if (draft.resetsHistory(radiusInMeters)) {
                 Text(
-                    text = stringResource(R.string.watch_location_reset_warning),
+                    text = stringResource(R.string.watch_location_edit_recalc_warning),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
