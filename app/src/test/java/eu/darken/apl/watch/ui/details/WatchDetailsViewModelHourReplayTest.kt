@@ -92,6 +92,7 @@ class WatchDetailsViewModelHourReplayTest {
         hourAircraftRepo = mockk(relaxed = true),
         accessRepo = mockk<AccessRepo> { every { state } returns access },
         serverMode = mockk { every { state } returns flowOf(WatchServerMode.State(access = null, isActive = true)) },
+        backfillFollowUp = mockk { every { period } returns flowOf(null) },
     ).apply {
         init(watchId)
         viewModels.add(this)
