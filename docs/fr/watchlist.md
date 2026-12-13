@@ -4,7 +4,7 @@ description: "Surveillez des aéronefs, des vols, des codes squawk et des zones,
 permalink: /fr/watchlist
 translation_key: watchlist
 lang: fr
-source_hash: bd20c81cdb7b2595
+source_hash: 2d06af3e7592d94d
 ---
 # Liste de surveillance et alertes
 {: #watchlist }
@@ -34,7 +34,7 @@ Une surveillance de position compte les aéronefs dans un rayon autour d’un po
 
 Pour ne compter que les aéronefs à certaines altitudes, remplissez **Min.**, **Max.** ou les deux sous **Altitude**. Un champ laissé vide affiche « Aucune limite » et n’en fixe aucune. Les altitudes vont de 0 à 60 000 ft et suivent vos **Unités des aéronefs** : mètres avec Métrique, pieds sinon.
 
-Vous pouvez aussi appuyer longuement sur la carte pour surveiller la zone autour de ce point. Avec **Mettre en évidence les surveillés** activé, la carte affiche la zone de chaque surveillance de position avec son étiquette : appuyez sur le point en son centre ou sur l’étiquette pour ouvrir les détails de la surveillance, ou appuyez longuement sur le point pour modifier la zone. Si le point se trouve sur un aéroport, appuyer dessus ouvre l’aéroport ; appuyez sur l’étiquette pour ouvrir la surveillance. Modifier la zone ou la plage d’altitude par la suite, par exemple avec **Modifier** dans la section **Zone** des détails de la surveillance, remet à zéro l’historique de la surveillance.
+Vous pouvez aussi appuyer longuement sur la carte pour surveiller la zone autour de ce point. Avec **Mettre en évidence les surveillés** activé, la carte affiche la zone de chaque surveillance de position avec son étiquette : appuyez sur le point en son centre ou sur l’étiquette pour ouvrir les détails de la surveillance, ou appuyez longuement sur le point pour modifier la zone. Si le point se trouve sur un aéroport, appuyer dessus ouvre l’aéroport ; appuyez sur l’étiquette pour ouvrir la surveillance. Modifier la zone ou la plage d’altitude par la suite, par exemple avec **Modifier** dans la section **Zone** des détails de la surveillance, recalcule les 7 derniers jours et supprime l’historique plus ancien. Tant que l’application attend le nouvel historique, **Activité, 7 derniers jours** affiche « Recalcul des 7 derniers jours… ».
 
 ## Recevoir des notifications
 {: #notifications }
