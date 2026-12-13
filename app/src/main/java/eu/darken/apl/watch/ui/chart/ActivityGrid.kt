@@ -1,6 +1,12 @@
 package eu.darken.apl.watch.ui.chart
 
 import android.text.format.DateFormat
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +69,8 @@ import kotlin.math.ceil
  *
  * With [onSlotClick] a tap in a row picks the slot under it if [isSelectable], and a screen reader's click
  * on a row picks that day's newest selectable slot, named by [selectLabel]. [selectedSlot] gets an outline.
+ *
+ * With [pulseUnknown] the unknown cells that can still get data pulse.
  */
 @Composable
 fun ActivityGrid(
@@ -75,8 +83,23 @@ fun ActivityGrid(
     isSelectable: (WatchActivityGrid.Slot) -> Boolean = { false },
     onSlotClick: ((WatchActivityGrid.Slot) -> Unit)? = null,
     selectLabel: String = stringResource(R.string.watch_details_hour_select_action),
+    pulseUnknown: Boolean = false,
 ) {
     val colors = GridColors(activeColor, inactiveColor)
+    // Read while drawing, so the pulse redraws the rows without recomposing them
+    val pulseAlpha = if (pulseUnknown) {
+        rememberInfiniteTransition(label = "unknownPulse").animateFloat(
+            initialValue = PULSE_ALPHA_MIN,
+            targetValue = PULSE_ALPHA_MAX,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "unknownPulseAlpha",
+        )
+    } else {
+        null
+    }
     val outlineColor = MaterialTheme.colorScheme.onSurface
     val maxCount = grid.maxCount
     val today = grid.days.last().date
@@ -134,8 +157,14 @@ fun ActivityGrid(
                 ) {
                     val geometry = gridRowGeometry(size.width + LABEL_WIDTH.toPx(), day.slots.size, rtl)
                     val cellWidth = geometry.cellWidth
+                    val pulse = pulseAlpha?.value
                     day.slots.forEachIndexed { hour, slot ->
-                        val color = colors.of(slot, if (shadeByCount) maxCount else 0)
+                        // A skipped DST hour has no hours and never gets data
+                        val color = if (pulse != null && slot.state == State.UNKNOWN && slot.hours.isNotEmpty()) {
+                            colors.inactive.copy(alpha = pulse)
+                        } else {
+                            colors.of(slot, if (shadeByCount) maxCount else 0)
+                        }
                         if (color == Color.Transparent) return@forEachIndexed
                         drawRoundRect(
                             color = color,
@@ -296,6 +325,8 @@ private class GridColors(private val activeColor: Color, inactiveColor: Color) {
 private const val LEVELS = 4
 private val LABEL_WIDTH = 40.dp
 private val CELL_GAP = 1.dp
+private const val PULSE_ALPHA_MIN = 0.08f
+private const val PULSE_ALPHA_MAX = 0.30f
 
 /** 1 to [LEVELS], any positive count reaches at least the first. */
 private fun levelOf(count: Int, maxCount: Int): Int =

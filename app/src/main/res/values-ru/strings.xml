@@ -1327,6 +1327,8 @@
     <string name="watch_details_squawk_meaning_x">Сквок %1$s означает: %2$s</string>
     <string name="watch_details_activity_title">Активность за 7 дней</string>
     <string name="watch_details_activity_empty">Нет истории за эти дни</string>
+    <string name="watch_details_activity_recalculating">Пересчёт истории за 7 дней…</string>
+    <string name="watch_details_activity_loading">Загрузка истории за 7 дней…</string>
     <string name="watch_details_activity_today">Сегодня</string>
     <string name="watch_details_activity_legend_seen">Замечено</string>
     <string name="watch_details_activity_legend_quiet">Ничего не замечено</string>

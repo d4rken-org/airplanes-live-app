@@ -137,6 +137,7 @@ import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.SquawkEmergency
 import eu.darken.apl.main.core.aircraft.isLiveAt
 import eu.darken.apl.main.core.aircraft.sourceType
+import eu.darken.apl.watch.core.history.HistoryFill
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.WatchActivityGrid
 import eu.darken.apl.watch.core.types.AircraftWatch
@@ -951,6 +952,7 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
     val selection = state.hourSelection
     val replay = state.hourReplay
     val activity = state.activityState
+    val fill = state.historyFill
     Column(modifier = modifier) {
         SectionTitle(stringResource(R.string.watch_details_activity_title))
         if (selection != null && selection.selected.isEmpty()) {
@@ -966,9 +968,15 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
 
         when (activity) {
             is ChartState.Ready -> {
-                if (!activity.data.hasData) {
+                if (fill != null || !activity.data.hasData) {
                     Text(
-                        text = stringResource(R.string.watch_details_activity_empty),
+                        text = stringResource(
+                            when (fill) {
+                                HistoryFill.LOADING -> R.string.watch_details_activity_loading
+                                HistoryFill.RECALCULATING -> R.string.watch_details_activity_recalculating
+                                null -> R.string.watch_details_activity_empty
+                            }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 8.dp),
                     )
@@ -991,6 +999,7 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
                     selectLabel = stringResource(
                         if (replay) R.string.watch_details_hour_replay_action else R.string.watch_details_hour_select_action
                     ),
+                    pulseUnknown = fill != null,
                 )
             }
 
@@ -1036,10 +1045,14 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
 
                 is ChartState.NoData -> {
                     SectionTitle(stringResource(R.string.watch_details_counts_title))
-                    Text(
-                        text = stringResource(R.string.watch_chart_no_data),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    if (fill != null) {
+                        ChartLoading()
+                    } else {
+                        Text(
+                            text = stringResource(R.string.watch_chart_no_data),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
 
                 is ChartState.Loading -> ChartLoading()

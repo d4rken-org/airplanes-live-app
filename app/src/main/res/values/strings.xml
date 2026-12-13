@@ -1346,6 +1346,8 @@
     <string name="watch_details_squawk_meaning_x">Squawk %1$s means: %2$s</string>
     <string name="watch_details_activity_title">Activity, last 7 days</string>
     <string name="watch_details_activity_empty">No history available for these days</string>
+    <string name="watch_details_activity_recalculating">Recalculating the last 7 days…</string>
+    <string name="watch_details_activity_loading">Loading the last 7 days…</string>
     <string name="watch_details_activity_today">Today</string>
     <string name="watch_details_activity_legend_seen">Seen</string>
     <string name="watch_details_activity_legend_quiet">Nothing seen</string>

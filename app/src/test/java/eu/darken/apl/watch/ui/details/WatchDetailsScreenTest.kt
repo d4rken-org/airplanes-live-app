@@ -5,6 +5,7 @@ import android.text.format.DateUtils
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.R
+import eu.darken.apl.common.chart.ChartPoint
 import eu.darken.apl.common.chart.ChartState
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.common.compose.preview.FakeAircraft
@@ -40,10 +43,12 @@ import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.common.units.text
 import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.db.types.LocationWatchEntity
+import eu.darken.apl.watch.core.history.HistoryFill
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.HourAircraftState
 import eu.darken.apl.watch.core.history.HourCoverage
 import eu.darken.apl.watch.core.history.WatchActivityGrid
+import eu.darken.apl.watch.core.history.WatchCountChartData
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.AltitudeBand
@@ -770,6 +775,99 @@ class WatchDetailsScreenTest : BaseComposeTest() {
 
         composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_hint)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_hint)).assertDoesNotExist()
+    }
+
+    /** [grid] without any data: its past hours unknown, the later hours today not yet there. */
+    private val emptyGrid = grid.copy(
+        days = grid.days.map { day ->
+            day.copy(
+                slots = day.slots.map { slot ->
+                    if (slot.state == WatchActivityGrid.State.NOT_YET) slot else slot.copy(state = WatchActivityGrid.State.UNKNOWN)
+                },
+            )
+        },
+    )
+
+    /** [emptyGrid] with aircraft seen at 07:00 two days before [NOW]. */
+    private val partialGrid = emptyGrid.copy(
+        days = emptyGrid.days.mapIndexed { index, day ->
+            if (index != 5) return@mapIndexed day
+            day.copy(
+                slots = day.slots.mapIndexed { hour, slot ->
+                    if (hour == 7) slot.copy(state = WatchActivityGrid.State.ACTIVE, count = 1) else slot
+                },
+            )
+        },
+    )
+
+    private val counts = WatchCountChartData(
+        listOf(ChartPoint(NOW.minusSeconds(3 * 3_600), 37.0), ChartPoint(NOW.minusSeconds(2 * 3_600), 12.0))
+    )
+
+    private fun fillState(
+        activity: WatchActivityGrid,
+        countState: ChartState<WatchCountChartData>,
+        fill: HistoryFill?,
+    ) = hourState().copy(
+        activityState = ChartState.Ready(activity),
+        countState = countState,
+        historyFill = fill,
+    )
+
+    private val recalculatingText get() = context.getString(R.string.watch_details_activity_recalculating)
+    private val loadingText get() = context.getString(R.string.watch_details_activity_loading)
+    private val emptyText get() = context.getString(R.string.watch_details_activity_empty)
+    private val noDataText get() = context.getString(R.string.watch_chart_no_data)
+    private val countsTitle get() = context.getString(R.string.watch_details_counts_title)
+    private val spinner = hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)
+
+    @Test
+    fun `an empty history being recalculated says so and the count chart waits`() {
+        val state = fillState(emptyGrid, ChartState.NoData, HistoryFill.RECALCULATING)
+        setScreen { state }
+
+        composeRule.onNodeWithText(recalculatingText).assertExists()
+        composeRule.onNodeWithText(countsTitle).assertExists()
+        composeRule.onNode(spinner).assertExists()
+        composeRule.onNodeWithText(emptyText).assertDoesNotExist()
+        composeRule.onNodeWithText(noDataText).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a new watch's history being loaded says so`() {
+        val state = fillState(emptyGrid, ChartState.NoData, HistoryFill.LOADING)
+        setScreen { state }
+
+        composeRule.onNodeWithText(loadingText).assertExists()
+        composeRule.onNodeWithText(recalculatingText).assertDoesNotExist()
+        composeRule.onNodeWithText(emptyText).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a partly filled history being recalculated shows the caption, the chart and picks hours`() {
+        val state = fillState(partialGrid, ChartState.Ready(counts), HistoryFill.RECALCULATING)
+        setScreen { state }
+
+        composeRule.onNodeWithText(recalculatingText).assertExists()
+        composeRule.onNodeWithText(countsTitle).assertExists()
+        composeRule.onNodeWithText("37").assertExists()
+        composeRule.onNode(spinner).assertDoesNotExist()
+        composeRule.onNodeWithText(noDataText).assertDoesNotExist()
+
+        clickHour(partialGrid.days[5].date, 7)
+
+        pickedSlots shouldBe listOf(partialGrid.days[5].slots[7])
+    }
+
+    @Test
+    fun `a filled history has no caption and a chart without data says so`() {
+        val state = fillState(partialGrid, ChartState.NoData, fill = null)
+        setScreen { state }
+
+        composeRule.onNodeWithText(recalculatingText).assertDoesNotExist()
+        composeRule.onNodeWithText(loadingText).assertDoesNotExist()
+        composeRule.onNodeWithText(noDataText).assertExists()
+        composeRule.onNode(spinner).assertDoesNotExist()
     }
 
     companion object {
