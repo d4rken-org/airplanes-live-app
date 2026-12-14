@@ -4,7 +4,7 @@ description: "Osserva aeromobili, voli, codici squawk e aree, e ricevi una notif
 permalink: /it/watchlist
 translation_key: watchlist
 lang: it
-source_hash: 2d06af3e7592d94d
+source_hash: 26c93039e7a29140
 ---
 # Lista di osservazione e avvisi
 {: #watchlist }
@@ -74,7 +74,7 @@ Tocca un’osservazione per vedere:
 - **Picco di aeromobili all’ora, 30 giorni**: per le osservazioni di squawk e di posizione, una colonna al giorno con il numero massimo di aeromobili contati dal server in un’ora di quel giorno. Sopra il grafico compare l’ora più trafficata dei 30 giorni.
 - **Area**: per le osservazioni per posizione, centro, raggio e intervallo di altitudine. Tocca **Modifica** per cambiarli.
 
-Per un’osservazione per posizione, tocca un’ora in **Attività, ultimi 7 giorni**, poi **Mappa** nella scheda dell’ora. La mappa si apre in pausa a quell’ora e riproduce tutti gli aeromobili che hanno volato dentro il cerchio dell’osservazione. Passa agli altri giorni degli ultimi 7 giorni con **Giorno precedente** e **Giorno successivo**. Un chip **Solo aeromobili in volo** sotto la barra della data ricorda che gli aeromobili parcheggiati nell’area non vengono riprodotti. Tocca un aeromobile per evidenziarlo, poi **Volo completo** mostra tutto il suo volo, anche fuori dal cerchio. Indietro torna alla riproduzione dell’area allo stesso momento. La riproduzione dell’area fa parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
+Per un’osservazione per posizione, tocca un’ora in **Attività, ultimi 7 giorni**, poi **Mappa** nella scheda dell’ora. La mappa si apre in pausa a quell’ora e riproduce tutti gli aeromobili che hanno volato dentro il cerchio dell’osservazione. Passa agli altri giorni degli ultimi 7 giorni con **Giorno precedente** e **Giorno successivo**. Un chip **Solo aeromobili in volo** sotto la barra della data ricorda che gli aeromobili parcheggiati nell’area non vengono riprodotti. Tocca un aeromobile per evidenziarlo, poi **Volo completo** mostra tutto il suo volo, anche fuori dal cerchio. Indietro torna alla riproduzione dell’area allo stesso momento. Tranne l’aeromobile evidenziato, ogni aeromobile mostra solo gli ultimi 20 minuti della sua traccia. **Tutto il giorno** nel menu ⋮ (**Altre opzioni di riproduzione**) carica il resto del giorno e mostra tutte le tracce per tutto il giorno. La riproduzione dell’area fa parte del piano Pro. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
 
 Il menu **Altro** contiene **Modifica nota**, **Modifica area** per le osservazioni per posizione, ed **Elimina osservazione**.
 

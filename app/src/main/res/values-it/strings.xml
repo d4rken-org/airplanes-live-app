@@ -824,8 +824,10 @@
     <string name="map_history_estimated">Velocità e traiettoria stimate dalle posizioni</string>
     <string name="map_history_retry">Riprova a caricare la cronologia</string>
     <string name="map_history_stats">Statistiche</string>
-    <string name="map_history_stats_show">Mostra statistiche del volo</string>
-    <string name="map_history_stats_hide">Nascondi statistiche del volo</string>
+    <string name="map_history_stats_description">Orari di volo, quota e velocità dell’aeromobile evidenziato</string>
+    <string name="map_history_whole_day">Tutto il giorno</string>
+    <string name="map_history_whole_day_description">Tracce di tutti gli aeromobili per l’intera giornata, non solo degli ultimi %1$d minuti</string>
+    <string name="map_history_more_options">Altre opzioni di riproduzione</string>
     <string name="map_history_stats_this_flight">Questo volo</string>
     <string name="map_history_stats_took_off">Decollo</string>
     <string name="map_history_stats_landed">Atterraggio</string>

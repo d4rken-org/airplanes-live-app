@@ -2,11 +2,14 @@ package eu.darken.apl.map.ui
 
 import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.HistoryTimeline
+import eu.darken.apl.map.core.ReplayDay
 import eu.darken.apl.map.core.ReplayOthers
+import eu.darken.apl.map.core.ReplayTail
 import eu.darken.apl.server.api.TrailPoint
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.geojson.Point
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalDate
@@ -75,5 +78,42 @@ class ReplayOthersFeaturesTest {
 
         gaps.single().getStringProperty(PROP_HEX) shouldBe "AAAAAA"
         gaps.single().hasProperty(PROP_ALTITUDE) shouldBe false
+    }
+
+    @Test
+    fun `the tail's edges, gaps and sightings carry their position as id, hex and times from the day's start`() {
+        val day = ReplayDay.of(date, utc)
+        val sighting = TrailPoint(52.0, 9.0, 20_000.0, at(10, 50))
+        val points = banded(at(10, 0), listOf(bandA, bandB)) + flying(at(10, 10), 50.0) + flying(at(10, 42), 54.0) + sighting
+        val tails = ReplayTail()
+        val drawing = tails.build(mapOf("AAAAAA" to timeline(points)), day, ReplayTail.window(at(10, 30), day))
+        val hour = drawing.parts.single { it.hour == at(10, 0) }
+        drawing.drawn shouldBe listOf(hour)
+        val converted = tailFeaturesOf(hour).features
+
+        val features = tailCollectionOf(drawing) { tailFeaturesOf(it) }.features()!!
+
+        features.map { it.id() } shouldBe drawing.timing.ids.toList()
+        features.map { it.id() } shouldBe features.indices.map { "a$it" }
+        // The drawing written next is numbered under the other prefix
+        tails.written(drawing)
+        val next = tails.build(mapOf("AAAAAA" to timeline(points)), day, ReplayTail.window(at(10, 30), day))
+        val nextFeatures = tailCollectionOf(next) { tailFeaturesOf(it) }.features()!!
+        nextFeatures.map { it.id() } shouldBe next.timing.ids.toList()
+        nextFeatures.map { it.id() } shouldBe nextFeatures.indices.map { "b$it" }
+        features.map { it.geometry() } shouldBe converted.map { it.geometry() }
+        features.map { it.properties() } shouldBe converted.map { it.properties() }
+        features.forEach { it.getStringProperty(PROP_HEX) shouldBe "AAAAAA" }
+        val first = features.first()
+        first.getBooleanProperty(PROP_GAP) shouldBe false
+        first.getNumberProperty(PROP_ALTITUDE).toDouble() shouldBe bandA
+        first.getNumberProperty(PROP_START).toLong() shouldBe at(10, 0) - day.start
+        first.getNumberProperty(PROP_END).toLong() shouldBe at(10, 1) - day.start
+        val gap = features.single { it.hasProperty(PROP_GAP) && it.getBooleanProperty(PROP_GAP) }
+        gap.getNumberProperty(PROP_START).toLong() shouldBe at(10, 12) - day.start
+        gap.getNumberProperty(PROP_END).toLong() shouldBe at(10, 42) - day.start
+        val dot = features.single { it.geometry() is Point }
+        dot.getNumberProperty(PROP_START).toLong() shouldBe at(10, 50) - day.start
+        dot.getNumberProperty(PROP_END).toLong() shouldBe at(10, 50) - day.start
     }
 }

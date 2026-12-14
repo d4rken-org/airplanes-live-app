@@ -4,6 +4,8 @@ import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.api.TrailPoint
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -79,6 +81,11 @@ class MapFramesTest : BaseTest() {
     private fun TestScope.settle(millis: Long = 50) {
         advanceTimeBy(millis)
         runCurrent()
+    }
+
+    /** [track]'s replay with a second aircraft on the same times, so it draws a tail unless Whole day is on. */
+    private fun MapFrames.openWithAnother(): MapFrames.Replay = open("3C65A3", track, zone)!!.also { replay ->
+        update(replay) { it.copy(tracks = it.tracks + ("BBBBBB" to HistoryTimeline(track, zone))) }
     }
 
     @Test
@@ -261,6 +268,81 @@ class MapFramesTest : BaseTest() {
     }
 
     @Test
+    fun `Whole day turned on between steps keeps the drawn cursor and playback going`() = runTest {
+        val mapFrames = frames()
+        val replay = mapFrames.openWithAnother()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        mapFrames.seek(replay, base)
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        // Between two steps, the display is ahead of the last one
+        settle(1_000)
+        val (stepAt, step) = sent.last()
+        (step.cursorAt(testScheduler.currentTime) > step.cursor) shouldBe true
+        step.wholeDay shouldBe false
+        val revision = replay.state.value.revision
+        val count = sent.size
+
+        mapFrames.setWholeDay(replay, true)
+        runCurrent()
+
+        // Not a command: nothing starts over, the next frame is playback's next step
+        sent.size shouldBe count
+        replay.state.value.revision shouldBe revision
+        replay.state.value.playing shouldBe true
+        replay.state.value.cursor shouldBe step.cursor
+
+        settle(100)
+        val played = sent.filter { it.first > stepAt }
+        (played.isNotEmpty()) shouldBe true
+        played.first().second.cursor shouldBe step.cursorAt(played.first().first)
+        played.all { it.second.wholeDay && it.second.playback != null } shouldBe true
+        replay.state.value.revision shouldBe revision
+        replay.wholeDay.value shouldBe true
+    }
+
+    @Test
+    fun `Whole day turned on when the display already shows the day's end lets playback stop there`() = runTest {
+        val mapFrames = frames()
+        val replay = mapFrames.openWithAnother()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        val end = base + 3_660_000
+        // Half a second of track before the day's last position, 8 ms at 60 times
+        mapFrames.seek(replay, base + 3_659_500)
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        // The display has reached the end, playback's next step has not come yet
+        advanceTimeBy(10)
+        val shown = sent.last()
+        shown.playback.shouldNotBeNull()
+        shown.cursorAt(testScheduler.currentTime) shouldBe end
+        (shown.cursor < end) shouldBe true
+        shown.wholeDay shouldBe false
+        val count = sent.size
+        val revision = replay.state.value.revision
+
+        mapFrames.setWholeDay(replay, true)
+        runCurrent()
+        replay.state.value.playing shouldBe true
+        replay.state.value.revision shouldBe revision
+        sent.size shouldBe count
+        sent.last().cursorAt(testScheduler.currentTime) shouldBe end
+
+        settle()
+        replay.state.value.cursor shouldBe end
+        replay.state.value.playing shouldBe false
+        val stopped = sent.last()
+        stopped.playback shouldBe null
+        stopped.cursor shouldBe end
+        stopped.wholeDay shouldBe true
+    }
+
+    @Test
     fun `a playing frame kept from before the frames stopped does not move on`() = runTest {
         val mapFrames = frames()
         val replay = mapFrames.open("3C65A3", track, zone)!!
@@ -434,6 +516,90 @@ class MapFramesTest : BaseTest() {
     }
 
     @Test
+    fun `Whole day turned on or off while paused draws the session again in place`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
+        val replay = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000), "BBBBBB" to timeline(0, 120_000, lat = 51.0)),
+            highlight = "AAAAAA",
+            cursor = base + 30_000,
+        )
+        settle()
+        val revision = replay.state.value.revision
+        val before = sent.size
+        sent.last().replay!!.wholeDay shouldBe false
+
+        mapFrames.setWholeDay(replay, true)
+        settle()
+        sent.size shouldBe before + 1
+        sent.last().replay!!.wholeDay shouldBe true
+        sent.last().replay!!.cursor shouldBe base + 30_000
+        sent.last().replay!!.planes.map { it.hex } shouldBe listOf("BBBBBB")
+
+        // Already on, nothing to draw again
+        mapFrames.setWholeDay(replay, true)
+        settle()
+        sent.size shouldBe before + 1
+
+        mapFrames.setWholeDay(replay, false)
+        settle()
+        sent.size shouldBe before + 2
+        sent.last().replay!!.wholeDay shouldBe false
+        replay.state.value.revision shouldBe revision
+        replay.state.value.cursor shouldBe base + 30_000
+    }
+
+    @Test
+    fun `Whole day belongs to one session, the one returned to keeps its own`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        val area = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000), "BBBBBB" to timeline(0, 120_000, lat = 51.0)),
+            highlight = null,
+            cursor = base + 60_000,
+            load = ReplayLoad(window.first, window.last + 1),
+        )
+        mapFrames.setWholeDay(area, true)
+        settle()
+        latest!!.replay!!.wholeDay shouldBe true
+        coEvery { provider.loadHistory("3C65A3") } returns track
+
+        val single = mapFrames.open("3C65A3", zone, returnTo = MapFrames.ReturnTarget.Session(area))
+            .shouldBeInstanceOf<MapFrames.Opening.Opened>().replay
+        // A replay of one aircraft draws its whole day anyway
+        mapFrames.update(single) { it.copy(tracks = it.tracks + ("BBBBBB" to HistoryTimeline(track, zone))) }
+        settle()
+        single.wholeDay.value shouldBe false
+        latest!!.replay!!.wholeDay shouldBe false
+
+        mapFrames.leave(single)
+        settle()
+        mapFrames.replay.value shouldBe area
+        area.wholeDay.value shouldBe true
+        latest!!.replay!!.wholeDay shouldBe true
+        latest!!.replay!!.cursor shouldBe base + 60_000
+    }
+
+    @Test
+    fun `a single replay draws its whole day without Whole day`() = runTest {
+        val mapFrames = frames()
+        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val sent = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
+        mapFrames.seek(replay, base)
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        settle(1_000)
+
+        replay.wholeDay.value shouldBe false
+        (sent.any { it.replay!!.playback != null }) shouldBe true
+        sent.forEach { it.replay!!.wholeDay shouldBe true }
+    }
+
+    @Test
     fun `playback waits for an hour to load and goes on from there without catching up`() = runTest {
         val mapFrames = frames()
         val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
@@ -473,6 +639,43 @@ class MapFramesTest : BaseTest() {
         played.zipWithNext().forEach { (before, after) ->
             before.second.cursorAt(after.first) shouldBe after.second.cursor
         }
+    }
+
+    @Test
+    fun `Whole day changes the drawn mode while playback is buffering`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        val nextHour = base + 3_600_000
+        val replay = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000), "BBBBBB" to timeline(0, 120_000, lat = 51.0)),
+            highlight = "AAAAAA",
+            cursor = base + 60_000,
+            load = ReplayLoad.loaded(window.first, window.last + 1).with(nextHour, ReplayLoad.HourState.UNKNOWN),
+        )
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        settle(5_000)
+        replay.state.value.buffering shouldBe true
+        sent.last().second.buffering shouldBe true
+        sent.last().second.wholeDay shouldBe false
+        val cursor = replay.state.value.cursor
+        val revision = replay.state.value.revision
+        val count = sent.size
+
+        mapFrames.setWholeDay(replay, true)
+        settle(100)
+
+        val frame = withClue("a frame sent after Whole day was turned on while buffering") {
+            sent.drop(count).lastOrNull()?.second.shouldNotBeNull()
+        }
+        frame.wholeDay shouldBe true
+        frame.cursor shouldBe cursor
+        frame.buffering shouldBe true
+        frame.playback.shouldNotBeNull()
+        replay.state.value.revision shouldBe revision
+        replay.state.value.buffering shouldBe true
     }
 
     @Test

@@ -807,8 +807,10 @@
     <string name="map_history_estimated">Velocidad y trayectoria estimadas a partir de las posiciones</string>
     <string name="map_history_retry">Reintentar cargar el historial</string>
     <string name="map_history_stats">Estadísticas</string>
-    <string name="map_history_stats_show">Mostrar estadísticas del vuelo</string>
-    <string name="map_history_stats_hide">Ocultar estadísticas del vuelo</string>
+    <string name="map_history_stats_description">Tiempos de vuelo, altitud y velocidad de la aeronave resaltada</string>
+    <string name="map_history_whole_day">Todo el día</string>
+    <string name="map_history_whole_day_description">Trayectorias de todas las aeronaves durante todo el día, no solo de los últimos %1$d minutos</string>
+    <string name="map_history_more_options">Más opciones de reproducción</string>
     <string name="map_history_stats_this_flight">Este vuelo</string>
     <string name="map_history_stats_took_off">Despegue</string>
     <string name="map_history_stats_landed">Aterrizaje</string>

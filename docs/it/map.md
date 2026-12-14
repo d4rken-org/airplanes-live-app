@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 6548e6a675ca790e
+source_hash: ca9c8eccc4da25bc
 ---
 # Mappa
 {: #map }
@@ -82,11 +82,11 @@ Lo stile di base della mappa si imposta in **Impostazioni** › **Mappa** › **
 
 **Cronologia** riproduce dove ha volato un aeromobile negli ultimi 7 giorni. Scorri i giorni con **Giorno precedente** e **Giorno successivo**, trascina il cursore **Ora del giorno**, oppure tocca **Riproduci** e scegli una velocità di riproduzione.
 
-Con aeromobili fissati, il pulsante dell’aeromobile selezionato mostra **Cronologia +N fissati** e riproduce gli aeromobili fissati insieme a esso. Senza selezione, **Cronologia dei N fissati** sulla mappa riproduce solo quelli fissati. L’aeromobile selezionato parte evidenziato. Tocca un altro aeromobile per evidenziarlo al suo posto, oppure tocca la mappa per togliere l’evidenziazione. Senza evidenziazione ogni traccia mostra i suoi colori dell’altitudine; con un aeromobile evidenziato, le altre tracce diventano grigie. La cronologia aperta da un avviso o da un’ora di un’osservazione di aeromobile mostra solo quell’aeromobile.
+Con aeromobili fissati, il pulsante dell’aeromobile selezionato mostra **Cronologia +N fissati** e riproduce gli aeromobili fissati insieme a esso. Senza selezione, **Cronologia dei N fissati** sulla mappa riproduce solo quelli fissati. L’aeromobile selezionato parte evidenziato. Tocca un altro aeromobile per evidenziarlo al suo posto, oppure tocca la mappa per togliere l’evidenziazione. L’aeromobile evidenziato mostra la sua traccia per tutto il giorno, con la parte non ancora volata attenuata. Gli altri aeromobili mostrano solo gli ultimi 20 minuti della loro traccia. In una riproduzione con più aeromobili, tocca ⋮ (**Altre opzioni di riproduzione**) accanto a **Segui** e attiva **Tutto il giorno** per vedere tutte le tracce per tutto il giorno. Senza evidenziazione ogni traccia mostra i suoi colori dell’altitudine; con un aeromobile evidenziato, le altre tracce diventano grigie. La cronologia aperta da un avviso o da un’ora di un’osservazione di aeromobile mostra solo quell’aeromobile.
 
 La cronologia si carica ora per ora. Le parti del giorno ancora in caricamento appaiono con un tratteggio obliquo sulla linea del tempo, e se il caricamento non riesce compare un pulsante per riprovare. Con moltissimi aeromobili le tracce vengono semplificate e sotto la barra della data compare un chip **Tracce semplificate**. Tocca un chip per vedere cosa significa.
 
-Con un aeromobile evidenziato, **Statistiche** accanto a **Segui** mostra nei suoi dettagli i grafici della sua altitudine e velocità lungo il volo al momento riprodotto, e la linea del tempo attenua il resto del giorno. Tocca o trascina un grafico per spostare la riproduzione; le interruzioni nella ricezione spezzano le linee e le altitudini sconosciute appaiono con un tratteggio obliquo. Scorri i dettagli verso l’alto per **Questo volo**: **Decollo**, **Atterraggio**, **Tempo di volo**, **Distanza percorsa**, **Quota max.** e **Velocità max.**, con "Non visto" per un decollo o un atterraggio non ricevuto. La riproduzione dell’area di un’osservazione per posizione non ha **Statistiche**.
+Con un aeromobile evidenziato, **Statistiche** nel menu ⋮ mostra nei suoi dettagli i grafici della sua altitudine e velocità lungo il volo al momento riprodotto, e la linea del tempo attenua il resto del giorno. Tocca o trascina un grafico per spostare la riproduzione; le interruzioni nella ricezione spezzano le linee e le altitudini sconosciute appaiono con un tratteggio obliquo. Scorri i dettagli verso l’alto per **Questo volo**: **Decollo**, **Atterraggio**, **Tempo di volo**, **Distanza percorsa**, **Quota max.** e **Velocità max.**, con "Non visto" per un decollo o un atterraggio non ricevuto. La riproduzione dell’area di un’osservazione per posizione non ha **Statistiche**.
 
 Per riprodurre tutti gli aeromobili nell’area di un’osservazione per posizione, vedi [Dettagli dell’osservazione](/it/watchlist#details).
 

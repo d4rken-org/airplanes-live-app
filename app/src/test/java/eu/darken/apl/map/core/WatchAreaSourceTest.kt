@@ -215,7 +215,8 @@ class WatchAreaSourceTest : BaseTest() {
 
         val (_, _, replay) = session()
 
-        server.areaRequests.shouldBeEmpty()
+        // Only the hour before, which the store doesn't hold
+        server.areaRequests.map { it.hour } shouldBe listOf(h5 - HOUR)
         replay.load(h5) shouldBe HourState.LOADED
         replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA")
     }
@@ -226,10 +227,12 @@ class WatchAreaSourceTest : BaseTest() {
         server.fly("BBBBBB", h5 + 20 * MINUTE)
         var failing = true
         server.areaScript = { request ->
-            when (request.after) {
+            when {
+                // The hour before, nothing in it
+                request.hour != h5 -> server.response(listOf(server.hour(request.hour, emptyList())))
                 // Empty, yet the scan moved on
-                null -> server.response(listOf(server.hour(h5, emptyList())), next = HistoryTracksCursor(h5, "a00000"))
-                "a00000" -> server.response(
+                request.after == null -> server.response(listOf(server.hour(h5, emptyList())), next = HistoryTracksCursor(h5, "a00000"))
+                request.after == "a00000" -> server.response(
                     listOf(server.hour(h5, listOf("aaaaaa", "bbbbbb"), after = "a00000", through = "aaaaaa")),
                     next = HistoryTracksCursor(h5, "aaaaaa"),
                 )
@@ -242,16 +245,17 @@ class WatchAreaSourceTest : BaseTest() {
         }
         val (source, _, replay) = session()
 
-        server.areaRequests.map { it.after } shouldBe listOf(null, "a00000", "aaaaaa")
-        server.areaRequests.map { it.operationId }.distinct().size shouldBe 3
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5, h5, h5 - HOUR)
+        server.areaRequests.take(3).map { it.after } shouldBe listOf(null, "a00000", "aaaaaa")
+        server.areaRequests.map { it.operationId }.distinct().size shouldBe 4
         replay.load(h5) shouldBe HourState.FAILED
 
         failing = false
         source.retry()
         runCurrent()
 
-        server.areaRequests.size shouldBe 4
-        server.areaRequests[3] shouldBe server.areaRequests[2]
+        server.areaRequests.size shouldBe 5
+        server.areaRequests[4] shouldBe server.areaRequests[2]
         replay.load(h5) shouldBe HourState.LOADED
         replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA", "BBBBBB")
     }
@@ -278,12 +282,12 @@ class WatchAreaSourceTest : BaseTest() {
         server.provisional += h5
         val (_, _, replay) = session()
         replay.load(h5) shouldBe HourState.LOADED
-        server.areaRequests.size shouldBe 1
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR)
 
         server.areaScript = { throw java.io.IOException("offline") }
         advanceTimeBy(ReplaySource.PROVISIONAL_REFRESH_MS + 1)
         runCurrent()
-        server.areaRequests.size shouldBe 2
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR, h5)
 
         val snapshot = replay.snapshot.value
         val coverage = ReplayCoverage.of(snapshot.tracks.values, snapshot.load, ReplayDay.of(replay.state.value.day, zone))
@@ -420,7 +424,7 @@ class WatchAreaSourceTest : BaseTest() {
         server.areaScript = { server.response(emptyList()) }
         val (source, _, replay) = session()
 
-        server.areaRequests.size shouldBe 1
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR)
         replay.load(h5) shouldBe HourState.FAILED
         source.pages.value shouldBe 0L
     }
@@ -432,8 +436,8 @@ class WatchAreaSourceTest : BaseTest() {
         var reloaded = false
         server.areaScript = { request ->
             when {
-                // The first answer for h5 lists AAAAAA, with a 300 s gap
-                request.hour == h5 && !reloaded -> server.response(listOf(server.hour(h5, listOf("aaaaaa"), after = request.after)))
+                // The first answers for h5 and the hour before come with a 300 s gap, h5 lists AAAAAA
+                request.hour <= h5 && !reloaded -> server.response(listOf(server.hour(request.hour, listOf("aaaaaa"), after = request.after)))
                 // h7 comes with another gap; h5 loaded again with it no longer lists AAAAAA
                 else -> server.response(listOf(server.hour(request.hour, emptyList(), after = request.after))).copy(maxGapMs = 900_000L)
             }
@@ -520,12 +524,84 @@ class WatchAreaSourceTest : BaseTest() {
     fun `playing within a day loads the next hour as well`() = runTest {
         server.fly("AAAAAA", h5 + 10 * MINUTE)
         val (_, frames, replay) = session()
-        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(h5)
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(h5 - HOUR, h5)
 
         frames.setPlaying(replay, true)
         runCurrent()
 
-        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(h5, h5 + HOUR)
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(h5 - HOUR, h5, h5 + HOUR)
+    }
+
+    @Test
+    fun `the hour before the cursor's loads with it while paused`() = runTest {
+        server.fly("AAAAAA", h5 - HOUR + 10 * MINUTE)
+        val (_, _, replay) = session()
+
+        replay.state.value.playing shouldBe false
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR)
+        replay.load(h5) shouldBe HourState.LOADED
+        replay.load(h5 - HOUR) shouldBe HourState.LOADED
+        replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA")
+    }
+
+    @Test
+    fun `at a middle day's first hour no hour of the day before loads, also not with Whole day`() = runTest {
+        val middle = ReplayDay.of(Instant.ofEpochMilli(TODAY).atZone(zone).toLocalDate().minusDays(3), zone)
+        val (_, frames, replay) = session(cursor = middle.start + 10 * MINUTE)
+
+        (middle.start - HOUR in WINDOW) shouldBe true
+        server.areaRequests.map { it.hour } shouldBe listOf(middle.start)
+
+        frames.setWholeDay(replay, true)
+        runCurrent()
+
+        server.areaRequests.map { it.hour } shouldBe (0 until 24).map { middle.start + it * HOUR }
+    }
+
+    @Test
+    fun `Whole day turned on while paused and idle loads the rest of the shown day, later hours first`() = runTest {
+        val (_, frames, replay) = session()
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR)
+        val state = replay.state.value
+
+        frames.setWholeDay(replay, true)
+        runCurrent()
+
+        server.areaRequests.map { it.hour } shouldBe listOf(5, 4, 6, 7, 8, 9, 10, 3, 2, 1, 0).map { TODAY + it * HOUR }
+        (0..10).forEach { replay.load(TODAY + it * HOUR) shouldBe HourState.LOADED }
+        // Neither a seek nor playback
+        replay.state.value shouldBe state
+    }
+
+    @Test
+    fun `Whole day turned off while a page of the rest of the day is out drops it and loads no more of the day`() = runTest {
+        server.gated = true
+        val (_, frames, replay) = session()
+        server.permit()
+        server.permit()
+        runCurrent()
+        replay.load(h5 - HOUR) shouldBe HourState.LOADED
+
+        frames.setWholeDay(replay, true)
+        runCurrent()
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR, h5 + HOUR)
+        replay.load(h5 + HOUR) shouldBe HourState.LOADING
+
+        frames.setWholeDay(replay, false)
+        runCurrent()
+        // Dropped while its answer is still held back
+        replay.load(h5 + HOUR) shouldBe HourState.UNKNOWN
+
+        // Nothing waits for the dropped page: another hour is asked for at once
+        frames.seek(replay, h5 + 3 * HOUR)
+        runCurrent()
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR, h5 + HOUR, h5 + 3 * HOUR)
+
+        server.open()
+        runCurrent()
+
+        server.areaRequests.count { it.hour == h5 + HOUR } shouldBe 1
+        replay.load(h5 + HOUR) shouldBe HourState.UNKNOWN
     }
 
     @Test
@@ -547,7 +623,7 @@ class WatchAreaSourceTest : BaseTest() {
         replay.state.value.playing shouldBe false
         replay.state.value.day shouldBe middle.date
         (middle.end in WINDOW) shouldBe true
-        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(lastHour)
+        server.areaRequests.map { it.hour }.toSet() shouldBe setOf(lastHour - HOUR, lastHour)
     }
 
     @Test
@@ -578,7 +654,7 @@ class WatchAreaSourceTest : BaseTest() {
         runCurrent()
 
         withClue("lastHour=$lastHour, next day's first hour=${middle.end}, state=${replay.state.value}") {
-            server.areaRequests.map { it.hour }.toSet() shouldBe setOf(lastHour)
+            server.areaRequests.map { it.hour }.toSet() shouldBe setOf(lastHour - HOUR, lastHour)
             replay.state.value.buffering shouldBe false
             replay.state.value.cursor shouldBe middle.end - 1
             replay.state.value.playing shouldBe false

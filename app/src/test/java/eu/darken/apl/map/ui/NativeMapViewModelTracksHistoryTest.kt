@@ -25,6 +25,7 @@ import eu.darken.apl.map.core.MapPlane
 import eu.darken.apl.map.core.MapSettings
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.core.ReplayLoad
+import eu.darken.apl.map.core.ReplayOthers
 import eu.darken.apl.map.core.ReplayWindow
 import eu.darken.apl.map.core.overlay.OverlayRepo
 import eu.darken.apl.map.core.overlay.OverlayState
@@ -36,6 +37,7 @@ import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.api.HistoryHourStatus
 import eu.darken.apl.server.api.HistoryTrackAircraft
+import eu.darken.apl.server.api.HistoryTrackHour
 import eu.darken.apl.server.api.HistoryTrackSegment
 import eu.darken.apl.server.api.HistoryTracksCursor
 import eu.darken.apl.server.api.HistoryTracksRequest
@@ -1069,6 +1071,144 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         view.hex shouldBe "CCCCCC"
         view.stats shouldBe false
         view.statsFlight shouldBe null
+    }
+
+    // Whole day
+
+    @Test
+    fun `a one-aircraft history offers no Whole day, also with its highlight cleared`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        sources.single().hexes shouldBe listOf("CCCCCC")
+        vm.historyView.value.shouldNotBeNull().wholeDayOffered shouldBe false
+
+        vm.toggleHistoryWholeDay()
+        vm.onMapTapped()
+        runCurrent()
+
+        val cleared = vm.historyView.value.shouldNotBeNull()
+        cleared.hex shouldBe null
+        cleared.wholeDayOffered shouldBe false
+        cleared.wholeDay shouldBe false
+    }
+
+    @Test
+    fun `a one-aircraft history notes reduced detail by the Whole day it draws`() = historyTest {
+        offering()
+        fly("CCCCCC", earlier = false)
+        // From noon on the newest day a point a second, every edge changing band: more lines than the line limit
+        val start = noonOf(newestDay)
+        val dense = (0..8_000).map { TrailPoint(52.0, 8.0, if (it % 2 == 0) 1_000.0 else 5_000.0, start + it * 1_000L) }
+        server.script = { request ->
+            val first = request.cursor?.hour ?: request.from
+            server.response(
+                (first until request.until step HOUR).map { hour ->
+                    val points = dense.filter { it.observedAt >= hour && it.observedAt < hour + HOUR }
+                    HistoryTrackHour(
+                        hour = hour,
+                        from = hour,
+                        until = hour + HOUR,
+                        coverage = HistoryHourStatus.COVERAGE_FULL,
+                        isFinal = true,
+                        aircraft = if (points.isEmpty()) emptyList() else listOf(
+                            HistoryTrackAircraft(aircraftId = "cccccc", runs = emptyList(), segments = listOf(HistoryTrackSegment(points)))
+                        ),
+                    )
+                }
+            )
+        }
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        sources.single().hexes shouldBe listOf("CCCCCC")
+
+        val view = vm.historyView.value.shouldNotBeNull()
+        view.wholeDay shouldBe false
+        val timeline = view.timeline.shouldNotBeNull()
+        // What the one-aircraft session draws: Whole day, in one colour
+        ReplayOthers.policy(listOf(timeline), view.day.date).oneColour shouldBe true
+
+        view.reducedDetail shouldBe true
+    }
+
+    @Test
+    fun `a history of the selection and its pins offers Whole day, which toggles`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        fly("AAAAAA")
+        val vm = selectedViewModel("CCCCCC", pins = listOf("AAAAAA"))
+        vm.openHistory()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe false
+        }
+
+        vm.toggleHistoryWholeDay()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().wholeDay shouldBe true
+
+        vm.onMapTapped()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.hex shouldBe null
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe true
+        }
+
+        vm.toggleHistoryWholeDay()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().wholeDay shouldBe false
+    }
+
+    @Test
+    fun `Whole day stays on for another day of the same history`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        fly("AAAAAA")
+        val vm = selectedViewModel("CCCCCC", pins = listOf("AAAAAA"))
+        vm.openHistory()
+        runCurrent()
+        vm.toggleHistoryWholeDay()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().wholeDay shouldBe true
+
+        vm.showHistoryDay(forward = false)
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.day.date shouldBe earlierDay
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe true
+        }
+
+        vm.showHistoryDay(forward = true)
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.day.date shouldBe newestDay
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe true
+        }
+
+        vm.closeHistory()
+        vm.openHistory()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe false
+        }
+    }
+
+    @Test
+    fun `the history of one pin offers no Whole day`() = historyTest {
+        offering()
+        fly("AAAAAA")
+        val vm = pinnedHistory("AAAAAA")
+
+        sources.single().hexes shouldBe listOf("AAAAAA")
+        vm.historyView.value.shouldNotBeNull().wholeDayOffered shouldBe false
     }
 
     // Stats: the hours a flight runs into

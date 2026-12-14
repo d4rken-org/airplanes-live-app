@@ -198,23 +198,37 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT, private val lineLimi
         private const val KIND_GAP = "g"
         private const val KIND_DOT = "d"
 
-        /** How the others of [timelines] are drawn on [date], see [step] and [lineCount]. Counted before anything is built. */
+        /**
+         * How the others of [timelines] are drawn on [date], see [step] and [lineCount]. Counted before anything is
+         * built. With a [window] for [ReplayTail], which never draws in one colour.
+         */
         fun policy(
             timelines: Collection<HistoryTimeline>,
             date: LocalDate,
             edgeLimit: Int = EDGE_LIMIT,
             lineLimit: Int = LINE_LIMIT,
-        ): Policy = Policy(step = step(timelines, date, edgeLimit), oneColour = lineCount(timelines, date, lineLimit) > lineLimit)
+            window: ReplayTail.Window? = null,
+        ): Policy = if (window == null) {
+            Policy(step = step(timelines, date, edgeLimit), oneColour = lineCount(timelines, date, lineLimit) > lineLimit)
+        } else {
+            Policy(step = step(timelines, date, edgeLimit, window), oneColour = false)
+        }
 
         /**
          * Every how many points of a stretch or gap are drawn: 1 while the edges, sightings and gap points of all
-         * [timelines] on [date] stay within [limit], else enough fewer to come close to it. Counted before anything
-         * is built.
+         * [timelines] on [date] stay within [limit], else enough fewer to come close to it. With a [window] only
+         * those starting in its hours count. Counted before anything is built.
          */
-        fun step(timelines: Collection<HistoryTimeline>, date: LocalDate, limit: Int = EDGE_LIMIT): Int {
+        fun step(timelines: Collection<HistoryTimeline>, date: LocalDate, limit: Int = EDGE_LIMIT, window: ReplayTail.Window? = null): Int {
             val features = timelines.sumOf { timeline ->
                 val day = timeline.day(date)
-                day.edges.size.toLong() + day.sightings.size + day.gaps.sumOf { it.pathSize().toLong() }
+                if (window == null) {
+                    day.edges.size.toLong() + day.sightings.size + day.gaps.sumOf { it.pathSize().toLong() }
+                } else {
+                    day.edges.count { it.start in window }.toLong() +
+                        day.sightings.count { it.observedAt in window } +
+                        day.gaps.sumOf { if (maxOf(it.from.observedAt, day.start) in window) it.pathSize().toLong() else 0L }
+                }
             }
             return if (features <= limit) 1 else ceil(features.toDouble() / limit).toInt()
         }
@@ -298,13 +312,13 @@ class ReplayOthers(private val edgeLimit: Int = EDGE_LIMIT, private val lineLimi
         }
 
         /** Every [step]-th of [path], its ends always. */
-        private fun <T> thinned(path: List<T>, step: Int): List<T> {
+        internal fun <T> thinned(path: List<T>, step: Int): List<T> {
             if (step <= 1 || path.size <= 2) return path
             return path.filterIndexed { index, _ -> index % step == 0 || index == path.lastIndex }
         }
 
         /** Runs of edges that each start where the one before ended. */
-        private fun stretchesOf(edges: List<HistoryTimeline.Edge>): List<List<HistoryTimeline.Edge>> {
+        internal fun stretchesOf(edges: List<HistoryTimeline.Edge>): List<List<HistoryTimeline.Edge>> {
             val stretches = mutableListOf<List<HistoryTimeline.Edge>>()
             var start = 0
             for (i in 1..edges.size) {

@@ -7,30 +7,38 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.twotone.ShowChart
+import androidx.compose.material.icons.twotone.Check
 import androidx.compose.material.icons.twotone.Close
 import androidx.compose.material.icons.twotone.Flight
 import androidx.compose.material.icons.twotone.Grain
+import androidx.compose.material.icons.twotone.MoreVert
 import androidx.compose.material.icons.twotone.Pause
 import androidx.compose.material.icons.twotone.PlayArrow
 import androidx.compose.material.icons.twotone.Refresh
+import androidx.compose.material.icons.twotone.Today
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
@@ -53,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -73,14 +82,17 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import eu.darken.apl.R
 import eu.darken.apl.common.time.bestDateTimeFormatter
 import eu.darken.apl.common.time.dateTimeFormatterOf
 import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryTimeline
+import eu.darken.apl.map.core.ReplayTail
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneOffset
@@ -161,6 +173,7 @@ internal fun HistoryScrubber(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     onToggleStats: () -> Unit = {},
+    onToggleWholeDay: () -> Unit = {},
     statsFlight: HistoryFlights.FlightAt? = view.statsFlight,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,6 +184,7 @@ internal fun HistoryScrubber(
             onCycleSpeed = onCycleSpeed,
             onToggleFollow = onToggleFollow,
             onToggleStats = onToggleStats,
+            onToggleWholeDay = onToggleWholeDay,
             onRetry = onRetry,
         )
         HistoryDayTimeline(view = view, statsFlight = statsFlight, onSeek = onSeek)
@@ -278,7 +292,7 @@ internal fun HistoryTopOverlay(
     }
 }
 
-/** Play and speed in one pill, follow and stats beside it; both drop their labels where the row does not fit. */
+/** Play and speed in one pill, follow and the menu beside it; follow drops its label where the row does not fit. */
 @Composable
 private fun HistoryControls(
     view: NativeMapViewModel.HistoryView,
@@ -287,6 +301,7 @@ private fun HistoryControls(
     onCycleSpeed: () -> Unit,
     onToggleFollow: () -> Unit,
     onToggleStats: () -> Unit,
+    onToggleWholeDay: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val speedDescription = stringResource(R.string.map_history_speed_description, view.speed)
@@ -359,27 +374,156 @@ private fun HistoryControls(
                 // Only a highlighted aircraft can be followed
                 enabled = view.hex != null,
             )
-            if (view.statsOffered) {
-                ToggleChip(
-                    checked = view.stats,
-                    compact = compact,
-                    onToggle = onToggleStats,
-                    icon = Icons.AutoMirrored.TwoTone.ShowChart,
-                    label = stringResource(R.string.map_history_stats),
-                    compactDescription = stringResource(
-                        if (view.stats) R.string.map_history_stats_hide else R.string.map_history_stats_show,
-                    ),
-                )
-            }
         }
     }
 
-    SubcomposeLayout { constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        var row = subcompose("full") { ControlsRow(compact = false) }.first()
-            .measure(loose.copy(maxWidth = Constraints.Infinity))
-        if (row.width > constraints.maxWidth) row = subcompose("compact") { ControlsRow(compact = true) }.first().measure(loose)
-        layout(row.width, row.height) { row.placeRelative(0, 0) }
+    val menuOffered = view.statsOffered || view.wholeDayOffered
+    var menuOpen by remember(menuOffered) { mutableStateOf(false) }
+
+    // The menu opens from the whole row: it starts where the row starts and stays within the row's width
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val menuWidth = if (constraints.hasBoundedWidth) min(maxWidth, HistoryMenuMaxWidth) else HistoryMenuMaxWidth
+        // The ⋮ is its own slot, so the full and compact rows share it
+        SubcomposeLayout { constraints ->
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val gap = 8.dp.roundToPx()
+            val more = if (menuOffered) {
+                subcompose("more") { HistoryMoreButton(onClick = { menuOpen = true }) }.first().measure(loose)
+            } else {
+                null
+            }
+            val moreSpace = more?.let { it.width + gap } ?: 0
+            var row = subcompose("full") { ControlsRow(compact = false) }.first()
+                .measure(loose.copy(maxWidth = Constraints.Infinity))
+            if (row.width + moreSpace > constraints.maxWidth) {
+                row = subcompose("compact") { ControlsRow(compact = true) }.first()
+                    .measure(loose.copy(maxWidth = (constraints.maxWidth - moreSpace).coerceAtLeast(0)))
+            }
+            val height = maxOf(row.height, more?.height ?: 0)
+            layout(row.width + moreSpace, height) {
+                row.placeRelative(0, (height - row.height) / 2)
+                more?.let { it.placeRelative(row.width + gap, (height - it.height) / 2) }
+            }
+        }
+        if (menuOffered) {
+            HistoryMenu(
+                view = view,
+                expanded = menuOpen,
+                onExpandedChange = { menuOpen = it },
+                width = menuWidth,
+                onToggleStats = onToggleStats,
+                onToggleWholeDay = onToggleWholeDay,
+            )
+        }
+    }
+}
+
+private val HistoryMenuMaxWidth = 360.dp
+
+/** Descriptions give way at this font scale, labels and checks stay. */
+private const val HistoryMenuDescriptionsMaxFontScale = 1.5f
+
+/** The ⋮ that opens [HistoryMenu]. */
+@Composable
+private fun HistoryMoreButton(onClick: () -> Unit) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 4.dp,
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onClick),
+        ) {
+            Icon(
+                Icons.TwoTone.MoreVert,
+                contentDescription = stringResource(R.string.map_history_more_options),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/** The replay's menu of [width], opening from its parent: Stats where offered, then Whole day where offered. */
+@Composable
+private fun HistoryMenu(
+    view: NativeMapViewModel.HistoryView,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    width: Dp,
+    onToggleStats: () -> Unit,
+    onToggleWholeDay: () -> Unit,
+) {
+    val descriptions = LocalDensity.current.fontScale < HistoryMenuDescriptionsMaxFontScale
+    DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+        if (view.statsOffered) {
+            HistoryMenuItem(
+                icon = Icons.AutoMirrored.TwoTone.ShowChart,
+                label = stringResource(R.string.map_history_stats),
+                description = stringResource(R.string.map_history_stats_description).takeIf { descriptions },
+                checked = view.stats,
+                width = width,
+                onToggle = {
+                    onExpandedChange(false)
+                    onToggleStats()
+                },
+            )
+        }
+        if (view.wholeDayOffered) {
+            HistoryMenuItem(
+                icon = Icons.TwoTone.Today,
+                label = stringResource(R.string.map_history_whole_day),
+                description = stringResource(
+                    R.string.map_history_whole_day_description,
+                    ReplayTail.TAIL_MS / 60_000,
+                ).takeIf { descriptions },
+                checked = view.wholeDay,
+                width = width,
+                onToggle = {
+                    onExpandedChange(false)
+                    onToggleWholeDay()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HistoryMenuItem(
+    icon: ImageVector,
+    label: String,
+    description: String?,
+    checked: Boolean,
+    width: Dp,
+    onToggle: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .width(width)
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            if (description != null) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        // Kept while unchecked, so the texts don't move when it is checked
+        Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (checked) Icon(Icons.TwoTone.Check, contentDescription = null)
+        }
     }
 }
 

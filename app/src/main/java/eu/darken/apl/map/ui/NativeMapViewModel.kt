@@ -412,12 +412,27 @@ class NativeMapViewModel @Inject constructor(
             if (replay == null) {
                 flowOf(null)
             } else {
-                val views = HistoryViews(replay.days, replay.zone, airborneOnly = replay.airborneOnly)
+                val views = HistoryViews(
+                    replay.days,
+                    replay.zone,
+                    airborneOnly = replay.airborneOnly,
+                    wholeDayOffered = HistoryViews.wholeDayOffered(replay.source),
+                )
                 val problems = replay.source?.problem ?: flowOf(ReplaySource.Problem.NONE)
                 val fullFlight = accessRepo.state.map { it.listsFullFlight }.distinctUntilChanged()
-                val stats = historyStats.map { it === replay }.distinctUntilChanged()
-                val shown = combine(replay.state, replay.snapshot, problems, fullFlight, stats) { state, snapshot, problem, listed, on ->
-                    views.of(state, snapshot, problem, fullFlightListed = listed, stats = on)
+                val toggles = combine(historyStats.map { it === replay }.distinctUntilChanged(), replay.wholeDay) { stats, wholeDay ->
+                    stats to wholeDay
+                }
+                val shown = combine(replay.state, replay.snapshot, problems, fullFlight, toggles) { state, snapshot, problem, listed, on ->
+                    views.of(
+                        state,
+                        snapshot,
+                        problem,
+                        fullFlightListed = listed,
+                        stats = on.first,
+                        wholeDay = on.second,
+                        drawsWholeDay = replay.drawsWholeDay(on.second, snapshot),
+                    )
                 }
                 (replay.source as? AircraftSource)?.let { shown.requestingStatsHours(replay, it) } ?: shown
             }
@@ -1898,6 +1913,13 @@ class NativeMapViewModel @Inject constructor(
         historyStats.update { if (it === replay) null else replay }
     }
 
+    /** Only where [HistoryView.wholeDayOffered]. */
+    fun toggleHistoryWholeDay() {
+        val replay = commandedReplay() ?: return
+        if (!HistoryViews.wholeDayOffered(replay.source)) return
+        mapFrames.setWholeDay(replay, !replay.wholeDay.value)
+    }
+
     fun cycleHistorySpeed() {
         val replay = commandedReplay() ?: return
         val speeds = MapFrames.SPEEDS
@@ -2503,6 +2525,10 @@ class NativeMapViewModel @Inject constructor(
         internal val statsHours: Set<Long> = emptySet(),
         /** Why there is no [statsFlight] while [stats], see [HistoryViews.statsEmpty]. */
         internal val statsEmpty: StatsEmpty? = null,
+        /** See [MapFrames.Replay.wholeDay]. */
+        val wholeDay: Boolean = false,
+        /** What [NativeMapViewModel.toggleHistoryWholeDay] goes by, see [HistoryViews.wholeDayOffered]. */
+        val wholeDayOffered: Boolean = false,
     ) {
         /** Whether asking again may load more: what the retry control and [NativeMapViewModel.retryHistory] go by. */
         val showRetry: Boolean get() = retryable || ((coverage.failed || statsRetryable) && !terminal)

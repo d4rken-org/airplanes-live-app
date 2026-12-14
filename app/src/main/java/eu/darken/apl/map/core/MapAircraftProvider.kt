@@ -135,6 +135,8 @@ class MapAircraftProvider @Inject constructor(
         val holding: Boolean = false,
         /** Every aircraft of the session by uppercase hex, the highlighted one too. */
         val tracks: Map<AircraftHex, HistoryTimeline> = emptyMap(),
+        /** See [MapFrames.Replay.drawsWholeDay]. */
+        val wholeDay: Boolean = false,
     ) {
         /** The time shown at [now], on the elapsed clock. */
         fun cursorAt(now: Long): Long {

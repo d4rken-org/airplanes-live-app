@@ -30,11 +30,23 @@ internal class ReplayPlanes(
     private var day: ReplayDay? = null
     private var writtenAt = 0L
     private var pending: List<MapPlane>? = null
+    private var pendingCursor: Long? = null
     private var flushed: List<MapPlane>? = null
+
+    /**
+     * The cursor of the frame whose planes were handed out to be written last, or of a later one with the very same
+     * planes. Null before any.
+     */
+    var writtenCursor: Long? = null
+        private set
+
+    /** The day of [writtenCursor]. */
+    val writtenDay: ReplayDay? get() = day
 
     // What the layer held before the frame in [flushed], until it is written, see [commit]
     private var beforeFlush: List<MapPlane>? = null
     private var beforeFlushAt = 0L
+    private var beforeFlushCursor: Long? = null
 
     // The labels of the planes in [labelsOf], formatted once a later frame needs to compare with them
     private var labelsOf: List<MapPlane>? = null
@@ -45,8 +57,11 @@ internal class ReplayPlanes(
         written = null
         day = null
         pending = null
+        pendingCursor = null
         flushed = null
+        writtenCursor = null
         beforeFlush = null
+        beforeFlushCursor = null
         labelsOf = null
         labels.clear()
     }
@@ -60,11 +75,14 @@ internal class ReplayPlanes(
         if (replay.playback != null) {
             // Playing on, a position held back before is behind what is shown, and one still on its way never arrives
             pending = null
+            pendingCursor = null
             flushed?.let {
                 written = beforeFlush
                 writtenAt = beforeFlushAt
+                writtenCursor = beforeFlushCursor
                 flushed = null
                 beforeFlush = null
+                beforeFlushCursor = null
             }
         }
         val written = written
@@ -72,6 +90,9 @@ internal class ReplayPlanes(
             written == null || replay.sessionDay != day -> true
             planes == written -> {
                 pending = null
+                pendingCursor = null
+                // What the layer shows is right for this cursor too
+                writtenCursor = replay.cursor
                 false
             }
 
@@ -82,10 +103,13 @@ internal class ReplayPlanes(
         }
         if (!due) {
             // Paused, nothing may come after this frame
-            if (replay.playback == null && planes != written) pending = planes
+            if (replay.playback == null && planes != written) {
+                pending = planes
+                pendingCursor = replay.cursor
+            }
             return null
         }
-        return write(planes, replay.sessionDay, now)
+        return write(planes, replay.sessionDay, now, replay.cursor)
     }
 
     /** When [flush] writes a held back frame, null without one. */
@@ -96,10 +120,12 @@ internal class ReplayPlanes(
         val planes = pending ?: return null
         val before = written
         val beforeAt = writtenAt
-        return write(planes, day, now).also {
+        val beforeCursor = writtenCursor
+        return write(planes, day, now, pendingCursor).also {
             flushed = it
             beforeFlush = before
             beforeFlushAt = beforeAt
+            beforeFlushCursor = beforeCursor
         }
     }
 
@@ -111,15 +137,19 @@ internal class ReplayPlanes(
         if (flushed !== planes) return
         flushed = null
         beforeFlush = null
+        beforeFlushCursor = null
     }
 
-    private fun write(planes: List<MapPlane>, on: ReplayDay?, now: Long): List<MapPlane> {
+    private fun write(planes: List<MapPlane>, on: ReplayDay?, now: Long, cursor: Long?): List<MapPlane> {
         written = planes
         day = on
         writtenAt = now
+        writtenCursor = cursor
         pending = null
+        pendingCursor = null
         flushed = null
         beforeFlush = null
+        beforeFlushCursor = null
         return planes
     }
 

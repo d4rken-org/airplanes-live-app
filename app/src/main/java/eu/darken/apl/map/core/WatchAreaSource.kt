@@ -31,8 +31,9 @@ import java.time.ZoneId
 import javax.inject.Inject
 
 /**
- * Replays every aircraft a location watch's area had, hour by hour: a buffering playback's hour first, then the
- * cursor's hour, while playing the next one of the shown day, and a provisional cursor hour once it is due again.
+ * Replays every aircraft a location watch's area had, hour by hour, only hours of the shown day: a buffering playback's
+ * hour first, then the cursor's hour and the one before it, while playing the next one, with
+ * [MapFrames.Replay.wholeDay] the rest of the day, and a provisional cursor hour once it is due again.
  *
  * Only for [identity]: once [currentIdentity] says the watch is another one, or the session holds another
  * installation, nothing of it is shown or loaded anymore.
@@ -227,7 +228,7 @@ class WatchAreaSource internal constructor(
             return Step.Idle()
         }
         val cursorHour = ReplayLoad.hourOf(state.cursor)
-        val demands = demands(state)
+        val demands = demands(state, steppingSession?.wholeDay?.value == true)
         wanted = demands.mapTo(HashSet()) { it.hour }
         val fresh = HashSet<AircraftHex>()
         val hour = next(demands, fresh)
@@ -240,15 +241,22 @@ class WatchAreaSource internal constructor(
         return Step.Sent
     }
 
-    /** Reads only [window] and [zone], so it also runs without the lock. */
-    private fun demands(state: MapFrames.State): List<Demand> {
+    /** Reads only [window] and [zone], so it also runs without the lock. In order, each once. */
+    private fun demands(state: MapFrames.State, wholeDay: Boolean): List<Demand> {
         val cursorHour = ReplayLoad.hourOf(state.cursor)
+        val day = dayHours(state.day)
         return buildList<Demand> {
             if (state.buffering) add(Demand.Load(cursorHour))
             add(Demand.Load(cursorHour))
-            if (state.playing && cursorHour + HOUR_MS in dayHours(state.day)) add(Demand.Load(cursorHour + HOUR_MS))
+            // The other aircraft's recent tail reaches back before the cursor's hour
+            add(Demand.Load(cursorHour - HOUR_MS))
+            if (state.playing) add(Demand.Load(cursorHour + HOUR_MS))
+            if (wholeDay) {
+                day.filter { it > cursorHour }.forEach { add(Demand.Load(it)) }
+                day.filter { it < cursorHour }.asReversed().forEach { add(Demand.Load(it)) }
+            }
             add(Demand.Refresh(cursorHour))
-        }.filter { it.hour in window }
+        }.filter { it.hour in day }.distinct()
     }
 
     override fun onRetry() {
@@ -319,6 +327,7 @@ class WatchAreaSource internal constructor(
 
     private suspend fun send(hour: Hour) {
         val operation = hour.operation ?: return
+        val session = steppingSession
         val after = (operation.page as HistoryTracksOperation.Page.Area).request.after
         val sentFor = hour.progress.generation
         val sentIn = generation
@@ -326,7 +335,9 @@ class WatchAreaSource internal constructor(
         publish(emptySet())
         val sentUnder = accessNow
         val response = try {
-            sending({ state -> isCurrent() && demands(state).any { it.hour == hour.hour } }) { repo.send(operation) }
+            sending({ state -> isCurrent() && demands(state, session?.wholeDay?.value == true).any { it.hour == hour.hour } }) {
+                repo.send(operation)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

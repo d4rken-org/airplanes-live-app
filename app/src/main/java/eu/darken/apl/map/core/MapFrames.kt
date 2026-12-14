@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
@@ -77,6 +78,28 @@ class MapFrames(
 
         private val _snapshot = MutableStateFlow(snapshot)
         val snapshot: StateFlow<ReplaySnapshot> = _snapshot
+
+        private val _wholeDay = MutableStateFlow(false)
+
+        /**
+         * The other aircraft are drawn over the whole shown day, not only their recent tail. Kept out of [state]: a
+         * command starts playback over, turning this on or off leaves the cursor and playback as they are.
+         */
+        val wholeDay: StateFlow<Boolean> = _wholeDay
+
+        internal fun setWholeDay(on: Boolean) {
+            _wholeDay.value = on
+        }
+
+        /**
+         * [wholeDay], or a replay of one aircraft (single, Full flight, one pin), which has no others to keep apart. A
+         * replay without a [source] was handed its aircraft by [open].
+         */
+        val drawsWholeDay: Boolean get() = drawsWholeDay(wholeDay.value, snapshot.value)
+
+        /** [drawsWholeDay] with [wholeDay] and [snapshot] as given. */
+        fun drawsWholeDay(wholeDay: Boolean, snapshot: ReplaySnapshot): Boolean =
+            wholeDay || (source as? AircraftSource)?.hexes?.size == 1 || (source == null && snapshot.tracks.size <= 1)
 
         /** Every local day of the window, oldest first. */
         val days: List<LocalDate> = if (until <= from) {
@@ -399,6 +422,9 @@ class MapFrames(
 
     fun setPlaying(replay: Replay, playing: Boolean) = replay.command { it.copy(cursor = drawnCursor(replay, it), playing = playing) }
 
+    /** For [replay] alone, also after leaving it to another session and coming back, see [Replay.wholeDay]. */
+    fun setWholeDay(replay: Replay, on: Boolean) = replay.setWholeDay(on)
+
     fun setSpeed(replay: Replay, speed: Int) = replay.command { state ->
         val cursor = drawnCursor(replay, state)
         // Shown at the end already, playing on from there would start the day over
@@ -445,7 +471,9 @@ class MapFrames(
                 val day = replay.day(commanded.day)
                 if (!commanded.playing) {
                     // What the session learns is drawn in place, the cursor stays
-                    replay.snapshot.distinctUntilChangedBy { it.version to it.highlight }.collect { snapshot ->
+                    combine(replay.snapshot.distinctUntilChangedBy { it.version to it.highlight }, replay.wholeDay) { snapshot, _ ->
+                        snapshot
+                    }.collect { snapshot ->
                         send(frame(replay, snapshot, day, commanded.cursor, producer))
                     }
                     return@collectLatest
@@ -458,7 +486,12 @@ class MapFrames(
                 var holdUntil = Long.MIN_VALUE
                 var drawn = snapshot
                 fun playback() = MapAircraftProvider.Playback(snapshot, snapshot.clock, state.speed, last, holdUntil, running)
-                send(frame(replay, snapshot, day, state.cursor, producer, playback()))
+                var sentWholeDay = false
+                suspend fun sendPlaying(frame: MapAircraftProvider.Frame) {
+                    sentWholeDay = frame.replay!!.wholeDay
+                    send(frame)
+                }
+                sendPlaying(frame(replay, snapshot, day, state.cursor, producer, playback()))
                 while (true) {
                     delay(REPLAY_TICK)
                     val now = serverClock.elapsed()
@@ -468,7 +501,14 @@ class MapFrames(
                         // The wait for an hour to load takes no time of the history
                         if (state.buffering) last = now
                     }
-                    if (now < holdUntil) continue
+                    if (now < holdUntil) {
+                        // Whole day redrawn where the display rests, the hold and its clock stay as they are
+                        if (replay.drawsWholeDay != sentWholeDay) {
+                            drawn = snapshot
+                            sendPlaying(frame(replay, snapshot, day, state.cursor, producer, playback(), state.buffering, holding = true))
+                        }
+                        continue
+                    }
                     // Counted like Replay.cursorAt, MapFramesTest checks that the two agree. Data that came since the
                     // frame drawn last plays on, but never behind where that frame's clock got the display: from there
                     // the new data decides whether playback goes on, waits or ends. Waiting for an hour, the new data
@@ -496,11 +536,12 @@ class MapFrames(
                     // A command in between wins, the collector is already starting over with it
                     if (!replay.state.compareAndSet(state, next)) return@collectLatest
                     // Still waiting where the last frame shows, that frame stays right
-                    val unchanged = step.buffering && state.buffering && next.cursor == state.cursor && snapshot === drawn
+                    val unchanged = step.buffering && state.buffering && next.cursor == state.cursor && snapshot === drawn &&
+                        replay.drawsWholeDay == sentWholeDay
                     state = next
                     if (unchanged) continue
                     drawn = snapshot
-                    send(
+                    sendPlaying(
                         frame(
                             replay, snapshot, day, state.cursor, producer, playback().takeIf { step.playing }, state.buffering,
                             holding = step.holdMs > 0,
@@ -554,6 +595,7 @@ class MapFrames(
                 buffering = buffering,
                 holding = holding,
                 tracks = snapshot.tracks,
+                wholeDay = replay.drawsWholeDay,
             ),
         ).also { replay.sent = it.replay }
     }
