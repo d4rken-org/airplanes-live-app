@@ -528,10 +528,10 @@ private fun HistoryMenuItem(
 }
 
 /**
- * The shown day from 00:00 to 24:00: bars where the highlighted aircraft has positions, labelled with
- * its callsign, ticks for single sightings, and shading where nothing could be seen. Below them a
- * lighter band where any aircraft of the session has positions, hatched where the day is not loaded
- * yet. Tap or drag to move the cursor.
+ * The part of the shown day the session covers, 00:00 to 24:00 on a full day: bars where the highlighted
+ * aircraft has positions, labelled with its callsign, ticks for single sightings, and shading where nothing
+ * could be seen. Below them a lighter band where any aircraft of the session has positions, hatched where
+ * the day is not loaded yet. Tap or drag to move the cursor.
  */
 @Composable
 private fun HistoryDayTimeline(
@@ -548,9 +548,9 @@ private fun HistoryDayTimeline(
     val timelineLabel = stringResource(R.string.map_history_timeline)
 
     fun seekTo(x: Float, width: Int) {
-        val day = currentView.day
-        val fraction = (x / width).coerceIn(0f, 1f)
-        currentOnSeek(day.start + ((day.end - day.start) * fraction).toLong())
+        if (width <= 0) return
+        val shown = currentView
+        scrubberSeekTime(x / width, shown.shownStart, shown.shownEnd)?.let { currentOnSeek(it) }
     }
 
     Surface(
@@ -563,8 +563,12 @@ private fun HistoryDayTimeline(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            val day = view.day
-            val fraction = ((view.cursor - day.start).toFloat() / (day.end - day.start)).coerceIn(0f, 1f)
+            val shownStart = view.shownStart
+            val shownEnd = view.shownEnd
+            // Playback may rest at shownEnd itself
+            val fraction = ((view.cursor - shownStart).toDouble() / (shownEnd - shownStart).coerceAtLeast(1))
+                .coerceIn(0.0, 1.0)
+                .toFloat()
             val timeLabel = Instant.ofEpochMilli(view.cursor).atZone(view.zone).format(formats.time)
             Canvas(
                 modifier = Modifier
@@ -585,85 +589,96 @@ private fun HistoryDayTimeline(
                         stateDescription = timeLabel
                         progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                         setProgress { value ->
-                            currentOnSeek(day.start + ((day.end - day.start) * value).toLong())
+                            val shown = currentView
+                            scrubberSeekTime(value, shown.shownStart, shown.shownEnd)?.let { currentOnSeek(it) }
                             true
                         }
                     },
             ) {
-                val span = (day.end - day.start).toFloat()
-                fun x(time: Long) = (time - day.start) / span * size.width
+                val span = (shownEnd - shownStart).toFloat()
+                fun x(time: Long) = (time - shownStart) / span * size.width
+                fun shown(start: Long, end: Long) = shownPart(start, end, shownStart, shownEnd)
+                fun shown(time: Long) = time in shownStart until shownEnd
                 val barTop = size.height * 0.45f
                 val barHeight = size.height * 0.45f
-                drawRoundRect(
-                    color = colors.surfaceVariant,
-                    topLeft = Offset(0f, barTop),
-                    size = Size(size.width, barHeight),
-                    cornerRadius = CornerRadius(barHeight / 2),
-                )
-                // Without a highlighted aircraft, the session's own hours say what was not recorded
-                val spans = if (view.aircraftDay == null) view.coverage.spans else view.aircraftSpans
-                spans.forEach { gap ->
-                    val left = x(gap.start)
-                    val width = (x(gap.end) - left).coerceAtLeast(1f)
-                    val color = gap.kind.shade(colors)
-                    drawRect(color, topLeft = Offset(left, barTop), size = Size(width, barHeight))
-                    if (gap.kind == HistoryTimeline.SpanKind.NOT_RECORDED) hatch(left, barTop, width, barHeight, color)
-                }
-                val notLoadedColor = colors.onSurfaceVariant.copy(alpha = 0.2f)
-                view.coverage.notLoaded.forEach { (start, end) ->
-                    val left = x(start)
-                    val width = (x(end) - left).coerceAtLeast(1f)
-                    // The highlighted aircraft's spans already shade it
-                    if (view.aircraftDay == null) drawRect(notLoadedColor, topLeft = Offset(left, barTop), size = Size(width, barHeight))
-                    hatch(left, barTop, width, barHeight, notLoadedColor)
-                }
-                // A single aircraft's own bars would cover all of it
-                if (view.aircraftDay == null || view.aircraftCount > 1) {
-                    val coverageColor = colors.primary.copy(alpha = 0.35f)
-                    view.coverage.stretches.forEach { (start, end) ->
+                clipRect(0f, 0f, size.width, size.height) {
+                    drawRoundRect(
+                        color = colors.surfaceVariant,
+                        topLeft = Offset(0f, barTop),
+                        size = Size(size.width, barHeight),
+                        cornerRadius = CornerRadius(barHeight / 2),
+                    )
+                    // Without a highlighted aircraft, the session's own hours say what was not recorded
+                    val spans = if (view.aircraftDay == null) view.coverage.spans else view.aircraftSpans
+                    spans.forEach { gap ->
+                        val (start, end) = shown(gap.start, gap.end) ?: return@forEach
                         val left = x(start)
+                        val width = (x(end) - left).coerceAtLeast(1f)
+                        val color = gap.kind.shade(colors)
+                        drawRect(color, topLeft = Offset(left, barTop), size = Size(width, barHeight))
+                        if (gap.kind == HistoryTimeline.SpanKind.NOT_RECORDED) hatch(left, barTop, width, barHeight, color)
+                    }
+                    val notLoadedColor = colors.onSurfaceVariant.copy(alpha = 0.2f)
+                    view.coverage.notLoaded.forEach { (notLoadedStart, notLoadedEnd) ->
+                        val (start, end) = shown(notLoadedStart, notLoadedEnd) ?: return@forEach
+                        val left = x(start)
+                        val width = (x(end) - left).coerceAtLeast(1f)
+                        // The highlighted aircraft's spans already shade it
+                        if (view.aircraftDay == null) drawRect(notLoadedColor, topLeft = Offset(left, barTop), size = Size(width, barHeight))
+                        hatch(left, barTop, width, barHeight, notLoadedColor)
+                    }
+                    // A single aircraft's own bars would cover all of it
+                    if (view.aircraftDay == null || view.aircraftCount > 1) {
+                        val coverageColor = colors.primary.copy(alpha = 0.35f)
+                        view.coverage.stretches.forEach { (stretchStart, stretchEnd) ->
+                            val (start, end) = shown(stretchStart, stretchEnd) ?: return@forEach
+                            val left = x(start)
+                            drawRoundRect(
+                                color = coverageColor,
+                                topLeft = Offset(left, barTop),
+                                size = Size((x(end) - left).coerceAtLeast(2f), barHeight),
+                                cornerRadius = CornerRadius(barHeight / 4),
+                            )
+                        }
+                        view.coverage.sightings.forEach { time ->
+                            if (!shown(time)) return@forEach
+                            val at = x(time)
+                            drawLine(coverageColor, Offset(at, barTop), Offset(at, barTop + barHeight), strokeWidth = 2.dp.toPx())
+                        }
+                    }
+                    val aircraftDay = view.aircraftDay
+                    var labelsEnd = Float.NEGATIVE_INFINITY
+                    aircraftDay?.stretches?.forEach { stretch ->
+                        val (start, end) = shown(stretch.start, stretch.end) ?: return@forEach
+                        val left = x(start)
+                        val width = (x(end) - left).coerceAtLeast(2f)
                         drawRoundRect(
-                            color = coverageColor,
+                            color = colors.primary,
                             topLeft = Offset(left, barTop),
-                            size = Size((x(end) - left).coerceAtLeast(2f), barHeight),
+                            size = Size(width, barHeight),
                             cornerRadius = CornerRadius(barHeight / 4),
                         )
+                        val callsign = stretch.callsign ?: return@forEach
+                        val text = measurer.measure(callsign, style = labelStyle.copy(color = colors.onSurface))
+                        // Starts at its bar, unless that runs it off the end; skipped where it would cover the one before
+                        val labelX = left.coerceAtMost(size.width - text.size.width)
+                        if (labelX >= labelsEnd + 4.dp.toPx() && labelX >= 0f) {
+                            drawText(text, topLeft = Offset(labelX, (barTop - text.size.height).coerceAtLeast(0f)))
+                            labelsEnd = labelX + text.size.width
+                        }
                     }
-                    view.coverage.sightings.forEach { time ->
-                        val at = x(time)
-                        drawLine(coverageColor, Offset(at, barTop), Offset(at, barTop + barHeight), strokeWidth = 2.dp.toPx())
+                    aircraftDay?.sightings?.forEach { sighting ->
+                        if (!shown(sighting.observedAt)) return@forEach
+                        val at = x(sighting.observedAt)
+                        drawLine(colors.primary, Offset(at, barTop), Offset(at, barTop + barHeight), strokeWidth = 2.dp.toPx())
                     }
-                }
-                val aircraftDay = view.aircraftDay
-                var labelsEnd = Float.NEGATIVE_INFINITY
-                aircraftDay?.stretches?.forEach { stretch ->
-                    val left = x(stretch.start)
-                    val width = (x(stretch.end) - left).coerceAtLeast(2f)
-                    drawRoundRect(
-                        color = colors.primary,
-                        topLeft = Offset(left, barTop),
-                        size = Size(width, barHeight),
-                        cornerRadius = CornerRadius(barHeight / 4),
-                    )
-                    val callsign = stretch.callsign ?: return@forEach
-                    val text = measurer.measure(callsign, style = labelStyle.copy(color = colors.onSurface))
-                    // Starts at its bar, unless that runs it off the end; skipped where it would cover the one before
-                    val labelX = left.coerceAtMost(size.width - text.size.width)
-                    if (labelX >= labelsEnd + 4.dp.toPx() && labelX >= 0f) {
-                        drawText(text, topLeft = Offset(labelX, (barTop - text.size.height).coerceAtLeast(0f)))
-                        labelsEnd = labelX + text.size.width
+                    statsFlight?.let { flight ->
+                        val scrim = colors.surfaceContainerHigh.copy(alpha = 0.6f)
+                        val rangeLeft = x(flight.rangeStart).coerceIn(0f, size.width)
+                        val rangeRight = x(flight.rangeEnd).coerceIn(rangeLeft, size.width)
+                        drawRect(scrim, topLeft = Offset(0f, barTop), size = Size(rangeLeft, barHeight))
+                        drawRect(scrim, topLeft = Offset(rangeRight, barTop), size = Size(size.width - rangeRight, barHeight))
                     }
-                }
-                aircraftDay?.sightings?.forEach { sighting ->
-                    val at = x(sighting.observedAt)
-                    drawLine(colors.primary, Offset(at, barTop), Offset(at, barTop + barHeight), strokeWidth = 2.dp.toPx())
-                }
-                statsFlight?.let { flight ->
-                    val scrim = colors.surfaceContainerHigh.copy(alpha = 0.6f)
-                    val rangeLeft = x(flight.rangeStart).coerceIn(0f, size.width)
-                    val rangeRight = x(flight.rangeEnd).coerceIn(rangeLeft, size.width)
-                    drawRect(scrim, topLeft = Offset(0f, barTop), size = Size(rangeLeft, barHeight))
-                    drawRect(scrim, topLeft = Offset(rangeRight, barTop), size = Size(size.width - rangeRight, barHeight))
                 }
                 val cursorX = fraction * size.width
                 drawLine(colors.onSurface, Offset(cursorX, 0f), Offset(cursorX, size.height), strokeWidth = 2.dp.toPx())
@@ -674,27 +689,36 @@ private fun HistoryDayTimeline(
     }
 }
 
-/** 00, 06, 12, 18 and 24 at their real place, a clock change moves them. */
+/** The labels of [scrubberAxis] at their real place, a clock change moves them. */
 @Composable
 private fun HourLabels(view: NativeMapViewModel.HistoryView, style: TextStyle, formats: HistoryFormats) {
     val measurer = rememberTextMeasurer()
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     // Tall enough for the labels at any font scale
     val height = with(LocalDensity.current) { measurer.measure(formats.endOfDay, style).size.height.toDp() }
+    val start = view.shownStart
+    val end = view.shownEnd
+    val labels = remember(start, end, view.day, view.zone) { scrubberAxis(start, end, view.day, view.zone) }
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(height),
     ) {
-        val day = view.day
-        val span = (day.end - day.start).toFloat()
-        (0..4).forEach { index ->
-            val time = if (index == 4) day.end else day.date.atTime(index * 6, 0).atZone(view.zone).toInstant().toEpochMilli()
-            val label = if (index == 4) formats.endOfDay else Instant.ofEpochMilli(time).atZone(view.zone).format(formats.hour)
-            val text = measurer.measure(label, style = style.copy(color = color))
-            val x = ((time - day.start) / span * size.width - text.size.width / 2f)
-                .coerceIn(0f, (size.width - text.size.width).coerceAtLeast(0f))
-            drawText(text, topLeft = Offset(x, 0f))
+        val span = (end - start).toFloat()
+        val texts = labels.map { label ->
+            val time = Instant.ofEpochMilli(label.time).atZone(view.zone)
+            val text = when (label.kind) {
+                AxisLabel.Kind.DAY_START, AxisLabel.Kind.HOUR -> time.format(formats.hour)
+                AxisLabel.Kind.END_OF_DAY -> formats.endOfDay
+                AxisLabel.Kind.TIME -> time.format(formats.time)
+            }
+            measurer.measure(text, style = style.copy(color = color))
+        }
+        val slots = labels.mapIndexed { index, label ->
+            AxisSlot((label.time - start) / span * size.width, texts[index].size.width.toFloat(), label.kind)
+        }
+        placeAxisLabels(slots, size.width, 4.dp.toPx()).forEachIndexed { index, left ->
+            if (left != null) drawText(texts[index], topLeft = Offset(left, 0f))
         }
     }
 }

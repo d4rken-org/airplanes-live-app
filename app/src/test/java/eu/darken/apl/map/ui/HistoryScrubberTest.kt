@@ -10,12 +10,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
@@ -23,6 +27,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.R
@@ -37,6 +44,7 @@ import eu.darken.apl.map.core.ReplaySnapshot
 import eu.darken.apl.map.core.ReplaySource
 import eu.darken.apl.map.core.ReplayTail
 import eu.darken.apl.server.api.TrailPoint
+import io.kotest.matchers.longs.shouldBeInRange
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -78,10 +86,13 @@ class HistoryScrubberTest : BaseComposeTest() {
         statsOn: Boolean = false,
         wholeDay: Boolean = false,
         wholeDayOffered: Boolean = false,
+        cursor: Long = day.start + 11 * 3_600_000L,
+        shownStart: Long = day.start,
+        shownEnd: Long = day.end,
     ) = NativeMapViewModel.HistoryView(
         zone = utc,
         day = day,
-        cursor = day.start + 11 * 3_600_000L,
+        cursor = cursor,
         playing = buffering,
         speed = 300,
         canGoBack = false,
@@ -104,7 +115,11 @@ class HistoryScrubberTest : BaseComposeTest() {
         statsOn = statsOn,
         wholeDay = wholeDay,
         wholeDayOffered = wholeDayOffered,
+        shownStart = shownStart,
+        shownEnd = shownEnd,
     )
+
+    private val seeks = mutableListOf<Long>()
 
     private fun setScrubber(view: NativeMapViewModel.HistoryView, modifier: Modifier = Modifier) = composeRule.setContent {
         PreviewWrapper {
@@ -112,7 +127,7 @@ class HistoryScrubberTest : BaseComposeTest() {
                 HistoryScrubber(
                     view = view,
                     follow = false,
-                    onSeek = {},
+                    onSeek = { seeks += it },
                     onTogglePlaying = {},
                     onCycleSpeed = {},
                     onToggleFollow = {},
@@ -187,7 +202,7 @@ class HistoryScrubberTest : BaseComposeTest() {
         val picked = day.start + 12 * 3_600_000L
         val load = ReplayLoad(day.start, day.end).with(picked, ReplayLoad.HourState.FAILED)
         val snapshot = ReplaySnapshot(emptyMap(), load, highlight = null, version = 0)
-        val view = HistoryViews(listOf(day.date), utc, airborneOnly = true)
+        val view = HistoryViews(listOf(day.date), utc, day.start, day.end, airborneOnly = true)
             .of(MapFrames.State(day = day.date, cursor = picked), snapshot, ReplaySource.Problem.WATCH_CHANGED)
         view.coverage.failed shouldBe true
         view.retryable shouldBe false
@@ -367,6 +382,105 @@ class HistoryScrubberTest : BaseComposeTest() {
         assertNoneDisplayed(followLabel)
         composeRule.onNodeWithContentDescription(followLabel).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(moreOptions).assertIsDisplayed()
+    }
+
+    // A newest date replayed up to 14:30:00.003, from 08:00: an odd span that a Float would round
+    private val clippedStart = day.start + 8 * 3_600_000L
+    private val clippedEnd = day.start + 14 * 3_600_000L + 30 * 60_000L + 3
+
+    private fun clippedView(cursor: Long = day.start + 11 * 3_600_000L) =
+        view(cursor = cursor, shownStart = clippedStart, shownEnd = clippedEnd)
+
+    private val timelineNode get() = composeRule.onNodeWithContentDescription(context.getString(R.string.map_history_timeline))
+
+    private fun progress(): Float =
+        timelineNode.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+
+    private fun setProgress(value: Float) {
+        timelineNode.performSemanticsAction(SemanticsActions.SetProgress) { it(value) }
+        composeRule.waitForIdle()
+    }
+
+    /** The time one px of the timeline stands for, over `[start, end)`. */
+    private fun msPerPx(start: Long, end: Long): Long {
+        val width = timelineNode.fetchSemanticsNode().size.width
+        return (end - start) / width + 1
+    }
+
+    @Test
+    fun `a clipped timeline shows the cursor's place in the shown range`() {
+        val cursor = day.start + 11 * 3_600_000L
+        setScrubber(clippedView(cursor))
+
+        progress() shouldBe ((cursor - clippedStart).toDouble() / (clippedEnd - clippedStart)).toFloat()
+    }
+
+    @Test
+    fun `a cursor resting at the shown range's end is at the timeline's end`() {
+        setScrubber(clippedView(cursor = clippedEnd))
+
+        progress() shouldBe 1f
+    }
+
+    @Test
+    fun `setting a clipped timeline's progress seeks within the shown range`() {
+        setScrubber(clippedView())
+
+        setProgress(0f)
+        setProgress(1f)
+
+        seeks shouldBe listOf(clippedStart, clippedEnd - 1)
+    }
+
+    @Test
+    fun `dragging past a clipped timeline's right edge seeks to the shown range's last ms`() {
+        setScrubber(clippedView())
+
+        timelineNode.performTouchInput { swipe(center, Offset(width + 8f, centerY)) }
+        composeRule.waitForIdle()
+
+        seeks.isNotEmpty() shouldBe true
+        seeks.last() shouldBe clippedEnd - 1
+    }
+
+    @Test
+    fun `dragging past a clipped timeline's left edge seeks to the shown range's start`() {
+        setScrubber(clippedView())
+
+        timelineNode.performTouchInput { swipe(center, Offset(-8f, centerY)) }
+        composeRule.waitForIdle()
+
+        seeks.isNotEmpty() shouldBe true
+        seeks.last() shouldBe clippedStart
+    }
+
+    @Test
+    fun `a tap in a clipped timeline's middle seeks to the shown range's middle`() {
+        setScrubber(clippedView())
+
+        timelineNode.performTouchInput { click(center) }
+        composeRule.waitForIdle()
+
+        val middle = clippedStart + (clippedEnd - clippedStart) / 2
+        val tolerance = msPerPx(clippedStart, clippedEnd)
+        seeks.size shouldBe 1
+        seeks.single() shouldBeInRange (middle - tolerance)..(middle + tolerance)
+    }
+
+    @Test
+    fun `a full day's timeline still maps to the whole day`() {
+        setScrubber(view())
+
+        progress() shouldBe (11.0 / 24.0).toFloat()
+        setProgress(0f)
+        setProgress(1f)
+        timelineNode.performTouchInput { click(center) }
+        composeRule.waitForIdle()
+
+        seeks.take(2) shouldBe listOf(day.start, day.end - 1)
+        val middle = day.start + 12 * 3_600_000L
+        val tolerance = msPerPx(day.start, day.end)
+        seeks[2] shouldBeInRange (middle - tolerance)..(middle + tolerance)
     }
 
     private fun assertNoneDisplayed(text: String) {

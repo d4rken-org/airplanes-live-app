@@ -415,6 +415,8 @@ class NativeMapViewModel @Inject constructor(
                 val views = HistoryViews(
                     replay.days,
                     replay.zone,
+                    from = replay.from,
+                    until = replay.until,
                     airborneOnly = replay.airborneOnly,
                     wholeDayOffered = HistoryViews.wholeDayOffered(replay.source),
                 )
@@ -2529,6 +2531,9 @@ class NativeMapViewModel @Inject constructor(
         val wholeDay: Boolean = false,
         /** What [NativeMapViewModel.toggleHistoryWholeDay] goes by, see [HistoryViews.wholeDayOffered]. */
         val wholeDayOffered: Boolean = false,
+        /** The part of [day] the session covers, [shownEnd] exclusive, see [ReplayDay.shown]. */
+        val shownStart: Long = day.start,
+        val shownEnd: Long = day.end,
     ) {
         /** Whether asking again may load more: what the retry control and [NativeMapViewModel.retryHistory] go by. */
         val showRetry: Boolean get() = retryable || ((coverage.failed || statsRetryable) && !terminal)

@@ -131,8 +131,9 @@ class MapFrames(
         /** The newest frame's history, for commands to start from where it is drawn. */
         @Volatile internal var sent: MapAircraftProvider.Replay? = null
 
-        internal fun command(change: (State) -> State) =
-            state.update { change(it).copy(revision = it.revision + 1, buffering = false) }
+        /** [change] returning null leaves the state as it is. */
+        internal fun command(change: (State) -> State?) =
+            state.update { change(it)?.copy(revision = it.revision + 1, buffering = false) ?: it }
 
         internal fun change(change: (ReplaySnapshot) -> ReplaySnapshot) =
             _snapshot.update { change(it).copy(version = it.version + 1) }
@@ -415,9 +416,10 @@ class MapFrames(
         replay.command { it.copy(day = date, cursor = cursor, playing = false) }
     }
 
+    /** Within the part of the current day the session covers; nothing when it covers none of it. */
     fun seek(replay: Replay, time: Long) = replay.command { state ->
-        val day = replay.day(state.day)
-        state.copy(cursor = time.coerceIn(day.start, day.end - 1), playing = false)
+        val shown = replay.day(state.day).shown(replay.from, replay.until) ?: return@command null
+        state.copy(cursor = time.coerceIn(shown.start, shown.end - 1), playing = false)
     }
 
     fun setPlaying(replay: Replay, playing: Boolean) = replay.command { it.copy(cursor = drawnCursor(replay, it), playing = playing) }

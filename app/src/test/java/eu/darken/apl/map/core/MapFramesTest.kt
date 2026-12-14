@@ -438,6 +438,35 @@ class MapFramesTest : BaseTest() {
         mapFrames.open("3C65A3", zone) shouldBe MapFrames.Opening.Busy
     }
 
+    @Test
+    fun `a seek beyond a partly covered day stays within the session`() = runTest {
+        val mapFrames = frames()
+        // 09:00 to 12:00 of one day
+        val from = base - 3_600_000
+        val until = base + 7_200_000
+        val replay = mapFrames.publish(zone = zone, from = from, until = until, cursor = base)
+
+        mapFrames.seek(replay, from - 5 * 3_600_000)
+        replay.state.value.cursor shouldBe from
+        mapFrames.seek(replay, until + 5 * 3_600_000)
+        replay.state.value.cursor shouldBe until - 1
+        mapFrames.seek(replay, base + 60_000)
+        replay.state.value.cursor shouldBe base + 60_000
+    }
+
+    @Test
+    fun `a seek on a day the session covers none of changes nothing`() = runTest {
+        val mapFrames = frames()
+        val replay = mapFrames.publish(zone = zone, from = base - 3_600_000, until = base + 7_200_000, cursor = base)
+        val outside = ReplayDay.of(MapFrames.localDate(base, zone).plusDays(3), zone)
+        mapFrames.restore(replay, outside.date, outside.start)
+        val before = replay.state.value
+
+        mapFrames.seek(replay, outside.start + 3_600_000)
+
+        replay.state.value shouldBe before
+    }
+
     // Sessions of several aircraft
 
     private val window = base - 3_600_000 until base + 7_200_000

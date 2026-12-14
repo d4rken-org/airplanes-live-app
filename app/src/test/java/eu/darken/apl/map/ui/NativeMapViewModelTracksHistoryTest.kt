@@ -19,6 +19,7 @@ import eu.darken.apl.map.core.FakeTracksServer
 import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryStore
 import eu.darken.apl.map.core.MapAircraftProvider
+import eu.darken.apl.map.core.MapFrames
 import eu.darken.apl.map.core.MapLabelFields
 import eu.darken.apl.map.core.MapOptions
 import eu.darken.apl.map.core.MapPlane
@@ -1162,6 +1163,34 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         vm.toggleHistoryWholeDay()
         runCurrent()
         vm.historyView.value.shouldNotBeNull().wholeDay shouldBe false
+    }
+
+    @Test
+    fun `the oldest and newest days show only the part of the past 7 days they cover`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.day.date shouldBe newestDay
+            it.shownStart shouldBe it.day.start
+            it.shownEnd shouldBe now
+        }
+
+        while (vm.historyView.value.shouldNotBeNull().canGoBack) {
+            vm.showHistoryDay(forward = false)
+            runCurrent()
+        }
+
+        val from = now - MapAircraftProvider.HISTORY_WINDOW.toMillis()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.day.date shouldBe MapFrames.localDate(from, zone)
+            (it.day.start < from) shouldBe true
+            it.shownStart shouldBe from
+            it.shownEnd shouldBe it.day.end
+        }
     }
 
     @Test

@@ -6,6 +6,7 @@ import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.AircraftHistoryTracks.HistoryPoint
 import eu.darken.apl.map.core.AircraftHistoryTracks.Provenance
 import eu.darken.apl.map.core.AircraftHistoryTracks.Segment
+import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapFrames
 import eu.darken.apl.map.core.ReplayDay
@@ -36,6 +37,10 @@ class HistoryViewsTest : BaseTest() {
     private val day = ReplayDay.of(date, utc)
     private val days = listOf(date.minusDays(1), date, date.plusDays(1))
 
+    // Covers all of [days]
+    private val sessionFrom = ReplayDay.of(days.first(), utc).start
+    private val sessionUntil = ReplayDay.of(days.last(), utc).end
+
     private fun at(hour: Int, minute: Int): Long =
         LocalDateTime.of(date, LocalTime.of(hour, minute)).atZone(utc).toInstant().toEpochMilli()
 
@@ -64,7 +69,7 @@ class HistoryViewsTest : BaseTest() {
 
     @Test
     fun `a session without a highlight shows the session and no aircraft`() {
-        val view = HistoryViews(days, utc).of(state, snapshot(highlight = null))
+        val view = HistoryViews(days, utc, sessionFrom, sessionUntil).of(state, snapshot(highlight = null))
 
         view.zone shouldBe utc
         view.day shouldBe day
@@ -88,7 +93,7 @@ class HistoryViewsTest : BaseTest() {
 
     @Test
     fun `a highlighted aircraft is described as before, with the session around it`() {
-        val view = HistoryViews(days, utc).of(state, snapshot(highlight = "AAAAAA"))
+        val view = HistoryViews(days, utc, sessionFrom, sessionUntil).of(state, snapshot(highlight = "AAAAAA"))
 
         view.hex shouldBe "AAAAAA"
         view.timeline shouldBeSameInstanceAs a
@@ -104,16 +109,62 @@ class HistoryViewsTest : BaseTest() {
 
     @Test
     fun `the first and last days of the session can't be left further`() {
-        val views = HistoryViews(days, utc)
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
 
         views.of(state.copy(day = days.first()), snapshot(null)).canGoBack shouldBe false
         views.of(state.copy(day = days.last()), snapshot(null)).canGoForward shouldBe false
     }
 
     @Test
+    fun `the oldest and newest days show only the part the session covers`() {
+        val from = LocalDateTime.of(days.first(), LocalTime.of(14, 30)).atZone(utc).toInstant().toEpochMilli()
+        val until = LocalDateTime.of(days.last(), LocalTime.of(9, 15)).atZone(utc).toInstant().toEpochMilli()
+        val views = HistoryViews(days, utc, from, until)
+
+        views.of(state.copy(day = days.first(), cursor = from), snapshot(null)).let {
+            it.shownStart shouldBe from
+            it.shownEnd shouldBe it.day.end
+        }
+        views.of(state, snapshot(null)).let {
+            it.shownStart shouldBe day.start
+            it.shownEnd shouldBe day.end
+        }
+        views.of(state.copy(day = days.last(), cursor = until - 1), snapshot(null)).let {
+            it.shownStart shouldBe it.day.start
+            it.shownEnd shouldBe until
+        }
+    }
+
+    @Test
+    fun `a day the session covers none of shows whole`() {
+        val outside = date.plusDays(5)
+        val view = HistoryViews(days, utc, sessionFrom, sessionUntil)
+            .of(state.copy(day = outside, cursor = ReplayDay.of(outside, utc).start), snapshot(null))
+
+        view.shownStart shouldBe view.day.start
+        view.shownEnd shouldBe view.day.end
+    }
+
+    @Test
+    fun `Stats pads a flight cut at the session's end only up to that end`() {
+        val until = at(10, 20)
+        val timeline = bounded(climbing(at(10, 0), at(10, 19)), Bounds(at(10, 0), at(12, 0)))
+
+        val view = HistoryViews(listOf(date), utc, day.start, until).of(
+            state = MapFrames.State(day = date, cursor = at(10, 10)),
+            snapshot = ReplaySnapshot(mapOf("AAAAAA" to timeline), ReplayLoad.loaded(day.start, until), "AAAAAA", version = 1),
+            stats = true,
+        )
+
+        val flight = view.statsFlight.shouldNotBeNull()
+        (flight.flight.end + HistoryFlights.PAD_MS > until) shouldBe true
+        flight.rangeEnd shouldBe until
+    }
+
+    @Test
     fun `only an area session notes that it shows airborne aircraft only`() {
-        HistoryViews(days, utc, airborneOnly = true).of(state, snapshot(null)).airborneOnly shouldBe true
-        HistoryViews(days, utc).of(state, snapshot(null)).airborneOnly shouldBe false
+        HistoryViews(days, utc, sessionFrom, sessionUntil, airborneOnly = true).of(state, snapshot(null)).airborneOnly shouldBe true
+        HistoryViews(days, utc, sessionFrom, sessionUntil).of(state, snapshot(null)).airborneOnly shouldBe false
     }
 
     @Test
@@ -129,7 +180,7 @@ class HistoryViewsTest : BaseTest() {
 
     @Test
     fun `whether Whole day is offered stays with the session, also without a highlight`() {
-        val offered = HistoryViews(days, utc, wholeDayOffered = true)
+        val offered = HistoryViews(days, utc, sessionFrom, sessionUntil, wholeDayOffered = true)
         offered.of(state, snapshot(highlight = "AAAAAA"), wholeDay = true).let {
             it.wholeDayOffered shouldBe true
             it.wholeDay shouldBe true
@@ -139,7 +190,7 @@ class HistoryViewsTest : BaseTest() {
             it.wholeDay shouldBe false
         }
 
-        val single = HistoryViews(days, utc)
+        val single = HistoryViews(days, utc, sessionFrom, sessionUntil)
         single.of(state, snapshot(highlight = "AAAAAA")).wholeDayOffered shouldBe false
         single.of(state, snapshot(highlight = null)).wholeDayOffered shouldBe false
     }
@@ -159,7 +210,7 @@ class HistoryViewsTest : BaseTest() {
 
     @Test
     fun `with Whole day, reduced detail follows the shown aircraft above the line or edge limit`() {
-        val views = HistoryViews(days, utc)
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
 
         // Below the edge limit, but every edge changes band: more lines than the line limit
         views.of(state, crowd(dense(6_001, 10_000L) { if (it % 2 == 0) 1_000.0 else 5_000.0 }), wholeDay = true)
@@ -173,7 +224,7 @@ class HistoryViewsTest : BaseTest() {
 
     @Test
     fun `without Whole day, reduced detail follows the tail's hours around the cursor`() {
-        val views = HistoryViews(days, utc)
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
         // More edges than the edge limit, all before 02:00
         val busy = crowd(dense(65_000, 100L) { 35_000.0 })
         val night = state.copy(cursor = at(0, 30))
@@ -197,7 +248,7 @@ class HistoryViewsTest : BaseTest() {
 
     @Test
     fun `a one-aircraft session notes reduced detail by the Whole day it draws`() {
-        val views = HistoryViews(days, utc)
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
         val banded = crowd(dense(6_001, 1_000L) { if (it % 2 == 0) 1_000.0 else 5_000.0 })
 
         val view = views.of(state.copy(cursor = at(0, 30)), banded, wholeDay = false, drawsWholeDay = true)
@@ -239,7 +290,7 @@ class HistoryViewsTest : BaseTest() {
         requested: RequestedHours? = null,
         problem: ReplaySource.Problem = ReplaySource.Problem.NONE,
         stats: Boolean = true,
-    ) = HistoryViews(days, utc).of(
+    ) = HistoryViews(days, utc, sessionFrom, sessionUntil).of(
         state = MapFrames.State(day = date, cursor = cursor),
         snapshot = ReplaySnapshot(mapOf("AAAAAA" to timeline), load, "AAAAAA", version = 1, requested = requested),
         problem = problem,
