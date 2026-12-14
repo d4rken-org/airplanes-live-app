@@ -470,6 +470,9 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
             it.day.date shouldBe newestDay
             it.canGoBack shouldBe true
             it.canGoForward shouldBe false
+            // The session ends at the time it opened
+            it.shownStart shouldBe it.day.start
+            it.shownEnd shouldBe now
         }
 
         vm.showHistoryDay(forward = false)
@@ -479,6 +482,8 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
             it.day.date shouldBe earlierDay
             it.canGoBack shouldBe true
             it.canGoForward shouldBe true
+            it.shownStart shouldBe it.day.start
+            it.shownEnd shouldBe it.day.end
         }
         val dates = mutableListOf(newestDay, earlierDay)
         while (vm.historyView.value.shouldNotBeNull().canGoBack) {
@@ -529,6 +534,8 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         // Partial: the kept hours start after the local midnight
         history.day.start shouldNotBe kept
         history.cursor shouldBe maxOf(history.day.start, kept)
+        history.shownStart shouldBe kept
+        history.shownEnd shouldBe history.day.end
         history.playing shouldBe false
         server.areaRequests.map { it.hour }.toSet() shouldBe setOf(kept)
     }

@@ -256,7 +256,7 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
             utc,
         )
         val load = ReplayLoad(day.start, day.end, hours = mapOf(at(1, 0) to ReplayLoad.HourState.LOADED), otherwise = ReplayLoad.HourState.LOADING)
-        val view = HistoryViews(listOf(date), utc).of(
+        val view = HistoryViews(listOf(date), utc, day.start, day.end).of(
             MapFrames.State(day = date, cursor = at(1, 15)),
             ReplaySnapshot(mapOf("3C6444" to ground), load, highlight = "3C6444", version = 0),
             stats = true,
@@ -386,7 +386,7 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
             ),
             utc,
         )
-        val view = HistoryViews(listOf(date), utc).of(
+        val view = HistoryViews(listOf(date), utc, day.start, day.end).of(
             MapFrames.State(day = date, cursor = at(12, 0)),
             ReplaySnapshot(mapOf("3C6444" to callsigned), ReplayLoad.COMPLETE, highlight = "3C6444", version = 0),
             stats = true,

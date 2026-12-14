@@ -373,7 +373,7 @@ class WatchAreaSourceTest : BaseTest() {
 
     @Test
     fun `an area hour that was not recorded shows apart from one nothing flew in, without a highlight`() = runTest {
-        fun MapFrames.Replay.view() = HistoryViews(days, zone, airborneOnly = true).of(state.value, snapshot.value)
+        fun MapFrames.Replay.view() = HistoryViews(days, zone, from, until, airborneOnly = true).of(state.value, snapshot.value)
         server.areaScript = { request -> server.response(listOf(server.hour(request.hour, emptyList()))) }
         val (_, _, recorded) = session()
         recorded.load(h5) shouldBe HourState.LOADED

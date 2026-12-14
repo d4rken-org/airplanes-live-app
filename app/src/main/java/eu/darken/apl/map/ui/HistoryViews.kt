@@ -26,6 +26,9 @@ import java.time.ZoneId
 internal class HistoryViews(
     private val days: List<LocalDate>,
     private val zone: ZoneId,
+    /** The session's `[from, until)`, which cuts its oldest and newest day, see [ReplayDay.shown]. */
+    private val from: Long,
+    private val until: Long,
     private val airborneOnly: Boolean = false,
     /** See [wholeDayOffered]. */
     private val wholeDayOffered: Boolean = false,
@@ -69,6 +72,8 @@ internal class HistoryViews(
             this.day = day
             coverage = ReplayCoverage.of(snapshot.tracks.values, snapshot.load, day, snapshot.hours)
         }
+        // A day the session covers none of shows whole, never as an empty range
+        val shown = day.shown(from, until) ?: ReplayDay.Shown(day.start, day.end)
         val index = days.indexOf(state.day)
         val timeline = snapshot.highlighted
         val aircraftDay = timeline?.day(state.day)
@@ -96,11 +101,13 @@ internal class HistoryViews(
             statsOn = stats,
             wholeDay = wholeDay,
             wholeDayOffered = wholeDayOffered,
+            shownStart = shown.start,
+            shownEnd = shown.end,
         )
         if (!view.stats || timeline == null || aircraftDay == null) return view
         val held = snapshot.requested?.held == true ||
             (problem != ReplaySource.Problem.NONE && problem != ReplaySource.Problem.OUT_OF_RANGE)
-        val at = timeline.flights.around(aircraftDay, state.cursor)
+        val at = timeline.flights.around(shown.start, shown.end, state.cursor)
             ?: return view.copy(statsEmpty = statsEmpty(day, snapshot.load, held))
         val hex = view.hex
         val requested = snapshot.requested?.takeIf { it.hex == hex }

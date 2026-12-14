@@ -988,7 +988,7 @@ private fun previewStatsView(cursorMinute: Int = 80): NativeMapViewModel.History
         ),
         PREVIEW_ZONE,
     )
-    return HistoryViews(listOf(PREVIEW_DATE), PREVIEW_ZONE).of(
+    return HistoryViews(listOf(PREVIEW_DATE), PREVIEW_ZONE, from = day.start, until = day.end).of(
         MapFrames.State(day = PREVIEW_DATE, cursor = start + cursorMinute * 60_000L),
         ReplaySnapshot(mapOf("3C6444" to timeline), ReplayLoad.COMPLETE, highlight = "3C6444", version = 0),
         stats = true,

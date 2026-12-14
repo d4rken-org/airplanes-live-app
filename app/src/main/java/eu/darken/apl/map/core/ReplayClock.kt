@@ -6,6 +6,17 @@ import java.time.ZoneId
 
 /** A replay session's local day, 23 or 25 hours long on clock changes. Epoch ms, [end] exclusive. */
 data class ReplayDay(val date: LocalDate, val start: Long, val end: Long) {
+
+    /** The part of the day a session over `[from, until)` covers, [end] exclusive. */
+    data class Shown(val start: Long, val end: Long)
+
+    /** Null where the session covers none of the day: another date, or a skipped date with `start == end`. */
+    fun shown(from: Long, until: Long): Shown? {
+        val start = maxOf(start, from)
+        val end = minOf(end, until)
+        return if (start < end) Shown(start, end) else null
+    }
+
     companion object {
         fun of(date: LocalDate, zone: ZoneId) = ReplayDay(
             date = date,
