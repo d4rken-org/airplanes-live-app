@@ -71,4 +71,41 @@ class ReplayOthersLayerStyleTest {
 
         style.filters().forEach { it shouldBe Expression.literal(false).toString() }
     }
+
+    private fun geometry(type: String) = Expression.eq(Expression.geometryType(), Expression.literal(type))
+
+    @Test
+    fun `the tail's layers leave out the highlighted aircraft like the others' and keep to their geometry`() {
+        val style = tailLayerStyle(shown = true, highlight = "AAAAAA")
+
+        style.lines.toString() shouldBe
+            Expression.all(Expression.all(without("AAAAAA"), Expression.not(gap)), geometry("LineString")).toString()
+        style.gaps.toString() shouldBe Expression.all(Expression.all(without("AAAAAA"), gap), geometry("LineString")).toString()
+        style.dots.toString() shouldBe Expression.all(Expression.all(without("AAAAAA")), geometry("Point")).toString()
+        style.color.toString() shouldBe grey.toString()
+
+        val plain = tailLayerStyle(shown = true, highlight = null)
+        plain.filters().forEach { it shouldNotContain "\"!=\"" }
+        plain.color.toString() shouldBe altitudeColor().toString()
+    }
+
+    @Test
+    fun `outside a replay the tail's layers show nothing`() {
+        tailLayerStyle(shown = false, highlight = "AAAAAA").filters().forEach { it shouldBe Expression.literal(false).toString() }
+    }
+
+    @Test
+    fun `the tail shows what lies within its time up to the cursor, unless marked otherwise in the same epoch`() {
+        val at = 36_000_000L
+        val epochMatches = Expression.eq(Expression.featureState(STATE_EPOCH), Expression.literal(7))
+        fun marked(state: Int) = Expression.all(epochMatches, Expression.eq(Expression.featureState(STATE_TAIL), Expression.literal(state)))
+        val startGte = Expression.gte(Expression.get(PROP_START), Expression.literal((at - 1_200_000L).toDouble()))
+        val endLte = Expression.lte(Expression.get(PROP_END), Expression.literal(at.toDouble()))
+        val window = Expression.all(startGte, endLte)
+
+        val visible = tailVisible(at, epoch = 7)
+
+        visible.toString() shouldBe
+            Expression.any(marked(TAIL_SHOWN), Expression.all(Expression.not(marked(TAIL_HIDDEN)), window)).toString()
+    }
 }

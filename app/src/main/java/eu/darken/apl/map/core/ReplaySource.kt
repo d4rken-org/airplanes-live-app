@@ -175,8 +175,9 @@ abstract class PagedReplaySource internal constructor(
             lock.withLock { push(frames, replay, published) }
             while (true) {
                 val state = replay.state.value
+                val wholeDay = replay.wholeDay.value
                 val taken = droppableStep(replay, state)
-                if (taken is Step.Idle) awaitChange(replay, state, taken.dueAt)
+                if (taken is Step.Idle) awaitChange(replay, state, wholeDay, taken.dueAt)
             }
         } catch (e: CancellationException) {
             throw e
@@ -205,7 +206,9 @@ abstract class PagedReplaySource internal constructor(
             }
         }
         val watcher = launch {
-            combine(replay.state, pending, rechecks) { current, wanted, _ -> wanted != null && !wanted(current) }.first { it }
+            combine(replay.state, replay.wholeDay, pending, rechecks) { current, _, wanted, _ ->
+                wanted != null && !wanted(current)
+            }.first { it }
             log(tag) { "Dropping the page out, the session no longer asks for it" }
             work.cancel()
         }
@@ -238,10 +241,13 @@ abstract class PagedReplaySource internal constructor(
     private val pending = MutableStateFlow<((MapFrames.State) -> Boolean)?>(null)
     private val rechecks = MutableStateFlow(0L)
 
+    /** Under [lock] while [step] runs: the session it steps for, e.g. to read its [MapFrames.Replay.wholeDay]. */
+    protected val steppingSession: MapFrames.Replay? get() = stepping
+
     /**
      * Under [lock]: [send]s a page that is dropped once [wanted] is false for the session's state, also when its answer
      * arrives just as the session moves on. [wanted] runs without [lock], it may only read what it captured, what never
-     * changes, or volatile state whose change calls [recheckPending].
+     * changes, the session's [MapFrames.Replay.wholeDay], or volatile state whose change calls [recheckPending].
      */
     protected suspend fun <T> sending(wanted: (MapFrames.State) -> Boolean, send: suspend () -> T): T {
         val replay = stepping ?: return send()
@@ -398,11 +404,12 @@ abstract class PagedReplaySource internal constructor(
     private fun keyOf(state: MapFrames.State) =
         DemandKey(state.day, ReplayLoad.hourOf(state.cursor), state.playing, state.buffering)
 
-    private suspend fun awaitChange(replay: MapFrames.Replay, state: MapFrames.State, dueAt: Long?) {
+    private suspend fun awaitChange(replay: MapFrames.Replay, state: MapFrames.State, wholeDay: Boolean, dueAt: Long?) {
         val key = keyOf(state)
         val (seen, requested) = lock.withLock { retriesSeen to requestSeen }
         val change = merge(
             replay.state.filter { keyOf(it) != key }.map { },
+            replay.wholeDay.filter { it != wholeDay }.map { },
             retries.filter { it != seen }.map { },
             access.filter { renews(it) }.map { },
             requestRevisions().filter { it != requested }.map { },

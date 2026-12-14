@@ -18,6 +18,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -34,9 +35,11 @@ import eu.darken.apl.map.core.ReplayDay
 import eu.darken.apl.map.core.ReplayLoad
 import eu.darken.apl.map.core.ReplaySnapshot
 import eu.darken.apl.map.core.ReplaySource
+import eu.darken.apl.map.core.ReplayTail
 import eu.darken.apl.server.api.TrailPoint
 import io.kotest.matchers.shouldBe
 import org.junit.Test
+import org.robolectric.annotation.Config
 import testhelper.BaseComposeTest
 import java.time.LocalDate
 import java.time.ZoneId
@@ -45,6 +48,7 @@ class HistoryScrubberTest : BaseComposeTest() {
 
     private var retries = 0
     private var statsToggles = 0
+    private var wholeDayToggles = 0
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
@@ -72,6 +76,8 @@ class HistoryScrubberTest : BaseComposeTest() {
         airborneOnly: Boolean = false,
         reducedDetail: Boolean = false,
         statsOn: Boolean = false,
+        wholeDay: Boolean = false,
+        wholeDayOffered: Boolean = false,
     ) = NativeMapViewModel.HistoryView(
         zone = utc,
         day = day,
@@ -96,6 +102,8 @@ class HistoryScrubberTest : BaseComposeTest() {
         airborneOnly = airborneOnly,
         reducedDetail = reducedDetail,
         statsOn = statsOn,
+        wholeDay = wholeDay,
+        wholeDayOffered = wholeDayOffered,
     )
 
     private fun setScrubber(view: NativeMapViewModel.HistoryView, modifier: Modifier = Modifier) = composeRule.setContent {
@@ -110,13 +118,22 @@ class HistoryScrubberTest : BaseComposeTest() {
                     onToggleFollow = {},
                     onRetry = { retries++ },
                     onToggleStats = { statsToggles++ },
+                    onToggleWholeDay = { wholeDayToggles++ },
                 )
             }
         }
     }
 
     private val statsLabel get() = context.getString(R.string.map_history_stats)
-    private val showStats get() = context.getString(R.string.map_history_stats_show)
+    private val statsDescription get() = context.getString(R.string.map_history_stats_description)
+    private val wholeDayLabel get() = context.getString(R.string.map_history_whole_day)
+    private val wholeDayDescription get() = context.getString(R.string.map_history_whole_day_description, ReplayTail.TAIL_MS / 60_000)
+    private val moreOptions get() = context.getString(R.string.map_history_more_options)
+
+    private fun openMenu() {
+        composeRule.onNodeWithContentDescription(moreOptions).performClick()
+        composeRule.waitForIdle()
+    }
 
     @Test
     fun `a failed hour offers a retry that asks again`() {
@@ -190,59 +207,166 @@ class HistoryScrubberTest : BaseComposeTest() {
     }
 
     @Test
-    fun `without a highlighted aircraft there is no Stats toggle`() {
+    fun `without anything to offer there is no menu`() {
         setScrubber(view())
 
+        composeRule.onNodeWithContentDescription(moreOptions).assertDoesNotExist()
         composeRule.onNodeWithText(statsLabel).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(showStats).assertDoesNotExist()
     }
 
     @Test
-    fun `an area replay has no Stats toggle, also with a highlighted aircraft`() {
-        setScrubber(view(hex = "ABC123", airborneOnly = true))
-
-        composeRule.onNodeWithText(statsLabel).assertDoesNotExist()
-        composeRule.onNodeWithContentDescription(showStats).assertDoesNotExist()
-    }
-
-    @Test
-    fun `a highlighted aircraft offers the Stats toggle, off until turned on`() {
+    fun `the menu button says what it opens`() {
         setScrubber(view(hex = "ABC123"))
+
+        composeRule.onNodeWithContentDescription(moreOptions)
+            .assertHasClickAction()
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun `Stats is not in the row, only in the menu`() {
+        setScrubber(view(hex = "ABC123"))
+
+        composeRule.onNodeWithText(statsLabel).assertDoesNotExist()
+        openMenu()
+        composeRule.onNodeWithText(statsLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun `without a highlighted aircraft the menu has no Stats`() {
+        // Pinned aircraft replayed without a selection
+        setScrubber(view(wholeDayOffered = true))
+        openMenu()
+
+        composeRule.onNodeWithText(statsLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(wholeDayLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun `an area replay offers only Whole day, also with a highlighted aircraft`() {
+        setScrubber(view(hex = "ABC123", airborneOnly = true, wholeDayOffered = true))
+        openMenu()
+
+        composeRule.onNodeWithText(statsLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(wholeDayLabel).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a single replay offers only Stats`() {
+        setScrubber(view(hex = "ABC123"))
+        openMenu()
+
+        composeRule.onNodeWithText(statsLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(wholeDayLabel).assertDoesNotExist()
+    }
+
+    @Test
+    fun `pinned aircraft with a highlight offer Stats, then Whole day`() {
+        setScrubber(view(hex = "ABC123", wholeDayOffered = true))
+        openMenu()
+
+        val stats = composeRule.onNodeWithText(statsLabel).getUnclippedBoundsInRoot()
+        val wholeDay = composeRule.onNodeWithText(wholeDayLabel).getUnclippedBoundsInRoot()
+        (stats.bottom <= wholeDay.top) shouldBe true
+        composeRule.onNode(hasText(statsDescription), useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNode(hasText(wholeDayDescription), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a highlighted aircraft offers Stats, off until turned on`() {
+        setScrubber(view(hex = "ABC123"))
+        openMenu()
 
         composeRule.onNodeWithText(statsLabel)
             .assertIsOff()
             .performClick()
 
         statsToggles shouldBe 1
+        composeRule.onNodeWithText(statsLabel).assertDoesNotExist()
     }
 
     @Test
-    fun `Stats turned on shows as on`() {
+    fun `Stats turned on shows as checked`() {
         setScrubber(view(hex = "ABC123", statsOn = true))
+        openMenu()
 
         composeRule.onNodeWithText(statsLabel).assertIsOn()
     }
 
     @Test
-    fun `a narrow row drops the labels of Follow and Stats but keeps their descriptions`() {
+    fun `Whole day off shows as unchecked`() {
+        setScrubber(view(wholeDayOffered = true, wholeDay = false))
+        openMenu()
+
+        composeRule.onNodeWithText(wholeDayLabel).assertIsOff()
+    }
+
+    @Test
+    fun `Whole day on shows as checked`() {
+        setScrubber(view(wholeDayOffered = true, wholeDay = true))
+        openMenu()
+
+        composeRule.onNodeWithText(wholeDayLabel).assertIsOn()
+    }
+
+    @Test
+    fun `tapping Whole day toggles it once and closes the menu`() {
+        setScrubber(view(hex = "ABC123", wholeDayOffered = true))
+        openMenu()
+
+        composeRule.onNodeWithText(wholeDayLabel).performClick()
+        composeRule.waitForIdle()
+
+        wholeDayToggles shouldBe 1
+        statsToggles shouldBe 0
+        composeRule.onNodeWithText(wholeDayLabel).assertDoesNotExist()
+        composeRule.onNodeWithText(statsLabel).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(fontScale = 1.5f)
+    fun `at font scale 1_5 the menu drops its descriptions but keeps the labels`() {
+        assertLabelsWithoutDescriptions(1.5f)
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun `at font scale 2 the menu drops its descriptions but keeps the labels`() {
+        assertLabelsWithoutDescriptions(2f)
+    }
+
+    private fun assertLabelsWithoutDescriptions(fontScale: Float) {
+        setScrubber(view(hex = "ABC123", wholeDayOffered = true, wholeDay = true))
+        composeRule.density.fontScale shouldBe fontScale
+        openMenu()
+
+        composeRule.onNodeWithText(statsLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(wholeDayLabel).assertIsDisplayed().assertIsOn()
+        composeRule.onNode(hasText(statsDescription), useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNode(hasText(wholeDayDescription), useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a narrow row drops the label of Follow but keeps its description and the menu`() {
         // Text widths depend on the graphics mode, so the width lies between the measured full and compact rows
         var hostWidth by mutableStateOf(1000.dp)
         setScrubber(
             view(hex = "ABC123"),
             Modifier.composed { Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width(hostWidth) },
         )
+        val followLabel = context.getString(R.string.map_control_follow)
         val rowStart = composeRule.onNodeWithContentDescription(context.getString(R.string.map_history_play))
             .getUnclippedBoundsInRoot().left
-        val fullWidth = composeRule.onNodeWithText(statsLabel).getUnclippedBoundsInRoot().right - rowStart
+        composeRule.onNodeWithText(followLabel).assertIsDisplayed()
+        val fullWidth = composeRule.onNodeWithContentDescription(moreOptions).getUnclippedBoundsInRoot().right - rowStart
         composeRule.runOnIdle { hostWidth = fullWidth - 1.dp }
-        val compactWidth = composeRule.onNodeWithContentDescription(showStats).getUnclippedBoundsInRoot().right - rowStart
+        val compactWidth = composeRule.onNodeWithContentDescription(moreOptions).getUnclippedBoundsInRoot().right - rowStart
         composeRule.runOnIdle { hostWidth = (fullWidth + compactWidth) / 2 }
 
         // The row measured at full width to pick compact stays in the semantics tree, unplaced
-        assertNoneDisplayed(statsLabel)
-        assertNoneDisplayed(context.getString(R.string.map_control_follow))
-        composeRule.onNodeWithContentDescription(showStats).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(R.string.map_control_follow)).assertIsDisplayed()
+        assertNoneDisplayed(followLabel)
+        composeRule.onNodeWithContentDescription(followLabel).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(moreOptions).assertIsDisplayed()
     }
 
     private fun assertNoneDisplayed(text: String) {

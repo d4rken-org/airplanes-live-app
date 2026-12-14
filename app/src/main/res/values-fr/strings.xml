@@ -485,8 +485,10 @@
     <string name="map_history_estimated">Vitesse et cap estimés à partir des positions</string>
     <string name="map_history_retry">Réessayer de charger l’historique</string>
     <string name="map_history_stats">Stats</string>
-    <string name="map_history_stats_show">Afficher les stats du vol</string>
-    <string name="map_history_stats_hide">Masquer les stats du vol</string>
+    <string name="map_history_stats_description">Horaires de vol, altitude et vitesse de l’aéronef mis en évidence</string>
+    <string name="map_history_whole_day">Toute la journée</string>
+    <string name="map_history_whole_day_description">Traces de tous les aéronefs sur toute la journée, pas seulement des %1$d dernières minutes</string>
+    <string name="map_history_more_options">Plus d’options de lecture</string>
     <string name="map_history_stats_this_flight">Ce vol</string>
     <string name="map_history_stats_took_off">Décollage</string>
     <string name="map_history_stats_landed">Atterrissage</string>

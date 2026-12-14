@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 6548e6a675ca790e
+source_hash: ca9c8eccc4da25bc
 ---
 # Carte
 {: #map }
@@ -82,11 +82,11 @@ Le style de base de la carte se règle dans **Paramètres** › **Carte** › **
 
 **Historique** rejoue les trajets d’un aéronef au cours des 7 derniers jours. Passez d’un jour à l’autre avec **Jour précédent** et **Jour suivant**, faites glisser le curseur **Heure de la journée**, ou appuyez sur **Lecture** et choisissez une vitesse de lecture.
 
-Avec des aéronefs épinglés, le bouton de l’aéronef sélectionné affiche **Historique +N épinglés** et rejoue les aéronefs épinglés avec lui. Sans sélection, **Historique des N épinglés** sur la carte rejoue uniquement les aéronefs épinglés. L’aéronef sélectionné est mis en évidence au départ. Appuyez sur un autre aéronef pour le mettre en évidence à sa place, ou appuyez sur la carte pour retirer la mise en évidence. Sans mise en évidence, chaque trace garde ses couleurs d’altitude ; quand un aéronef est mis en évidence, les autres traces deviennent grises. L’historique ouvert depuis une alerte ou une heure d’une surveillance d’aéronef ne montre que cet aéronef.
+Avec des aéronefs épinglés, le bouton de l’aéronef sélectionné affiche **Historique +N épinglés** et rejoue les aéronefs épinglés avec lui. Sans sélection, **Historique des N épinglés** sur la carte rejoue uniquement les aéronefs épinglés. L’aéronef sélectionné est mis en évidence au départ. Appuyez sur un autre aéronef pour le mettre en évidence à sa place, ou appuyez sur la carte pour retirer la mise en évidence. L’aéronef mis en évidence montre sa trace sur toute la journée, la partie pas encore volée assombrie. Les autres aéronefs ne montrent que les 20 dernières minutes de leur trace. Lors d’une lecture avec plusieurs aéronefs, appuyez sur ⋮ (**Plus d’options de lecture**) à côté de **Suivre** et activez **Toute la journée** pour voir toutes les traces sur toute la journée. Sans mise en évidence, chaque trace garde ses couleurs d’altitude ; quand un aéronef est mis en évidence, les autres traces deviennent grises. L’historique ouvert depuis une alerte ou une heure d’une surveillance d’aéronef ne montre que cet aéronef.
 
 L’historique se charge heure par heure. Les parties de la journée encore en chargement apparaissent hachurées sur la frise, et un bouton pour réessayer apparaît quand le chargement échoue. Avec un très grand nombre d’aéronefs, les traces sont simplifiées et une puce **Traces simplifiées** apparaît sous la barre de date. Appuyez sur une puce pour voir ce qu’elle signifie.
 
-Quand un aéronef est mis en évidence, **Stats** à côté de **Suivre** affiche dans ses détails des graphiques de son altitude et de sa vitesse sur le vol en cours au moment rejoué, et la frise assombrit le reste de la journée. Appuyez sur un graphique ou faites-le glisser pour déplacer la lecture ; les coupures de réception interrompent les courbes, et les altitudes inconnues apparaissent hachurées. Faites glisser les détails vers le haut pour **Ce vol** : **Décollage**, **Atterrissage**, **Temps de vol**, **Distance parcourue**, **Altitude max.** et **Vitesse max.**, avec « Non vu » pour un décollage ou un atterrissage qui n’a pas été reçu. Le rejeu de la zone d’une surveillance de position n’a pas de **Stats**.
+Quand un aéronef est mis en évidence, **Stats** dans le menu ⋮ affiche dans ses détails des graphiques de son altitude et de sa vitesse sur le vol en cours au moment rejoué, et la frise assombrit le reste de la journée. Appuyez sur un graphique ou faites-le glisser pour déplacer la lecture ; les coupures de réception interrompent les courbes, et les altitudes inconnues apparaissent hachurées. Faites glisser les détails vers le haut pour **Ce vol** : **Décollage**, **Atterrissage**, **Temps de vol**, **Distance parcourue**, **Altitude max.** et **Vitesse max.**, avec « Non vu » pour un décollage ou un atterrissage qui n’a pas été reçu. Le rejeu de la zone d’une surveillance de position n’a pas de **Stats**.
 
 Pour rejouer tous les aéronefs de la zone d’une surveillance de position, voir [Détails d’une surveillance](/fr/watchlist#details).
 

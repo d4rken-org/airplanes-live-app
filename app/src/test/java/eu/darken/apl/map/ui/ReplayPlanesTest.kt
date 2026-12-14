@@ -91,6 +91,61 @@ class ReplayPlanesTest : BaseTest() {
         pacing.next(replay(50.2, playing = true, on = next), now = 1_280) shouldBe listOf(plane(50.2))
     }
 
+    private fun at(latitude: Double, playing: Boolean, cursor: Long) = replay(latitude, playing).copy(cursor = cursor)
+
+    /** Planes written while playing, then a paused frame held back and flushed at 1,250 but not committed yet. */
+    private fun flushedAfterPause(): Pair<ReplayPlanes, List<MapPlane>> {
+        val pacing = ReplayPlanes(intervalMs = 250)
+        pacing.next(at(50.0, playing = true, cursor = day.start + 1_000), now = 1_000)
+        pacing.writtenCursor shouldBe day.start + 1_000
+        pacing.writtenDay shouldBe day
+        // The very same planes later on are right for that cursor too
+        pacing.next(at(50.0, playing = true, cursor = day.start + 1_500), now = 1_050) shouldBe null
+        pacing.writtenCursor shouldBe day.start + 1_500
+        // Not due, the layer still shows the planes from before
+        pacing.next(at(50.1, playing = true, cursor = day.start + 2_000), now = 1_100) shouldBe null
+        pacing.writtenCursor shouldBe day.start + 1_500
+
+        pacing.next(at(50.2, playing = false, cursor = day.start + 3_000), now = 1_200) shouldBe null
+        pacing.writtenCursor shouldBe day.start + 1_500
+        val flushed = pacing.flush(now = 1_250)
+        flushed shouldBe listOf(plane(50.2))
+        pacing.writtenCursor shouldBe day.start + 3_000
+        return pacing to flushed!!
+    }
+
+    @Test
+    fun `playing on before a held back frame is written writes the planes moved since with their cursor`() {
+        val (pacing, flushed) = flushedAfterPause()
+
+        pacing.next(at(50.3, playing = true, cursor = day.start + 3_500), now = 1_260) shouldBe listOf(plane(50.3))
+        pacing.isLatest(flushed) shouldBe false
+        pacing.writtenCursor shouldBe day.start + 3_500
+
+        pacing.reset()
+        pacing.writtenCursor shouldBe null
+    }
+
+    @Test
+    fun `playing on before a held back frame is written, with nothing moved a dp, keeps the cursor from before it`() {
+        val (pacing, flushed) = flushedAfterPause()
+
+        // About 11 m from the planes before the held back frame, under a dp of 100 m
+        pacing.next(at(50.0001, playing = true, cursor = day.start + 3_500), now = 1_260, metersPerDp = 100.0) shouldBe null
+        pacing.isLatest(flushed) shouldBe false
+        pacing.writtenCursor shouldBe day.start + 1_500
+    }
+
+    @Test
+    fun `a held back frame once written keeps its cursor when playing on writes nothing yet`() {
+        val (pacing, flushed) = flushedAfterPause()
+        pacing.commit(flushed)
+
+        // Within the interval of the flush
+        pacing.next(at(50.3, playing = true, cursor = day.start + 3_500), now = 1_260) shouldBe null
+        pacing.writtenCursor shouldBe day.start + 3_000
+    }
+
     @Test
     fun `playing, planes that moved less than a dp are not written again`() {
         val pacing = ReplayPlanes(intervalMs = 250)

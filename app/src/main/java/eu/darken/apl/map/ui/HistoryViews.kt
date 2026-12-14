@@ -1,6 +1,7 @@
 package eu.darken.apl.map.ui
 
 import eu.darken.apl.main.core.aircraft.AircraftHex
+import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryFlights.FlightEnd
 import eu.darken.apl.map.core.HistoryTimeline
@@ -11,7 +12,9 @@ import eu.darken.apl.map.core.ReplayLoad
 import eu.darken.apl.map.core.ReplayOthers
 import eu.darken.apl.map.core.ReplaySnapshot
 import eu.darken.apl.map.core.ReplaySource
+import eu.darken.apl.map.core.ReplayTail
 import eu.darken.apl.map.core.RequestedHours
+import eu.darken.apl.map.core.WatchAreaSource
 import eu.darken.apl.server.api.HistoryHourStatus
 import java.time.LocalDate
 import java.time.ZoneId
@@ -24,6 +27,8 @@ internal class HistoryViews(
     private val days: List<LocalDate>,
     private val zone: ZoneId,
     private val airborneOnly: Boolean = false,
+    /** See [wholeDayOffered]. */
+    private val wholeDayOffered: Boolean = false,
 ) {
 
     private var tracks: Map<AircraftHex, HistoryTimeline>? = null
@@ -32,10 +37,12 @@ internal class HistoryViews(
     private var day: ReplayDay? = null
     private var coverage = ReplayCoverage.EMPTY
     private var reducedDetail = false
+    private var detailWindow: ReplayTail.Window? = null
+    private var detailWholeDay = false
 
     /**
      * [fullFlightListed] see [NativeMapViewModel.HistoryView.fullFlightListed], [stats] that Stats was turned on in
-     * this replay.
+     * this replay, [wholeDay] see [MapFrames.Replay.wholeDay], [drawsWholeDay] see [MapFrames.Replay.drawsWholeDay].
      */
     fun of(
         state: MapFrames.State,
@@ -43,13 +50,19 @@ internal class HistoryViews(
         problem: ReplaySource.Problem = ReplaySource.Problem.NONE,
         fullFlightListed: Boolean = false,
         stats: Boolean = false,
+        wholeDay: Boolean = false,
+        drawsWholeDay: Boolean = wholeDay,
     ): NativeMapViewModel.HistoryView {
         val day = ReplayDay.of(state.day, zone)
+        // What the others' layers draw, see ReplayOthersLayer
+        val window = if (drawsWholeDay) null else ReplayTail.window(state.cursor, day)
+        if (snapshot.tracks !== tracks || day != this.day || window != detailWindow || drawsWholeDay != detailWholeDay) {
+            val policy = ReplayOthers.policy(snapshot.tracks.values, day.date, window = window)
+            reducedDetail = policy.step > 1 || policy.oneColour
+            detailWindow = window
+            detailWholeDay = drawsWholeDay
+        }
         if (snapshot.tracks !== tracks || snapshot.load !== load || snapshot.hours !== hours || day != this.day) {
-            if (snapshot.tracks !== tracks || day != this.day) {
-                val policy = ReplayOthers.policy(snapshot.tracks.values, day.date)
-                reducedDetail = policy.step > 1 || policy.oneColour
-            }
             tracks = snapshot.tracks
             load = snapshot.load
             hours = snapshot.hours
@@ -81,6 +94,8 @@ internal class HistoryViews(
             terminal = problem.isTerminal,
             fullFlightListed = fullFlightListed,
             statsOn = stats,
+            wholeDay = wholeDay,
+            wholeDayOffered = wholeDayOffered,
         )
         if (!view.stats || timeline == null || aircraftDay == null) return view
         val held = snapshot.requested?.held == true ||
@@ -99,6 +114,13 @@ internal class HistoryViews(
     }
 
     companion object {
+        /**
+         * Whether a session over [source] offers Whole day: an area replay, or several aircraft. Fixed for the session,
+         * whatever has loaded or is highlighted.
+         */
+        internal fun wholeDayOffered(source: ReplaySource?): Boolean =
+            source is WatchAreaSource || ((source as? AircraftSource)?.hexes?.size ?: 0) > 1
+
         /** How far outside the shown day Stats loads the hours a flight runs into. */
         const val EXTRA_HOURS_BOUND_MS = 24 * ReplayLoad.HOUR_MS
 

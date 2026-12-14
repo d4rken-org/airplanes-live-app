@@ -13,6 +13,7 @@ import eu.darken.apl.server.api.HistoryTracksCursor
 import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.server.session.SessionState
 import eu.darken.apl.watch.core.history.WatchServerIdentity
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
@@ -177,6 +178,71 @@ class MapFramesSourceTest : BaseTest() {
         played.zipWithNext().forEach { (before, after) ->
             before.second.cursorAt(after.first) shouldBe after.second.cursor
         }
+    }
+
+    @Test
+    fun `a session over one aircraft draws its whole day without a highlight or Whole day`() = runTest {
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        val mapFrames = mapFrames()
+        val replay = mapFrames.session(source("AAAAAA"))
+        val sent = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
+        runCurrent()
+
+        replay.hex shouldBe null
+        replay.wholeDay.value shouldBe false
+        sent.shouldNotBeEmpty()
+        sent.forEach { it.replay!!.wholeDay shouldBe true }
+    }
+
+    @Test
+    fun `a session over several aircraft draws their tail without Whole day`() = runTest {
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.fly("BBBBBB", h5 + 10 * MINUTE)
+        val mapFrames = mapFrames()
+        mapFrames.session(source("AAAAAA", "BBBBBB"))
+        val sent = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
+        runCurrent()
+
+        sent.shouldNotBeEmpty()
+        sent.forEach { it.replay!!.wholeDay shouldBe false }
+    }
+
+    @Test
+    fun `a session over one aircraft waiting for an hour to load sends no frame while nothing changes`() = runTest {
+        val h6 = h5 + HOUR
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.fly("AAAAAA", h6)
+        server.gated = true
+        server.script = { request ->
+            if (request.from == h5 && request.cursor == null) {
+                server.response(listOf(server.hour(h5, request.aircraftIds)), next = HistoryTracksCursor(h6, null))
+            } else {
+                null
+            }
+        }
+        val mapFrames = mapFrames()
+        val replay = mapFrames.session(source("AAAAAA"))
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        runCurrent()
+        server.permit()
+        runCurrent()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        advanceTimeBy(5_000)
+        runCurrent()
+        replay.state.value.buffering shouldBe true
+        sent.last().buffering shouldBe true
+        sent.last().wholeDay shouldBe true
+        val count = sent.size
+
+        advanceTimeBy(2_000)
+        runCurrent()
+
+        withClue("frames sent while waiting where the last one shows") { sent.size shouldBe count }
+        replay.state.value.buffering shouldBe true
     }
 
     @Test

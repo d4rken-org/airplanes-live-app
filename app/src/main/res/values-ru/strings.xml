@@ -889,8 +889,10 @@
     <string name="map_history_estimated">Скорость и курс оценены по позициям</string>
     <string name="map_history_retry">Повторить загрузку истории</string>
     <string name="map_history_stats">Статистика</string>
-    <string name="map_history_stats_show">Показать статистику полёта</string>
-    <string name="map_history_stats_hide">Скрыть статистику полёта</string>
+    <string name="map_history_stats_description">Время полёта, высота и скорость выделенного воздушного судна</string>
+    <string name="map_history_whole_day">Весь день</string>
+    <string name="map_history_whole_day_description">Треки всех воздушных судов за весь день, а не только за последние %1$d минут</string>
+    <string name="map_history_more_options">Другие параметры воспроизведения</string>
     <string name="map_history_stats_this_flight">Этот полёт</string>
     <string name="map_history_stats_took_off">Взлёт</string>
     <string name="map_history_stats_landed">Посадка</string>

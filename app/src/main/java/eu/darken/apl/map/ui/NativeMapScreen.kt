@@ -1296,6 +1296,7 @@ fun NativeMapScreenHost(
                                     onToggleFollow = vm::toggleFollow,
                                     onRetry = vm::retryHistory,
                                     onToggleStats = vm::toggleHistoryStats,
+                                    onToggleWholeDay = vm::toggleHistoryWholeDay,
                                     statsFlight = statsDrag.flightOf(scrubbed),
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)

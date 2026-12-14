@@ -1077,7 +1077,11 @@ internal fun NativeMapView(
                     }
                 }
                 // A highlight without a track of its own leaves the others in altitude colours, as nothing is highlighted
-                replayOthers.show(frame.replay, frame.selectedHex?.takeIf { frame.replay?.tracks?.containsKey(it) == true })
+                replayOthers.show(
+                    frame.replay,
+                    frame.selectedHex?.takeIf { frame.replay?.tracks?.containsKey(it) == true },
+                    session = frame.producer,
+                )
                 val trailUpdate = if (frame.selectedTrail !== trail) {
                     withContext(Dispatchers.Default) { trailFeatures(frame.selectedTrail) }
                 } else {
@@ -1120,6 +1124,11 @@ internal fun NativeMapView(
                 replayPlanesUpdate?.let {
                     flagImages.addTo(current, it.flags)
                     trafficSource?.setGeoJson(it.features)
+                }
+                // The others' tails move in the steps of their aircraft on the traffic layer, never ahead of them.
+                // Paused, the tail settles below at the frame's cursor.
+                if (frame.replay?.playback != null) {
+                    replayOthers.moveTail(current, replayPlanes.writtenDay?.date, replayPlanes.writtenCursor, settle = false)
                 }
                 if (frame.fades !== fades || trafficUpdate != null) {
                     fades = frame.fades
@@ -1171,6 +1180,7 @@ internal fun NativeMapView(
                 playingReplay = replay?.takeIf { it.playback != null }
                 if (playingReplay == null) {
                     current.showHistoryCursor(historyProgress, replay?.day, replay?.cursor, settle = true)
+                    replayOthers.moveTail(current, replay?.sessionDay?.date, replay?.cursor, settle = true)
                 }
                 val sampledAt = frame.sampledAt
                 val selected = frame.selected
@@ -2671,7 +2681,7 @@ private const val PROP_ICON = "icon"
 private const val PROP_ICON_SCALE = "icon-scale"
 internal const val PROP_ALTITUDE = "alt"
 private const val PROP_OPACITY = "opacity"
-private const val STATE_EPOCH = "epoch"
+internal const val STATE_EPOCH = "epoch"
 private const val STATE_PROGRESS = "progress"
 private const val PROGRESS_ENTERED = 1
 private const val PROGRESS_DONE = 2
@@ -2682,8 +2692,8 @@ private const val PROP_SQUAWK = "squawk"
 private const val PROP_LABEL = "label"
 private const val PROP_FLAG_IMAGE = "flag-image"
 private const val PROP_FLAG_TEXT = "flag-text"
-private const val PROP_START = "start"
-private const val PROP_END = "end"
+internal const val PROP_START = "start"
+internal const val PROP_END = "end"
 private const val PROP_WIDTH = "width"
 private const val PROP_CODE = "code"
 private const val PROP_NAME = "name"

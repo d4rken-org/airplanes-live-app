@@ -601,8 +601,11 @@
     <string name="map_history_estimated">Speed and track estimated from positions</string>
     <string name="map_history_retry">Retry loading the history</string>
     <string name="map_history_stats">Stats</string>
-    <string name="map_history_stats_show">Show flight stats</string>
-    <string name="map_history_stats_hide">Hide flight stats</string>
+    <string name="map_history_stats_description">Flight times, altitude and speed of the highlighted aircraft</string>
+    <string name="map_history_whole_day">Whole day</string>
+    <!-- %1$d is how many minutes of the other aircraft's tracks a replay shows without it, e.g. 20 -->
+    <string name="map_history_whole_day_description">Tracks of every aircraft over the whole day, not only the last %1$d minutes</string>
+    <string name="map_history_more_options">More replay options</string>
     <string name="map_history_stats_this_flight">This flight</string>
     <string name="map_history_stats_took_off">Took off</string>
     <string name="map_history_stats_landed">Landed</string>

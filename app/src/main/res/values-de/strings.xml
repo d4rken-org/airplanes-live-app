@@ -820,8 +820,10 @@
     <string name="map_history_estimated">Geschwindigkeit und Kurs aus den Positionen geschätzt</string>
     <string name="map_history_retry">Laden des Verlaufs erneut versuchen</string>
     <string name="map_history_stats">Statistik</string>
-    <string name="map_history_stats_show">Flugstatistik anzeigen</string>
-    <string name="map_history_stats_hide">Flugstatistik ausblenden</string>
+    <string name="map_history_stats_description">Flugzeiten, Höhe und Geschwindigkeit des hervorgehobenen Flugzeugs</string>
+    <string name="map_history_whole_day">Ganzer Tag</string>
+    <string name="map_history_whole_day_description">Spuren aller Flugzeuge über den ganzen Tag, nicht nur der letzten %1$d Minuten</string>
+    <string name="map_history_more_options">Weitere Wiedergabeoptionen</string>
     <string name="map_history_stats_this_flight">Dieser Flug</string>
     <string name="map_history_stats_took_off">Gestartet</string>
     <string name="map_history_stats_landed">Gelandet</string>

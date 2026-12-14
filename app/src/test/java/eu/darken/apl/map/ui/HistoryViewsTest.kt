@@ -2,6 +2,7 @@ package eu.darken.apl.map.ui
 
 import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.AircraftHistoryTracks.Bounds
+import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.AircraftHistoryTracks.HistoryPoint
 import eu.darken.apl.map.core.AircraftHistoryTracks.Provenance
 import eu.darken.apl.map.core.AircraftHistoryTracks.Segment
@@ -12,12 +13,15 @@ import eu.darken.apl.map.core.ReplayLoad
 import eu.darken.apl.map.core.ReplaySnapshot
 import eu.darken.apl.map.core.ReplaySource
 import eu.darken.apl.map.core.RequestedHours
+import eu.darken.apl.map.core.WatchAreaSource
 import eu.darken.apl.server.api.HistoryRunSpan
 import eu.darken.apl.server.api.TrailPoint
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import java.time.LocalDate
@@ -112,6 +116,34 @@ class HistoryViewsTest : BaseTest() {
         HistoryViews(days, utc).of(state, snapshot(null)).airborneOnly shouldBe false
     }
 
+    @Test
+    fun `Whole day is offered for an area or several aircraft, not for one`() {
+        fun aircraft(vararg ids: String) = mockk<AircraftSource> { every { hexes } returns ids.toList() }
+
+        HistoryViews.wholeDayOffered(mockk<WatchAreaSource>()) shouldBe true
+        HistoryViews.wholeDayOffered(aircraft("AAAAAA", "BBBBBB")) shouldBe true
+        HistoryViews.wholeDayOffered(aircraft("AAAAAA")) shouldBe false
+        // The legacy single replay, handed everything
+        HistoryViews.wholeDayOffered(null) shouldBe false
+    }
+
+    @Test
+    fun `whether Whole day is offered stays with the session, also without a highlight`() {
+        val offered = HistoryViews(days, utc, wholeDayOffered = true)
+        offered.of(state, snapshot(highlight = "AAAAAA"), wholeDay = true).let {
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe true
+        }
+        offered.of(state, snapshot(highlight = null)).let {
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe false
+        }
+
+        val single = HistoryViews(days, utc)
+        single.of(state, snapshot(highlight = "AAAAAA")).wholeDayOffered shouldBe false
+        single.of(state, snapshot(highlight = null)).wholeDayOffered shouldBe false
+    }
+
     /** [count] edges from midnight, one every [intervalMs], each in the band [altitudeOf] gives its end. */
     private fun dense(count: Int, intervalMs: Long, altitudeOf: (Int) -> Double) = HistoryTimeline(
         AircraftHistoryTracks.Track(
@@ -126,16 +158,52 @@ class HistoryViewsTest : BaseTest() {
     private fun crowd(timeline: HistoryTimeline) = ReplaySnapshot(mapOf("CCCCCC" to timeline), load, null, version = 1)
 
     @Test
-    fun `reduced detail follows the shown aircraft above the line or edge limit`() {
+    fun `with Whole day, reduced detail follows the shown aircraft above the line or edge limit`() {
         val views = HistoryViews(days, utc)
 
         // Below the edge limit, but every edge changes band: more lines than the line limit
-        views.of(state, crowd(dense(6_001, 10_000L) { if (it % 2 == 0) 1_000.0 else 5_000.0 })).reducedDetail shouldBe true
+        views.of(state, crowd(dense(6_001, 10_000L) { if (it % 2 == 0) 1_000.0 else 5_000.0 }), wholeDay = true)
+            .reducedDetail shouldBe true
 
-        views.of(state, snapshot(null)).reducedDetail shouldBe false
+        views.of(state, snapshot(null), wholeDay = true).reducedDetail shouldBe false
 
         // One band, but more edges than the edge limit
-        views.of(state, crowd(dense(60_001, 1_000L) { 35_000.0 })).reducedDetail shouldBe true
+        views.of(state, crowd(dense(60_001, 1_000L) { 35_000.0 }), wholeDay = true).reducedDetail shouldBe true
+    }
+
+    @Test
+    fun `without Whole day, reduced detail follows the tail's hours around the cursor`() {
+        val views = HistoryViews(days, utc)
+        // More edges than the edge limit, all before 02:00
+        val busy = crowd(dense(65_000, 100L) { 35_000.0 })
+        val night = state.copy(cursor = at(0, 30))
+
+        // The busy hours are far from 10:15
+        val quiet = views.of(state, busy)
+        quiet.reducedDetail shouldBe false
+        views.of(state, busy, wholeDay = true).reducedDetail shouldBe true
+        views.of(state, busy).reducedDetail shouldBe false
+
+        val moved = views.of(night, busy)
+        moved.reducedDetail shouldBe true
+        moved.coverage shouldBeSameInstanceAs quiet.coverage
+
+        // Many band changes are no reason without Whole day: nothing is merged. All of them lie in the tail's hours
+        val banded = crowd(dense(6_001, 1_000L) { if (it % 2 == 0) 1_000.0 else 5_000.0 })
+        views.of(night, banded).reducedDetail shouldBe false
+        views.of(night, banded, wholeDay = true).reducedDetail shouldBe true
+        views.of(night, banded).reducedDetail shouldBe false
+    }
+
+    @Test
+    fun `a one-aircraft session notes reduced detail by the Whole day it draws`() {
+        val views = HistoryViews(days, utc)
+        val banded = crowd(dense(6_001, 1_000L) { if (it % 2 == 0) 1_000.0 else 5_000.0 })
+
+        val view = views.of(state.copy(cursor = at(0, 30)), banded, wholeDay = false, drawsWholeDay = true)
+
+        view.wholeDay shouldBe false
+        view.reducedDetail shouldBe true
     }
 
     // Stats: the flight's ends

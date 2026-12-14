@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 6548e6a675ca790e
+source_hash: ca9c8eccc4da25bc
 ---
 # Mapa
 {: #map }
@@ -82,11 +82,11 @@ El estilo base del mapa se elige en **Configuración** › **Mapa** › **Estilo
 
 **Historial** reproduce por dónde voló una aeronave durante los últimos 7 días. Avanza por los días con **Día anterior** y **Día siguiente**, arrastra el control **Hora del día** o toca **Reproducir** y elige una velocidad de reproducción.
 
-Con aeronaves fijadas, el botón de la aeronave seleccionada dice **Historial +N fijadas** y reproduce las aeronaves fijadas junto con ella. Sin nada seleccionado, **Historial de N fijadas** en el mapa reproduce solo las fijadas. La aeronave seleccionada empieza resaltada. Toca otra aeronave para resaltarla en su lugar, o toca el mapa para quitar el resaltado. Sin nada resaltado, cada trayectoria muestra sus colores de altitud; con una resaltada, las demás trayectorias se vuelven grises. El historial que se abre desde una alerta o desde una hora de un seguimiento de aeronave muestra solo esa aeronave.
+Con aeronaves fijadas, el botón de la aeronave seleccionada dice **Historial +N fijadas** y reproduce las aeronaves fijadas junto con ella. Sin nada seleccionado, **Historial de N fijadas** en el mapa reproduce solo las fijadas. La aeronave seleccionada empieza resaltada. Toca otra aeronave para resaltarla en su lugar, o toca el mapa para quitar el resaltado. La aeronave resaltada muestra su trayectoria de todo el día, con la parte aún no volada atenuada. Las demás aeronaves muestran solo los últimos 20 minutos de su trayectoria. En una reproducción con varias aeronaves, toca ⋮ (**Más opciones de reproducción**) junto a **Seguir** y activa **Todo el día** para ver todas las trayectorias de todo el día. Sin nada resaltado, cada trayectoria muestra sus colores de altitud; con una resaltada, las demás trayectorias se vuelven grises. El historial que se abre desde una alerta o desde una hora de un seguimiento de aeronave muestra solo esa aeronave.
 
 El historial se carga hora a hora. Las partes del día que aún se están cargando aparecen rayadas en la línea de tiempo, y si la carga falla aparece un botón para reintentarlo. Con muchísimas aeronaves, las trayectorias se simplifican y aparece un chip **Trayectorias simplificadas** debajo de la barra de fecha. Toca un chip para ver qué significa.
 
-Con una aeronave resaltada, **Estadísticas** junto a **Seguir** muestra en sus detalles gráficas de su altitud y su velocidad a lo largo del vuelo en el momento de la reproducción, y la línea de tiempo atenúa el resto del día. Toca o arrastra una gráfica para mover la reproducción; los cortes de recepción interrumpen las líneas y las altitudes desconocidas aparecen rayadas. Desliza los detalles hacia arriba para ver **Este vuelo**: **Despegue**, **Aterrizaje**, **Tiempo de vuelo**, **Distancia recorrida**, **Altitud máx.** y **Velocidad máx.**, con "No visto" para un despegue o aterrizaje que no se recibió. La reproducción del área de un seguimiento de ubicación no tiene **Estadísticas**.
+Con una aeronave resaltada, **Estadísticas** en el menú ⋮ muestra en sus detalles gráficas de su altitud y su velocidad a lo largo del vuelo en el momento de la reproducción, y la línea de tiempo atenúa el resto del día. Toca o arrastra una gráfica para mover la reproducción; los cortes de recepción interrumpen las líneas y las altitudes desconocidas aparecen rayadas. Desliza los detalles hacia arriba para ver **Este vuelo**: **Despegue**, **Aterrizaje**, **Tiempo de vuelo**, **Distancia recorrida**, **Altitud máx.** y **Velocidad máx.**, con "No visto" para un despegue o aterrizaje que no se recibió. La reproducción del área de un seguimiento de ubicación no tiene **Estadísticas**.
 
 Para reproducir todas las aeronaves del área de un seguimiento de ubicación, consulta [Detalles del seguimiento](/es/watchlist#details).
 

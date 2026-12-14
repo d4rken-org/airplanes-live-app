@@ -762,6 +762,39 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
     }
 
     @Test
+    fun `Whole day is offered in the area replay, not in its Full flight, and is still on after Back`() = historyTest {
+        offering()
+        val vm = highlightedArea()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe false
+        }
+
+        vm.toggleHistoryWholeDay()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().wholeDay shouldBe true
+
+        vm.openFullFlight(camera)
+        runCurrent()
+        val flight = vm.historyView.value.shouldNotBeNull()
+        flight.airborneOnly shouldBe false
+        flight.wholeDayOffered shouldBe false
+        flight.wholeDay shouldBe false
+        vm.toggleHistoryWholeDay()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().wholeDay shouldBe false
+
+        vm.historyBack()
+        runCurrent()
+
+        vm.shouldShowArea(cursor = flownAt + MINUTE)
+        vm.historyView.value.shouldNotBeNull().let {
+            it.wholeDayOffered shouldBe true
+            it.wholeDay shouldBe true
+        }
+    }
+
+    @Test
     fun `Full flight from a cursor where the aircraft wasn't opens at its nearest position`() = historyTest {
         offering()
         val vm = highlightedArea(cursor = flownAt + 40 * MINUTE)
