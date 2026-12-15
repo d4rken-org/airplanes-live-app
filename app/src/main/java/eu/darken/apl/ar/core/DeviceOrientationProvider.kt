@@ -115,17 +115,6 @@ class DeviceOrientationProvider @Inject constructor(
         val magMatrix = FloatArray(16)
         val remappedMag = FloatArray(16)
 
-        fun applyZRotation(matrix: FloatArray, rad: Float) {
-            val cosR = cos(rad)
-            val sinR = sin(rad)
-            for (j in 0..2) {
-                val r0 = matrix[j]
-                val r1 = matrix[4 + j]
-                matrix[j] = cosR * r0 - sinR * r1
-                matrix[4 + j] = sinR * r0 + cosR * r1
-            }
-        }
-
         var lastValidHeading = 0f
 
         fun headingFromMatrix(m: FloatArray): Float {
@@ -156,8 +145,8 @@ class DeviceOrientationProvider @Inject constructor(
                         latestGameAzimuth = headingFromMatrix(remappedGame)
                         hasGameSample = true
 
-                        applyZRotation(remappedGame, headingFusion.smoothedOffsetRad)
-                        applyZRotation(remappedGame, declinationRad)
+                        rotateHeading(remappedGame, headingFusion.smoothedOffsetRad)
+                        rotateHeading(remappedGame, declinationRad)
 
                         val heading = headingFromMatrix(remappedGame)
                         trySend(
@@ -200,8 +189,8 @@ class DeviceOrientationProvider @Inject constructor(
                             }
                             prevFallbackAzimuth = filtered
 
-                            applyZRotation(remappedMag, filtered - rawAzimuth)
-                            applyZRotation(remappedMag, declinationRad)
+                            rotateHeading(remappedMag, filtered - rawAzimuth)
+                            rotateHeading(remappedMag, declinationRad)
 
                             val heading = headingFromMatrix(remappedMag)
                             trySend(
@@ -256,6 +245,17 @@ class DeviceOrientationProvider @Inject constructor(
                 abs(verticalComponent) >= VERTICAL_THRESHOLD -> "phone lying flat"
                 else -> null
             }
+
+        internal fun rotateHeading(matrix: FloatArray, rad: Float) {
+            val cosR = cos(rad)
+            val sinR = sin(rad)
+            for (j in 0..2) {
+                val r0 = matrix[j]
+                val r1 = matrix[4 + j]
+                matrix[j] = cosR * r0 + sinR * r1
+                matrix[4 + j] = -sinR * r0 + cosR * r1
+            }
+        }
 
         internal fun accuracyName(accuracy: Int): String = when (accuracy) {
             SensorManager.SENSOR_STATUS_NO_CONTACT -> "NO_CONTACT"
