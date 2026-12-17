@@ -587,7 +587,6 @@
     </plurals>
 
     <string name="common_show_on_map">Auf Karte anzeigen</string>
-    <string name="common_show_in_search">In Suche anzeigen</string>
     <string name="watchlist_note_label">Notiz</string>
     <string name="common_altitude_label">Höhe</string>
     <string name="common_speed_label">Geschwindigkeit</string>
@@ -801,6 +800,7 @@
     </plurals>
     <string name="map_history_loading">Verlauf wird geladen</string>
     <string name="map_history_failed">Verlauf konnte nicht geladen werden</string>
+    <string name="map_history_flight_changed">Dieser Flug hat sich geändert oder ist nicht mehr verfügbar</string>
     <string name="map_history_no_access">Der Verlauf gehört zu Pro</string>
     <string name="map_history_limit_reached">Tageslimit für Flugzeugdaten erreicht</string>
     <string name="map_history_update_required">Aktualisiere die App, um den Flugzeugverlauf zu sehen</string>
@@ -1449,6 +1449,40 @@
     <string name="server_status_problem_msg">Serverproblem. Die App versucht es weiter.</string>
     <string name="server_status_unreachable_msg">Server nicht erreichbar. Die App versucht es weiter.</string>
     <string name="server_status_planned_msg_x">Geplante Serverwartung am %1$s von %2$s bis %3$s. Live-Flugzeuge und Alarme sind in dieser Zeit nicht verfügbar.</string>
+    <string name="aircraft_flights_section_title">Letzte Flüge</string>
+    <string name="aircraft_flights_all_action">Alle Flüge</string>
+    <string name="aircraft_flights_all_title">Alle Flüge</string>
+    <string name="aircraft_flights_all_footer">Flüge der letzten 7 Tage</string>
+    <string name="aircraft_flights_pro_msg">Frühere Flüge gehören zu Pro.</string>
+    <string name="aircraft_flights_loading">Flüge werden geladen…</string>
+    <string name="aircraft_flights_empty">Keine Flüge in den letzten 7 Tagen</string>
+    <string name="aircraft_flights_not_ready">Die Flüge dieses Flugzeugs sind noch nicht verfügbar.</string>
+    <string name="aircraft_flights_failed">Flüge konnten nicht geladen werden.</string>
+    <string name="aircraft_flights_retry_action">Erneut versuchen</string>
+    <plurals name="aircraft_flights_locked_count_x">
+        <item quantity="one">%1$d Flug in den letzten 7 Tagen</item>
+        <item quantity="other">%1$d Flüge in den letzten 7 Tagen</item>
+    </plurals>
+    <string name="aircraft_flights_no_callsign">Kein Rufzeichen</string>
+    <string name="aircraft_flights_route_x_y">%1$s → %2$s</string>
+    <string name="aircraft_flights_near_x">nahe %1$s</string>
+    <string name="aircraft_flights_unknown_airport">\?</string>
+    <string name="aircraft_flights_from_x">von %1$s</string>
+    <string name="aircraft_flights_span_x_y">%1$s – %2$s</string>
+    <string name="aircraft_flights_plus_days_x_y">%1$s +%2$d</string>
+    <string name="aircraft_flights_flown_x_y">%1$s · %2$s</string>
+    <string name="aircraft_flights_seen_x_y">Gesehen %1$s · %2$s</string>
+    <string name="aircraft_flights_in_flight_since_x">Im Flug seit %1$s</string>
+    <string name="aircraft_flights_in_flight_seen_since_x">Im Flug, gesehen seit %1$s</string>
+    <string name="aircraft_flights_in_flight_censored">Im Flug · früherer Verlauf nicht gespeichert</string>
+    <string name="aircraft_flights_censored_landed_x">Früherer Verlauf nicht gespeichert · Landung %1$s</string>
+    <string name="aircraft_flights_censored_seen_until_x">Früherer Verlauf nicht gespeichert · gesehen bis %1$s</string>
+    <string name="aircraft_flights_today">Heute</string>
+    <string name="aircraft_flights_yesterday">Gestern</string>
+    <string name="aircraft_flights_day_flown_x_y_z">%1$s %2$s · %3$s</string>
+    <string name="aircraft_flights_day_seen_x_y_z">%1$s, gesehen %2$s · %3$s</string>
+    <string name="aircraft_flights_day_censored_landed_x_y">%1$s, früherer Verlauf nicht gespeichert · Landung %2$s</string>
+    <string name="aircraft_flights_day_censored_seen_until_x_y">%1$s, früherer Verlauf nicht gespeichert · gesehen bis %2$s</string>
 
     <string name="aircraft_hex_explanation">Der Hexcode ist die ICAO-Adresse des Flugzeugs: eine Folge aus sechs Zeichen wie 3C6444, die sein Transponder sendet. Er gehört zum Flugzeug, nicht zum Flug, bleibt daher von Flug zu Flug gleich, und Beobachtungen nutzen ihn.</string>
     <string name="aircraft_hex_explanation_pia">Dieses Flugzeug nutzt eine vorübergehende Datenschutzadresse, daher kann sich sein Hexcode ändern.</string>

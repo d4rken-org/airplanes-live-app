@@ -466,6 +466,7 @@
     </plurals>
     <string name="map_history_loading">Chargement de l’historique</string>
     <string name="map_history_failed">Impossible de charger l’historique</string>
+    <string name="map_history_flight_changed">Ce vol a changé ou n’est plus disponible</string>
     <string name="map_history_no_access">L’historique fait partie de Pro</string>
     <string name="map_history_limit_reached">Limite quotidienne de consultation atteinte</string>
     <string name="map_history_update_required">Mets l’application à jour pour voir l’historique des aéronefs</string>
@@ -1060,7 +1061,6 @@
     </plurals>
 
     <string name="common_show_on_map">Afficher sur la carte</string>
-    <string name="common_show_in_search">Afficher dans la recherche</string>
     <string name="watchlist_note_label">Note</string>
     <string name="common_altitude_label">Altitude</string>
     <string name="common_speed_label">Vitesse</string>
@@ -1219,6 +1219,40 @@
     <string name="server_status_problem_msg">Problème de serveur. L’application réessaie en continu.</string>
     <string name="server_status_unreachable_msg">Impossible de joindre le serveur. L’application réessaie en continu.</string>
     <string name="server_status_planned_msg_x">Maintenance du serveur prévue le %1$s de %2$s à %3$s. Les aéronefs en direct et les alertes sont indisponibles pendant ce temps.</string>
+    <string name="aircraft_flights_section_title">Vols récents</string>
+    <string name="aircraft_flights_all_action">Tous les vols</string>
+    <string name="aircraft_flights_all_title">Tous les vols</string>
+    <string name="aircraft_flights_all_footer">Vols des 7 derniers jours</string>
+    <string name="aircraft_flights_pro_msg">Les vols passés font partie de Pro.</string>
+    <string name="aircraft_flights_loading">Chargement des vols…</string>
+    <string name="aircraft_flights_empty">Aucun vol ces 7 derniers jours</string>
+    <string name="aircraft_flights_not_ready">Les vols de cet aéronef ne sont pas encore prêts.</string>
+    <string name="aircraft_flights_failed">Impossible de charger les vols.</string>
+    <string name="aircraft_flights_retry_action">Réessayer</string>
+    <plurals name="aircraft_flights_locked_count_x">
+        <item quantity="one">%1$d vol ces 7 derniers jours</item>
+        <item quantity="other">%1$d vols ces 7 derniers jours</item>
+    </plurals>
+    <string name="aircraft_flights_no_callsign">Sans indicatif</string>
+    <string name="aircraft_flights_route_x_y">%1$s → %2$s</string>
+    <string name="aircraft_flights_near_x">près de %1$s</string>
+    <string name="aircraft_flights_unknown_airport">\?</string>
+    <string name="aircraft_flights_from_x">depuis %1$s</string>
+    <string name="aircraft_flights_span_x_y">%1$s – %2$s</string>
+    <string name="aircraft_flights_plus_days_x_y">%1$s +%2$d</string>
+    <string name="aircraft_flights_flown_x_y">%1$s · %2$s</string>
+    <string name="aircraft_flights_seen_x_y">Vu %1$s · %2$s</string>
+    <string name="aircraft_flights_in_flight_since_x">En vol depuis %1$s</string>
+    <string name="aircraft_flights_in_flight_seen_since_x">En vol, vu depuis %1$s</string>
+    <string name="aircraft_flights_in_flight_censored">En vol · historique antérieur non conservé</string>
+    <string name="aircraft_flights_censored_landed_x">Historique antérieur non conservé · atterrissage %1$s</string>
+    <string name="aircraft_flights_censored_seen_until_x">Historique antérieur non conservé · vu jusqu’à %1$s</string>
+    <string name="aircraft_flights_today">Aujourd’hui</string>
+    <string name="aircraft_flights_yesterday">Hier</string>
+    <string name="aircraft_flights_day_flown_x_y_z">%1$s %2$s · %3$s</string>
+    <string name="aircraft_flights_day_seen_x_y_z">%1$s, vu %2$s · %3$s</string>
+    <string name="aircraft_flights_day_censored_landed_x_y">%1$s, historique antérieur non conservé · atterrissage %2$s</string>
+    <string name="aircraft_flights_day_censored_seen_until_x_y">%1$s, historique antérieur non conservé · vu jusqu’à %2$s</string>
 
     <string name="feeder_stats_charts_label">Statistiques</string>
     <string name="feeder_chart_beast_rate_label">Messages/s</string>

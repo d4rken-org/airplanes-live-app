@@ -2,6 +2,7 @@ package eu.darken.apl.map.core
 
 import android.os.Parcelable
 import eu.darken.apl.airport.core.AirportTarget
+import eu.darken.apl.legs.core.FlightLeg
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.AircraftHex
 import kotlinx.parcelize.Parcelize
@@ -34,6 +35,11 @@ data class MapOptions(
      * the map selected and pinned. The website gets no history.
      */
     val areaReplay: AreaReplay? = null,
+    /**
+     * Opens [ReplayLeg.hex]'s history paused at the flight's departure, only once its positions still match the flight
+     * row it came from; says so when they don't or the history can't be shown. The website gets no history.
+     */
+    val replayLeg: ReplayLeg? = null,
 ) : Parcelable {
 
     /** Server epoch ms, `[from, until)`. */
@@ -43,6 +49,32 @@ data class MapOptions(
         val from: Long,
         val until: Long,
     ) : Parcelable
+
+    /**
+     * One flight of [hex] as the list answer of [revision] had it, server epoch ms: [pointCount] airborne positions
+     * from [firstAt] through [lastAt], the replay opens at [departureAt].
+     */
+    @Parcelize
+    @Serializable
+    data class ReplayLeg(
+        val hex: AircraftHex,
+        val revision: String,
+        val firstAt: Long,
+        val lastAt: Long,
+        val pointCount: Int,
+        val departureAt: Long,
+    ) : Parcelable {
+        companion object {
+            fun of(hex: AircraftHex, revision: String, leg: FlightLeg) = ReplayLeg(
+                hex = hex,
+                revision = revision,
+                firstAt = leg.firstAt,
+                lastAt = leg.lastAt,
+                pointCount = leg.pointCount,
+                departureAt = leg.departure.at,
+            )
+        }
+    }
 
     /**
      * [hours] are the picked UTC hours (epoch ms), two for the repeated hour of a clock change; the replay opens at

@@ -7,9 +7,22 @@ import eu.darken.apl.common.compose.preview.FakeAircraft
 import eu.darken.apl.common.flight.FlightRepo
 import eu.darken.apl.common.location.LocationManager2
 import eu.darken.apl.common.navigation.NavEvent
+import eu.darken.apl.legs.core.FlightLeg
+import eu.darken.apl.legs.core.FlightLegsRepo
+import eu.darken.apl.legs.core.LegEnd
+import eu.darken.apl.legs.core.LegEvidence
+import eu.darken.apl.legs.core.LegsResult
+import eu.darken.apl.legs.ui.DestinationAircraftFlights
+import eu.darken.apl.legs.ui.RecentFlightsLoader
+import eu.darken.apl.legs.ui.RecentFlightsUiState
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
+import eu.darken.apl.map.core.MapOptions
+import eu.darken.apl.map.ui.DestinationMap
 import eu.darken.apl.server.ServerClock
+import eu.darken.apl.server.access.AccessRepo
+import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.WatchLimitReachedException
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
@@ -30,6 +43,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -58,6 +72,19 @@ class SearchActionViewModelTest : BaseTest() {
         every { getByHex(any()) } returns flowOf(null)
     }
 
+    private val access = MutableStateFlow<AccessState?>(null)
+    private val legsRepo = mockk<FlightLegsRepo> {
+        every { cachedLegs(any()) } returns flowOf(null)
+        every { listRefused(any()) } returns flowOf(false)
+        coEvery { legs(any()) } returns LegsResult.Ready(
+            serverTime = 0L,
+            cutoff = 0L,
+            revision = "r1",
+            legs = emptyList(),
+            receivedAtElapsed = 0L,
+        )
+    }
+
     private val viewModels = mutableListOf<SearchActionViewModel>()
 
     @BeforeEach
@@ -84,6 +111,13 @@ class SearchActionViewModelTest : BaseTest() {
             override fun elapsed(): Long = 0L
         }),
         webpageTool = mockk(relaxed = true),
+        recentFlightsLoaders = RecentFlightsLoader.Factory(
+            legsRepo,
+            mockk<AccessRepo> { every { state } returns access },
+            object : MonotonicClock {
+                override fun elapsed(): Long = 0L
+            },
+        ),
     ).apply {
         init(hex)
         viewModels.add(this)
@@ -162,6 +196,114 @@ class SearchActionViewModelTest : BaseTest() {
 
         viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationCreateAircraftWatch(hex = HEX))
         coVerify(exactly = 0) { watchRepo.addAircraft(any()) }
+    }
+
+    @Test
+    fun `the expanded sheet asks for the aircraft's flights once, the half-open one doesn't`() = runTest {
+        access.value = mockk<AccessState>(relaxed = true) {
+            every { hasHistoryLegs } returns true
+            every { offersHistoryLegs } returns true
+        }
+        val viewModel = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.recentFlights.collect {} }
+        viewModel.onRecentFlightsVisible(false)
+        coVerify(exactly = 0) { legsRepo.legs(any()) }
+
+        viewModel.onRecentFlightsVisible(true)
+
+        coVerify(exactly = 1) { legsRepo.legs(any()) }
+        coVerify(exactly = 1) { legsRepo.legs(HEX) }
+        viewModel.recentFlights.value shouldBe RecentFlightsUiState.Empty
+    }
+
+    @Test
+    fun `the locked flights row opens the upgrade`() = runTest {
+        val viewModel = createViewModel()
+
+        viewModel.upgradeForFlights()
+
+        viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationUpgrade)
+    }
+
+    @Test
+    fun `all flights opens the aircraft's flights, named by its registration first`() = runTest {
+        aircraftCache.value = mapOf(HEX to FakeAircraft(hex = HEX, registration = "D-AIUA", callsign = "DLH4AB"))
+        val viewModel = createViewModel()
+
+        viewModel.openAllFlights()
+
+        viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationAircraftFlights(hex = HEX, label = "D-AIUA"))
+    }
+
+    @Test
+    fun `all flights of an aircraft without registration is named by its callsign, without data by nothing`() = runTest {
+        aircraftCache.value = mapOf(HEX to FakeAircraft(hex = HEX, registration = null, callsign = "DLH4AB"))
+        val viewModel = createViewModel()
+
+        viewModel.openAllFlights()
+        viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationAircraftFlights(hex = HEX, label = "DLH4AB"))
+
+        aircraftCache.value = emptyMap()
+        viewModel.openAllFlights()
+        viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationAircraftFlights(hex = HEX, label = null))
+    }
+
+    @Test
+    fun `a flight row opens that flight's history on the map, with the revision it was shown from`() = runTest {
+        access.value = mockk<AccessState>(relaxed = true) {
+            every { hasHistoryLegs } returns true
+            every { offersHistoryLegs } returns true
+        }
+        val leg = FlightLeg(
+            firstAt = 1_000_000L,
+            lastAt = 4_600_000L,
+            pointCount = 120,
+            ongoing = false,
+            departure = LegEnd(LegEvidence.OBSERVED, 940_000L, null),
+            arrival = LegEnd(LegEvidence.OBSERVED, 4_660_000L, null),
+            censoredStart = false,
+            provisional = false,
+            callsign = "DLH4AB",
+        )
+        coEvery { legsRepo.legs(HEX) } returns LegsResult.Ready(
+            serverTime = 0L,
+            cutoff = 0L,
+            revision = "r1",
+            legs = listOf(leg),
+            receivedAtElapsed = 0L,
+        )
+        val viewModel = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.recentFlights.collect {} }
+        viewModel.onRecentFlightsVisible(true)
+        val shown = viewModel.recentFlights.value as RecentFlightsUiState.Flights
+        val target = MapOptions.ReplayLeg.of(shown.hex, shown.revision, shown.legs.single())
+        val r1Target = MapOptions.ReplayLeg(
+            hex = HEX,
+            revision = "r1",
+            firstAt = 1_000_000L,
+            lastAt = 4_600_000L,
+            pointCount = 120,
+            departureAt = 940_000L,
+        )
+        target shouldBe r1Target
+
+        // Asked again before the tap: the row keeps what it was shown from
+        val refreshed = leg.copy(firstAt = 1_060_000L, lastAt = 4_700_000L, pointCount = 125)
+        coEvery { legsRepo.legs(HEX) } returns LegsResult.Ready(
+            serverTime = 0L,
+            cutoff = 0L,
+            revision = "r2",
+            legs = listOf(refreshed),
+            receivedAtElapsed = 0L,
+        )
+        viewModel.retryRecentFlights()
+        viewModel.recentFlights.value shouldBe RecentFlightsUiState.Flights(HEX, listOf(refreshed), revision = "r2", hasMore = false)
+
+        viewModel.openFlight(target)
+
+        viewModel.navEvents.first() shouldBe NavEvent.GoTo(
+            DestinationMap(mapOptions = MapOptions.focus(HEX).copy(replayLeg = r1Target))
+        )
     }
 
     companion object {

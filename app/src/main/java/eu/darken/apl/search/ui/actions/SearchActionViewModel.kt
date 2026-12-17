@@ -22,6 +22,9 @@ import eu.darken.apl.common.flow.combine
 import eu.darken.apl.common.flow.replayingShare
 import eu.darken.apl.common.location.LocationManager2
 import eu.darken.apl.common.uix.ViewModel4
+import eu.darken.apl.legs.ui.DestinationAircraftFlights
+import eu.darken.apl.legs.ui.RecentFlightsLoader
+import eu.darken.apl.legs.ui.RecentFlightsUiState
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.AircraftHex
@@ -45,6 +48,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
@@ -66,6 +70,7 @@ class SearchActionViewModel @Inject constructor(
     private val flightRepo: FlightRepo,
     private val serverClock: ServerClock,
     private val webpageTool: WebpageTool,
+    recentFlightsLoaders: RecentFlightsLoader.Factory,
 ) : ViewModel4(
     dispatcherProvider = dispatcherProvider,
     tag = logTag("Search", "Action", "ViewModel"),
@@ -149,6 +154,38 @@ class SearchActionViewModel @Inject constructor(
             seen = ac?.let { seen(it, now) },
         )
     }.asStateFlow()
+
+    private val recentFlightsShown = MutableStateFlow(false)
+
+    private val recentFlightsLoader = recentFlightsLoaders.create(
+        scope = vmScope,
+        hex = hexFlow,
+        visible = recentFlightsShown,
+    )
+
+    val recentFlights: StateFlow<RecentFlightsUiState> = recentFlightsLoader.state
+
+    /** Whether the sheet shows the section, expanded. */
+    fun onRecentFlightsVisible(visible: Boolean) {
+        recentFlightsShown.value = visible
+    }
+
+    fun retryRecentFlights() = recentFlightsLoader.retry()
+
+    fun openAllFlights() = launch {
+        val hex = aircraftHex
+        val ac = aircraft.firstOrNull()?.takeIf { it.hex.equals(hex, ignoreCase = true) }
+        val label = ac?.registration?.trim()?.takeIf { it.isNotEmpty() } ?: ac?.callsign?.trim()?.takeIf { it.isNotEmpty() }
+        log(tag) { "openAllFlights($hex, $label)" }
+        navTo(DestinationAircraftFlights(hex = hex, label = label))
+    }
+
+    fun openFlight(target: MapOptions.ReplayLeg) {
+        log(tag) { "openFlight($target)" }
+        navTo(DestinationMap(mapOptions = MapOptions.focus(target.hex).copy(replayLeg = target)))
+    }
+
+    fun upgradeForFlights() = goUpgrade()
 
     fun serverNow(): Long = serverClock.now().toEpochMilli()
 

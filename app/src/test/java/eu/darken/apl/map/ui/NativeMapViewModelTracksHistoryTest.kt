@@ -266,6 +266,8 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             watchAreaSources = mockk(relaxed = true),
             requestCoordinator = coordinator,
             predictedPathRepo = mockk(relaxed = true),
+            recentFlightsLoaders = mockk(relaxed = true),
+            flightLegsRepo = mockk(relaxed = true),
         )
         viewModels += vm
         if (!screen) return vm

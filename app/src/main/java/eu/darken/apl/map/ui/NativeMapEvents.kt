@@ -58,6 +58,9 @@ sealed interface NativeMapEvents {
 
             /** A location watch's area: the hour is older than the history keeps. */
             OUT_OF_RANGE,
+
+            /** A flight row's flight: its positions no longer match the row, or the history no longer keeps it. */
+            FLIGHT_CHANGED,
         }
     }
 

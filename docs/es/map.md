@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: ca9c8eccc4da25bc
+source_hash: 3fd1624487aa6773
 ---
 # Mapa
 {: #map }
@@ -30,8 +30,10 @@ Desde los detalles puedes:
 
 - **Seguir** la aeronave, para que el mapa la mantenga a la vista, hasta que toques **Dejar de seguir**.
 - **Añadir a lista de seguimiento**. Cambia el nuevo seguimiento a **Notificar: activado** para recibir una alerta cuando la aeronave vuelva a ser detectada. Consulta [Lista de seguimiento y alertas](/es/watchlist).
-- **Mostrar en búsqueda**, o compartir un enlace a la aeronave en globe.airplanes.live.
+- Compartir un enlace a la aeronave en globe.airplanes.live.
 - Abrir su **Historial**, ver más abajo.
+
+**Vuelos recientes** muestra los últimos 3 vuelos de la aeronave, del más reciente al más antiguo, y **Todos los vuelos** abre todos los vuelos de los últimos 7 días, agrupados por día. Toca un vuelo en **Vuelos recientes** o **Todos los vuelos** para abrir su **Historial**. Si la aeronave está en el aire, su vuelo actual aparece arriba y solo muestra lo que se vio: el aeropuerto de salida solo si se vio el despegue, y ningún destino hasta que termina el vuelo. Cada fila muestra los códigos de aeropuerto de un despegue o aterrizaje que se vio, «cerca de» y un código cuando la aeronave solo se vio cerca de ese aeropuerto, y «?» cuando no se conoce ningún aeropuerto. Si no se vio el despegue o el aterrizaje, **Visto** aparece delante de las horas, y las horas y la duración solo abarcan la parte que se vio. «+1» marca un aterrizaje al día siguiente, y **Historial anterior no conservado**, un vuelo que empezó antes de los 7 días conservados. Las horas están en la zona horaria de tu teléfono. La lista forma parte del plan Pro, consulta [Gratis y Pro](/es/getting-started#free-and-pro). En el plan gratuito, la sección muestra bloqueado cuántos vuelos hubo en los últimos 7 días. Tócalo para abrir la pantalla de mejora.
 
 ## Controles del mapa
 {: #map-controls }

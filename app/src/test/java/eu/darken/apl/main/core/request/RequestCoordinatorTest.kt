@@ -299,6 +299,160 @@ class RequestCoordinatorTest : BaseTest() {
         (ranAt < 600_000L) shouldBe true
     }
 
+    private suspend fun exhaust(coordinator: RequestCoordinator, retryAfterSeconds: Long = 60) {
+        shouldThrow<ServerApiException> {
+            coordinator.execute(Bucket.VIEWING) {
+                throw ServerApiException(
+                    code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED,
+                    status = 429,
+                    retryAfterSeconds = retryAfterSeconds,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `a fail fast call ends on an existing allowance hold without running`() = runTest {
+        accessState.value = policy()
+        val coordinator = coordinator()
+        exhaust(coordinator, retryAfterSeconds = 60)
+
+        var ran = false
+        val error = shouldThrow<AllowanceHeldException> {
+            coordinator.execute(Bucket.VIEWING, failOnAllowanceHold = true) { ran = true }
+        }
+
+        ran shouldBe false
+        error.bucket shouldBe Bucket.VIEWING
+        error.untilElapsed shouldBe 60_000L
+        testScheduler.currentTime shouldBe 0L
+    }
+
+    @Test
+    fun `a fail fast call ignores the allowance hold of a replaced entitlement`() = runTest {
+        accessState.value = policy()
+        val coordinator = coordinator()
+        exhaust(coordinator)
+        accessState.value = policy().copy(tier = AccessState.Tier.FEEDER)
+
+        var ranAt = -1L
+        coordinator.execute(Bucket.VIEWING, failOnAllowanceHold = true) { ranAt = testScheduler.currentTime }
+
+        ranAt shouldBe 0L
+    }
+
+    @Test
+    fun `a fail fast call ends on an allowance hold that arrives while it is queued`() = runTest {
+        accessState.value = policy(concurrency = 1)
+        val coordinator = coordinator()
+
+        val release = CompletableDeferred<Unit>()
+        val holder = launch {
+            shouldThrow<ServerApiException> {
+                coordinator.execute(Bucket.VIEWING) {
+                    release.await()
+                    throw ServerApiException(
+                        code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED,
+                        status = 429,
+                        retryAfterSeconds = 600,
+                    )
+                }
+            }
+        }
+        runCurrent()
+
+        var ran = false
+        var failedAt = -1L
+        val queued = launch {
+            shouldThrow<AllowanceHeldException> {
+                coordinator.execute(Bucket.VIEWING, failOnAllowanceHold = true) { ran = true }
+            }
+            failedAt = testScheduler.currentTime
+        }
+        advanceTimeBy(1_000)
+        release.complete(Unit)
+        holder.join()
+        queued.join()
+
+        ran shouldBe false
+        (failedAt in 1_000L until 600_000L) shouldBe true
+    }
+
+    @Test
+    fun `a call without the fail fast option still waits out an allowance hold`() = runTest {
+        accessState.value = policy()
+        val coordinator = coordinator()
+        exhaust(coordinator, retryAfterSeconds = 60)
+
+        var ranAt = -1L
+        launch { coordinator.execute(Bucket.VIEWING) { ranAt = testScheduler.currentTime } }.join()
+
+        ranAt shouldBe 60_000L
+    }
+
+    @Test
+    fun `a fail fast call is still paced by the rate`() = runTest {
+        accessState.value = policy(rate = RequestRate(perSecond = 1.0, burst = 1))
+        val coordinator = coordinator()
+        val startedAt = mutableListOf<Long>()
+
+        launch {
+            repeat(2) {
+                coordinator.execute(Bucket.VIEWING, failOnAllowanceHold = true) {
+                    startedAt.add(testScheduler.currentTime)
+                }
+            }
+        }.join()
+
+        startedAt shouldBe listOf(0L, 1_000L)
+    }
+
+    @Test
+    fun `an unrecorded rate rejection does not delay other callers`() = runTest {
+        accessState.value = policy()
+        val coordinator = coordinator()
+
+        shouldThrow<ServerApiException> {
+            coordinator.execute(Bucket.VIEWING, recordRejections = false) {
+                throw ServerApiException(
+                    code = ServerCodes.INSTALLATION_RATE_EXCEEDED,
+                    status = 429,
+                    retryAfterSeconds = 30,
+                )
+            }
+        }
+
+        var viewingAt = -1L
+        var searchAt = -1L
+        launch { coordinator.execute(Bucket.VIEWING) { viewingAt = testScheduler.currentTime } }.join()
+        launch { coordinator.execute(Bucket.SEARCH) { searchAt = testScheduler.currentTime } }.join()
+
+        viewingAt shouldBe 0L
+        searchAt shouldBe 0L
+    }
+
+    @Test
+    fun `an unrecorded allowance rejection does not delay other callers`() = runTest {
+        accessState.value = policy()
+        val coordinator = coordinator()
+
+        shouldThrow<ServerApiException> {
+            coordinator.execute(Bucket.VIEWING, recordRejections = false) {
+                throw ServerApiException(
+                    code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED,
+                    status = 429,
+                    retryAfterSeconds = 600,
+                )
+            }
+        }
+
+        coordinator.holdsAllowance(Bucket.VIEWING) shouldBe false
+        var ranAt = -1L
+        launch { coordinator.execute(Bucket.VIEWING) { ranAt = testScheduler.currentTime } }.join()
+
+        ranAt shouldBe 0L
+    }
+
     @Test
     fun `requests are paced by the policy rate`() = runTest {
         accessState.value = policy(rate = RequestRate(perSecond = 1.0, burst = 1))

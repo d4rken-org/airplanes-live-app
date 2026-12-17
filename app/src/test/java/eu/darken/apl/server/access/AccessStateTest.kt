@@ -127,6 +127,56 @@ class AccessStateTest : BaseTest() {
     }
 
     @Test
+    fun `past flights are offered with their operation and history replay`() {
+        val state = stateOf(
+            accessResponse(
+                limitsExtra = """, "historyReplay": true""",
+                operations = """["map", "history_legs", "history_leg_count"]""",
+            )
+        )
+
+        state.hasHistoryLegs shouldBe true
+        state.offersHistoryLegs shouldBe true
+        state.offersHistoryLegCount shouldBe true
+    }
+
+    @Test
+    fun `past flights are listed but not offered without history replay, their count still is`() {
+        val state = stateOf(
+            accessResponse(
+                limitsExtra = """, "historyReplay": false""",
+                operations = """["map", "history_legs", "history_leg_count"]""",
+            )
+        )
+
+        state.hasHistoryLegs shouldBe true
+        state.offersHistoryLegs shouldBe false
+        state.offersHistoryLegCount shouldBe true
+    }
+
+    @Test
+    fun `past flights and their count each need their own operation`() {
+        val countOnly = stateOf(
+            accessResponse(limitsExtra = """, "historyReplay": true""", operations = """["history_leg_count"]""")
+        )
+        countOnly.hasHistoryLegs shouldBe false
+        countOnly.offersHistoryLegs shouldBe false
+        countOnly.offersHistoryLegCount shouldBe true
+
+        val listOnly = stateOf(
+            accessResponse(limitsExtra = """, "historyReplay": true""", operations = """["history_legs"]""")
+        )
+        listOnly.offersHistoryLegs shouldBe true
+        listOnly.offersHistoryLegCount shouldBe false
+
+        val neither = stateOf(
+            accessResponse(limitsExtra = """, "historyReplay": true""", operations = """["history_tracks"]""")
+        )
+        neither.offersHistoryLegs shouldBe false
+        neither.offersHistoryLegCount shouldBe false
+    }
+
+    @Test
     fun `route lookup is not offered without the operation`() {
         val state = stateOf(accessResponse(limitsExtra = "", operations = """["search", "ar", "map", "watches"]"""))
 

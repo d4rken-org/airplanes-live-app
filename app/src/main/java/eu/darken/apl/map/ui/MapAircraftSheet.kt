@@ -34,7 +34,6 @@ import androidx.compose.material.icons.twotone.History
 import androidx.compose.material.icons.twotone.Info
 import androidx.compose.material.icons.twotone.Map
 import androidx.compose.material.icons.twotone.Navigation
-import androidx.compose.material.icons.twotone.Search
 import androidx.compose.material.icons.twotone.Share
 import androidx.compose.material.icons.twotone.Visibility
 import androidx.compose.material3.AssistChip
@@ -130,6 +129,9 @@ import eu.darken.apl.common.units.altitudeText
 import eu.darken.apl.common.units.distanceText
 import eu.darken.apl.common.units.speedText
 import eu.darken.apl.common.units.text
+import eu.darken.apl.legs.ui.RecentFlightsActions
+import eu.darken.apl.legs.ui.RecentFlightsSection
+import eu.darken.apl.legs.ui.RecentFlightsUiState
 import eu.darken.apl.main.core.aircraft.AircraftSourceType
 import eu.darken.apl.main.core.aircraft.Airline
 import eu.darken.apl.main.core.aircraft.IcaoCountries
@@ -163,8 +165,8 @@ internal fun AircraftDetailsSheetContent(
     seen: NativeMapViewModel.Seen?,
     /** Server time, what [NativeMapViewModel.Seen.At] is measured against. */
     serverNow: () -> Long,
-    /** The first labelled action: Show in search on the map, Show on map everywhere else. */
-    placeAction: AircraftPlaceAction,
+    /** The first labelled action, e.g. Show on map; without it the watch action has the row to itself. */
+    placeAction: AircraftPlaceAction?,
     onWatchAction: (String) -> Unit,
     onWatchWithNote: (String) -> Unit,
     onPhotoClick: (String) -> Unit,
@@ -185,6 +187,8 @@ internal fun AircraftDetailsSheetContent(
     heightAboveAirport: HeightAboveAirport? = null,
     /** Opens the replayed aircraft's whole flight, null where there is none to open. */
     onFullFlight: (() -> Unit)? = null,
+    recentFlights: RecentFlightsUiState = RecentFlightsUiState.Hidden,
+    recentFlightsActions: RecentFlightsActions = RecentFlightsActions.None,
 ) {
     val openingDrag = rememberSheetOpeningDrag(progress)
     var explained by remember(details.hex) { mutableStateOf<ExplainedSection?>(null) }
@@ -250,19 +254,14 @@ internal fun AircraftDetailsSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     when (placeAction) {
-                        is AircraftPlaceAction.ShowInSearch -> SheetAction(
-                            icon = Icons.TwoTone.Search,
-                            label = stringResource(R.string.common_show_in_search),
-                            onClick = { placeAction.onClick(details.hex) },
-                            modifier = Modifier.weight(1f),
-                        )
-
                         is AircraftPlaceAction.ShowOnMap -> SheetAction(
                             icon = Icons.TwoTone.Map,
                             label = stringResource(R.string.common_show_on_map_action),
                             onClick = { placeAction.onClick(details.hex) },
                             modifier = Modifier.weight(1f),
                         )
+
+                        null -> Unit
                     }
                     SheetAction(
                         icon = Icons.TwoTone.Visibility,
@@ -325,6 +324,8 @@ internal fun AircraftDetailsSheetContent(
                         ),
                     ),
                 )
+
+                RecentFlightsSection(state = recentFlights, actions = recentFlightsActions)
 
                 DetailSection(
                     header = stringResource(R.string.map_aircraft_details_section_aircraft),
@@ -540,6 +541,13 @@ internal fun AircraftDetailsSheetContent(
     }
 }
 
+/**
+ * What the sheet's Recent flights section shows: nothing in History, whose sheet follows the highlighted aircraft while
+ * [recentFlights] follows the selection.
+ */
+internal fun sheetRecentFlights(recentFlights: RecentFlightsUiState, inHistory: Boolean): RecentFlightsUiState =
+    if (inHistory) RecentFlightsUiState.Hidden else recentFlights
+
 /** [SQUAWK] is the emergency banner's dialog, the others belong to the section headers. */
 private enum class ExplainedSection { AIRCRAFT, FLIGHT_DATA, POSITION, SQUAWK }
 
@@ -638,7 +646,6 @@ private fun sourceExplanationLine(source: String): String {
 internal sealed interface AircraftPlaceAction {
     val onClick: (String) -> Unit
 
-    data class ShowInSearch(override val onClick: (String) -> Unit) : AircraftPlaceAction
     data class ShowOnMap(override val onClick: (String) -> Unit) : AircraftPlaceAction
 }
 

@@ -45,6 +45,10 @@ import eu.darken.apl.common.location.LocationManager2
 import eu.darken.apl.common.permissions.Permission
 import eu.darken.apl.common.uix.ScreenVisits
 import eu.darken.apl.common.uix.ViewModel4
+import eu.darken.apl.legs.core.FlightLegsRepo
+import eu.darken.apl.legs.ui.DestinationAircraftFlights
+import eu.darken.apl.legs.ui.RecentFlightsLoader
+import eu.darken.apl.legs.ui.RecentFlightsUiState
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.AircraftHex
@@ -158,6 +162,7 @@ import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -205,6 +210,8 @@ class NativeMapViewModel @Inject constructor(
     private val watchAreaSources: WatchAreaSource.Factory,
     private val requestCoordinator: RequestCoordinator,
     predictedPathRepo: PredictedPathRepo,
+    recentFlightsLoaders: RecentFlightsLoader.Factory,
+    private val flightLegsRepo: FlightLegsRepo,
 ) : ViewModel4(
     dispatcherProvider = dispatcherProvider,
     tag = logTag("Map", "Native", "ViewModel"),
@@ -369,12 +376,23 @@ class NativeMapViewModel @Inject constructor(
         isolate && (hex != null || pins.isNotEmpty())
     }
 
-    private val historyLoading = MutableStateFlow<AircraftHex?>(null)
+    /** One opening's loading; by identity, so an opening ending clears only its own, not one of the same aircraft. */
+    private class HistoryLoading(val hex: AircraftHex)
+
+    private val historyLoading = MutableStateFlow<HistoryLoading?>(null)
 
     /** The replay Stats was turned on in; any other replay, also a Full flight opened from it, starts with it off. */
     private val historyStats = MutableStateFlow<MapFrames.Replay?>(null)
 
     private var historyJob: Job? = null
+
+    /** A flight row's replay while it opens, of [legTarget], see [startFlightReplay]. */
+    private var legJob: Job? = null
+    private var legTarget: MapOptions.ReplayLeg? = null
+    private var legLoading: HistoryLoading? = null
+
+    /** [historyJob] when [legJob] started: another one there is that leg's opening. */
+    private var legReplaced: Job? = null
 
     /** A request's own opening of the history, see [replayWhenNotLive] and [replayWindow]. */
     private var autoReplayJob: Job? = null
@@ -396,7 +414,7 @@ class NativeMapViewModel @Inject constructor(
             action = when {
                 hex == null || replay != null || !access.hasHistory -> null
                 !access.offersHistory -> HistoryAction.LOCKED
-                loading == hex -> HistoryAction.LOADING
+                loading?.hex == hex -> HistoryAction.LOADING
                 else -> HistoryAction.READY
             },
             pinned = if (hex != null && tracks) pins.count { !it.equals(hex, ignoreCase = true) } else 0,
@@ -730,14 +748,20 @@ class NativeMapViewModel @Inject constructor(
         // The work below may run after the screen collects the frames: a request that can open a replay keeps live
         // polling from starting until it is decided
         val undecided = requested
-            ?.takeIf { it.areaReplay != null || it.replayWindow != null || it.replayAt != null }
+            ?.takeIf { it.areaReplay != null || it.replayWindow != null || it.replayAt != null || it.replayLeg != null }
             ?.let { mapFrames.hold() }
         launch {
             val area = requested?.areaReplay
+            val leg = requested?.replayLeg
             if (area != null) {
                 _initialCamera.value = requested.camera ?: circleCamera(area.circle)
                 openAreaReplay(area)
                 undecided?.let { mapFrames.release(it) }
+            } else if (leg != null) {
+                // Once the leg's opening holds the map this hold was replaced, releasing it does nothing
+                val release = { undecided?.let { mapFrames.release(it) } ?: Unit }
+                if (acceptsFlightReplay(leg)) startFlightReplay(leg, onEnd = release) else release()
+                _initialCamera.value = requested.camera ?: cachedCamera(leg.hex.uppercase()) ?: DEFAULT_CAMERA
             } else if (requested != null && openWindowReplay(requested)) {
                 undecided?.let { mapFrames.release(it) }
                 if (requested.camera == null) _initialCamera.value = currentHex?.let { cachedCamera(it) } ?: DEFAULT_CAMERA
@@ -759,6 +783,19 @@ class NativeMapViewModel @Inject constructor(
 
             // Asked for while the map was already open, it replaces what the map showed
             mapRequests.consumeEach { options ->
+                // Launched, the request loop doesn't wait for the leg's positions to load
+                options.replayLeg?.let { target ->
+                    // On Main with the editor's state, so an editor about to open can't come up over the request
+                    withContext(dispatcherProvider.Main) {
+                        if (acceptsFlightReplay(target)) {
+                            dropAreaDraft()
+                            startFlightReplay(target)
+                        }
+                    }
+                    return@consumeEach
+                }
+                // Also a request that keeps the selection replaces a flight row's replay still opening
+                cancelFlightReplay()
                 // An area replay keeps the selection and the pins, show() would replace them
                 options.areaReplay?.let {
                     openAreaReplay(it)
@@ -1100,6 +1137,7 @@ class NativeMapViewModel @Inject constructor(
         /** An opening holds the map already: the history shown ends behind it, the map stays held. */
         keepHold: Boolean = false,
     ) {
+        cancelFlightReplay()
         historyJob?.cancel()
         autoReplayJob?.cancel()
         historyFit?.cancel()
@@ -1466,6 +1504,7 @@ class NativeMapViewModel @Inject constructor(
 
     /** Every opening asks again, each answer counts against the viewing allowance. With history tracks also the pins. */
     fun openHistory() {
+        cancelFlightReplay()
         // Only the wait for the answer, a history it is already loading is the one asked for
         if (historyJob?.isActive != true) autoReplayJob?.cancel()
         val hex = currentHex ?: return
@@ -1493,6 +1532,7 @@ class NativeMapViewModel @Inject constructor(
         held: HeldOpening? = null,
         notOpened: (() -> Unit)? = null,
     ) {
+        cancelFlightReplay()
         if (historyJob?.isActive == true || mapFrames.replay.value != null) {
             held?.let { mapFrames.release(it.hold) }
             return
@@ -1500,7 +1540,8 @@ class NativeMapViewModel @Inject constructor(
         suspend fun announce(event: NativeMapEvents) {
             if (announced) events.emit(event)
         }
-        historyLoading.value = hex
+        val loading = HistoryLoading(hex)
+        historyLoading.value = loading
         historyJob = scope.launch {
             try {
                 val viewing = provider.state.value as? AircraftRepo.MapViewingState.Waiting
@@ -1576,7 +1617,7 @@ class NativeMapViewModel @Inject constructor(
                 }
                 notOpened?.invoke()
             } finally {
-                historyLoading.compareAndSet(hex, null)
+                historyLoading.compareAndSet(loading, null)
             }
         }
     }
@@ -1661,6 +1702,8 @@ class NativeMapViewModel @Inject constructor(
             log(tag) { "openAircraftHistory(): $key, the viewing allowance is used up" }
             return CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED)
         }
+        // The allowance check can suspend: a caller cancelled meanwhile, e.g. a replaced flight row, installs nothing
+        currentCoroutineContext().ensureActive()
         log(tag) { "openAircraftHistory($key at $at, $range)" }
         val source = aircraftSources.create(listOf(key) + pinned.value, key, aircraftHistoryWindow(serverClock.now()), ZoneId.systemDefault())
         val replaced = historyJob
@@ -2153,8 +2196,178 @@ class NativeMapViewModel @Inject constructor(
         return HistoryDetails(details, note)
     }
 
-    fun showInSearch(hex: AircraftHex) =
-        navTo(DestinationSearch(targetHexes = listOf(hex)))
+    private val recentFlightsShown = MutableStateFlow(false)
+
+    private val recentFlightsLoader = recentFlightsLoaders.create(
+        scope = vmScope,
+        hex = selectedHex,
+        // The history reuses the sheet for its own aircraft and Stats
+        visible = combine(recentFlightsShown, mapFrames.replay, mapFrames.opening) { shown, replay, opening ->
+            shown && replay == null && !opening
+        },
+    )
+
+    /** The Recent flights section of the selected aircraft's sheet. */
+    val recentFlights: StateFlow<RecentFlightsUiState> = recentFlightsLoader.state
+
+    /** Whether the sheet shows the section, expanded. */
+    fun onRecentFlightsVisible(visible: Boolean) {
+        recentFlightsShown.value = visible
+    }
+
+    fun retryRecentFlights() = recentFlightsLoader.retry()
+
+    fun openAllFlights() {
+        val hex = currentHex ?: return
+        val details = state.value?.details?.takeIf { it.hex == hex }
+        val label = details?.registration?.takeIf { it.isNotBlank() } ?: details?.callsign
+        log(tag) { "openAllFlights($hex, $label)" }
+        navTo(DestinationAircraftFlights(hex = hex, label = label))
+    }
+
+    /** A row of the selected aircraft's Recent flights; a row left from another selection is ignored. */
+    fun openFlight(target: MapOptions.ReplayLeg) {
+        log(tag) { "openFlight($target)" }
+        if (currentHex != target.hex.uppercase()) {
+            log(tag) { "openFlight(): ${target.hex} is no longer selected" }
+            return
+        }
+        if (acceptsFlightReplay(target)) startFlightReplay(target)
+    }
+
+    /**
+     * Whether [target] may open now: the server lists flights for this tier, and it is not the flight opening already.
+     * Says so when the tier lacks it; the request is done either way.
+     */
+    private fun acceptsFlightReplay(target: MapOptions.ReplayLeg): Boolean {
+        val access = accessRepo.state.value
+        if (access?.offersHistoryLegs != true) {
+            if (access?.hasHistoryLegs == true) {
+                log(tag) { "acceptsFlightReplay(): flights aren't part of this tier" }
+                launch { events.emit(NativeMapEvents.HistoryUnavailable(NativeMapEvents.HistoryUnavailable.Reason.NO_ACCESS)) }
+            } else {
+                log(tag) { "acceptsFlightReplay(): flights aren't listed" }
+            }
+            return false
+        }
+        if (legJob?.isActive == true && legTarget == target) {
+            log(tag) { "acceptsFlightReplay(): $target is opening already" }
+            return false
+        }
+        return true
+    }
+
+    /**
+     * [target]'s aircraft selected at once, then its history opened paused at the departure, only while its positions
+     * still match the row, see [legMatches]. Over a history shown, the aircraft is selected only once it opens; one
+     * that doesn't open ends that history, the aircraft selected on the live map. Replaces a flight row's replay or an
+     * opening still loading, the map is held from here until it ended; the History button waits meanwhile. A flight
+     * that changed or that the history no longer keeps is said so, and the aircraft's flights are asked again. [onEnd]
+     * runs once it ended, also cancelled.
+     */
+    private fun startFlightReplay(target: MapOptions.ReplayLeg, onEnd: () -> Unit = {}) {
+        val key = target.hex.uppercase()
+        log(tag) { "startFlightReplay($target)" }
+        // Until the leg's own opening holds the map: live polling doesn't run once what it replaces ended
+        val transition = mapFrames.hold()
+        cancelFlightReplay()
+        historyJob?.cancel()
+        autoReplayJob?.cancel()
+        mapFrames.dropOpening()
+        val shownHistory = mapFrames.replay.value
+        // Only the selection: pins, isolation and the list's filters stay, the opening replays the pins along
+        if (currentHex != key && shownHistory == null) selectForFlight(key)
+        val loading = HistoryLoading(key)
+        historyLoading.value = loading
+        legLoading = loading
+        legReplaced = historyJob
+        legTarget = target
+        // On Main, where the leg's ownership changes: a replaced leg can't install its opening in between
+        val job = vmScope.launch(dispatcherProvider.Main, start = CoroutineStart.LAZY) {
+            val outcome = openFlightReplay(key, target)
+            if (legJob !== coroutineContext.job) return@launch
+            if (outcome is CheckedSessionOpening.Mismatch || outcome is CheckedSessionOpening.NotEstablished) {
+                if (shownHistory != null && mapFrames.replay.value === shownHistory) {
+                    closeHistory()
+                    if (currentHex != key) selectForFlight(key)
+                }
+            }
+            when (outcome) {
+                is CheckedSessionOpening.Opened, CheckedSessionOpening.Dropped -> Unit
+                CheckedSessionOpening.Mismatch -> {
+                    log(tag, WARN) { "Flight $target no longer matches its row" }
+                    events.emit(NativeMapEvents.HistoryUnavailable(NativeMapEvents.HistoryUnavailable.Reason.FLIGHT_CHANGED))
+                    vmScope.launch { refreshAfterMismatch(target) }
+                }
+
+                is CheckedSessionOpening.NotEstablished -> events.emit(NativeMapEvents.HistoryUnavailable(outcome.reason))
+            }
+        }
+        legJob = job
+        // Also when cancelled before it ran
+        job.invokeOnCompletion {
+            mapFrames.release(transition)
+            historyLoading.compareAndSet(loading, null)
+            onEnd()
+        }
+        job.start()
+    }
+
+    /** [key] as the selection, nothing else of the map changes, see [startFlightReplay]. */
+    private fun selectForFlight(key: AircraftHex) {
+        resetSelectionContext()
+        assignSelection(Selected.Aircraft(key))
+        applyFilter()
+    }
+
+    /** A range the history no longer keeps, or no range, can't be the flight anymore: a mismatch without loading. */
+    private suspend fun openFlightReplay(key: AircraftHex, target: MapOptions.ReplayLeg): CheckedSessionOpening {
+        val kept = aircraftHistoryWindow(serverClock.now()).from
+        if (target.lastAt < target.firstAt || target.firstAt < kept || target.departureAt < kept) {
+            log(tag) { "openFlightReplay(): $target is outside what the history keeps" }
+            return CheckedSessionOpening.Mismatch
+        }
+        val context = currentCoroutineContext()
+        if (legJob !== context.job) return CheckedSessionOpening.Dropped
+        context.ensureActive()
+        return try {
+            openAircraftHistory(key, at = target.departureAt, range = target.firstAt..target.lastAt) { legMatches(it, target) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log(tag, WARN) { "openFlightReplay(): $target failed: ${e.asLog()}" }
+            CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.FAILED)
+        }
+    }
+
+    /** The repo asks once per revision; its answer shows in the section, nothing is said here. */
+    private suspend fun refreshAfterMismatch(target: MapOptions.ReplayLeg) {
+        try {
+            flightLegsRepo.refreshAfterMismatch(target.hex, target.revision)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log(tag, WARN) { "refreshAfterMismatch(): ${target.hex} failed: ${e.asLog()}" }
+        }
+    }
+
+    /** Ends a flight row's replay still opening, see [startFlightReplay]; one that ended stays as it is. */
+    private fun cancelFlightReplay() {
+        val job = legJob ?: return
+        val target = legTarget
+        val loading = legLoading
+        legJob = null
+        legTarget = null
+        legLoading = null
+        if (!job.isActive) return
+        log(tag) { "cancelFlightReplay(): $target" }
+        job.cancel()
+        // Its opening runs beside it, see openAircraftHistory, and holds the map until it unwound
+        historyJob?.takeIf { it !== legReplaced }?.cancel()
+        loading?.let { historyLoading.compareAndSet(it, null) }
+    }
+
+    fun upgradeForFlights() = goUpgrade()
 
     fun searchForType(type: String) = navTo(DestinationSearch(targetText = type))
 

@@ -625,7 +625,6 @@
     </plurals>
 
     <string name="common_show_on_map">Показать на карте</string>
-    <string name="common_show_in_search">Показать в поиске</string>
     <string name="watchlist_note_label">Заметка</string>
     <string name="common_altitude_label">Высота</string>
     <string name="common_speed_label">Скорость</string>
@@ -870,6 +869,7 @@
     </plurals>
     <string name="map_history_loading">Загрузка истории</string>
     <string name="map_history_failed">Не удалось загрузить историю</string>
+    <string name="map_history_flight_changed">Этот полёт изменился или больше недоступен</string>
     <string name="map_history_no_access">История входит в Pro</string>
     <string name="map_history_limit_reached">Достигнут дневной лимит просмотра</string>
     <string name="map_history_update_required">Для просмотра истории воздушных судов нужно обновить приложение</string>
@@ -1568,6 +1568,42 @@
     <string name="server_status_problem_msg">Проблема с сервером. Приложение продолжает попытки.</string>
     <string name="server_status_unreachable_msg">Не удаётся связаться с сервером. Приложение продолжает попытки.</string>
     <string name="server_status_planned_msg_x">Плановое обслуживание сервера %1$s с %2$s до %3$s. В это время воздушные суда в реальном времени и оповещения недоступны.</string>
+    <string name="aircraft_flights_section_title">Недавние полёты</string>
+    <string name="aircraft_flights_all_action">Все полёты</string>
+    <string name="aircraft_flights_all_title">Все полёты</string>
+    <string name="aircraft_flights_all_footer">Полёты за последние 7 дней</string>
+    <string name="aircraft_flights_pro_msg">Прошлые полёты входят в Pro.</string>
+    <string name="aircraft_flights_loading">Загрузка полётов…</string>
+    <string name="aircraft_flights_empty">Нет полётов за последние 7 дней</string>
+    <string name="aircraft_flights_not_ready">Полёты этого воздушного судна ещё не готовы.</string>
+    <string name="aircraft_flights_failed">Не удалось загрузить полёты.</string>
+    <string name="aircraft_flights_retry_action">Повторить</string>
+    <plurals name="aircraft_flights_locked_count_x">
+        <item quantity="one">%1$d полёт за последние 7 дней</item>
+        <item quantity="few">%1$d полёта за последние 7 дней</item>
+        <item quantity="many">%1$d полётов за последние 7 дней</item>
+        <item quantity="other">%1$d полётов за последние 7 дней</item>
+    </plurals>
+    <string name="aircraft_flights_no_callsign">Без позывного</string>
+    <string name="aircraft_flights_route_x_y">%1$s → %2$s</string>
+    <string name="aircraft_flights_near_x">около %1$s</string>
+    <string name="aircraft_flights_unknown_airport">\?</string>
+    <string name="aircraft_flights_from_x">из %1$s</string>
+    <string name="aircraft_flights_span_x_y">%1$s – %2$s</string>
+    <string name="aircraft_flights_plus_days_x_y">%1$s +%2$d</string>
+    <string name="aircraft_flights_flown_x_y">%1$s · %2$s</string>
+    <string name="aircraft_flights_seen_x_y">Замечен %1$s · %2$s</string>
+    <string name="aircraft_flights_in_flight_since_x">В полёте с %1$s</string>
+    <string name="aircraft_flights_in_flight_seen_since_x">В полёте, замечен с %1$s</string>
+    <string name="aircraft_flights_in_flight_censored">В полёте · более ранняя история не сохранена</string>
+    <string name="aircraft_flights_censored_landed_x">Более ранняя история не сохранена · посадка %1$s</string>
+    <string name="aircraft_flights_censored_seen_until_x">Более ранняя история не сохранена · замечен до %1$s</string>
+    <string name="aircraft_flights_today">Сегодня</string>
+    <string name="aircraft_flights_yesterday">Вчера</string>
+    <string name="aircraft_flights_day_flown_x_y_z">%1$s %2$s · %3$s</string>
+    <string name="aircraft_flights_day_seen_x_y_z">%1$s, замечен %2$s · %3$s</string>
+    <string name="aircraft_flights_day_censored_landed_x_y">%1$s, более ранняя история не сохранена · посадка %2$s</string>
+    <string name="aircraft_flights_day_censored_seen_until_x_y">%1$s, более ранняя история не сохранена · замечен до %2$s</string>
     <string name="aircraft_hex_explanation">Hex-код — это ICAO-адрес воздушного судна: шесть символов, например 3C6444, которые передаёт его транспондер. Он принадлежит воздушному судну, а не рейсу, поэтому от рейса к рейсу не меняется, и по нему работают наблюдения.</string>
     <string name="aircraft_hex_explanation_pia">Это воздушное судно использует временный адрес конфиденциальности, поэтому его hex-код может меняться.</string>
     <string name="aircraft_hex_explanation_non_icao">Этот hex-код начинается с ~, значит, это не ICAO-адрес, а временный код, например из радиолокационного следа, и он может меняться.</string>

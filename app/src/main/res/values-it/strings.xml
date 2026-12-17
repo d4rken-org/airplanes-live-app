@@ -586,7 +586,6 @@
     </plurals>
 
     <string name="common_show_on_map">Mostra sulla mappa</string>
-    <string name="common_show_in_search">Mostra nella ricerca</string>
     <string name="watchlist_note_label">Nota</string>
     <string name="common_altitude_label">Altitudine</string>
     <string name="common_speed_label">Velocità</string>
@@ -805,6 +804,7 @@
     </plurals>
     <string name="map_history_loading">Caricamento della cronologia</string>
     <string name="map_history_failed">Impossibile caricare la cronologia</string>
+    <string name="map_history_flight_changed">Questo volo è cambiato o non è più disponibile</string>
     <string name="map_history_no_access">La cronologia fa parte di Pro</string>
     <string name="map_history_limit_reached">Limite giornaliero di visualizzazione raggiunto</string>
     <string name="map_history_update_required">Aggiorna l’app per vedere la cronologia degli aeromobili</string>
@@ -1465,6 +1465,40 @@
     <string name="server_status_problem_msg">Problema del server. L’app continua a riprovare.</string>
     <string name="server_status_unreachable_msg">Impossibile raggiungere il server. L’app continua a riprovare.</string>
     <string name="server_status_planned_msg_x">Manutenzione del server pianificata il %1$s dalle %2$s alle %3$s. Aeromobili in tempo reale e avvisi non sono disponibili in questo periodo.</string>
+    <string name="aircraft_flights_section_title">Voli recenti</string>
+    <string name="aircraft_flights_all_action">Tutti i voli</string>
+    <string name="aircraft_flights_all_title">Tutti i voli</string>
+    <string name="aircraft_flights_all_footer">Voli degli ultimi 7 giorni</string>
+    <string name="aircraft_flights_pro_msg">I voli passati fanno parte di Pro.</string>
+    <string name="aircraft_flights_loading">Caricamento dei voli…</string>
+    <string name="aircraft_flights_empty">Nessun volo negli ultimi 7 giorni</string>
+    <string name="aircraft_flights_not_ready">I voli di questo aeromobile non sono ancora pronti.</string>
+    <string name="aircraft_flights_failed">Impossibile caricare i voli.</string>
+    <string name="aircraft_flights_retry_action">Riprova</string>
+    <plurals name="aircraft_flights_locked_count_x">
+        <item quantity="one">%1$d volo negli ultimi 7 giorni</item>
+        <item quantity="other">%1$d voli negli ultimi 7 giorni</item>
+    </plurals>
+    <string name="aircraft_flights_no_callsign">Senza nominativo</string>
+    <string name="aircraft_flights_route_x_y">%1$s → %2$s</string>
+    <string name="aircraft_flights_near_x">vicino a %1$s</string>
+    <string name="aircraft_flights_unknown_airport">\?</string>
+    <string name="aircraft_flights_from_x">da %1$s</string>
+    <string name="aircraft_flights_span_x_y">%1$s – %2$s</string>
+    <string name="aircraft_flights_plus_days_x_y">%1$s +%2$d</string>
+    <string name="aircraft_flights_flown_x_y">%1$s · %2$s</string>
+    <string name="aircraft_flights_seen_x_y">Visto %1$s · %2$s</string>
+    <string name="aircraft_flights_in_flight_since_x">In volo dalle %1$s</string>
+    <string name="aircraft_flights_in_flight_seen_since_x">In volo, visto dalle %1$s</string>
+    <string name="aircraft_flights_in_flight_censored">In volo · cronologia precedente non conservata</string>
+    <string name="aircraft_flights_censored_landed_x">Cronologia precedente non conservata · atterraggio %1$s</string>
+    <string name="aircraft_flights_censored_seen_until_x">Cronologia precedente non conservata · visto fino alle %1$s</string>
+    <string name="aircraft_flights_today">Oggi</string>
+    <string name="aircraft_flights_yesterday">Ieri</string>
+    <string name="aircraft_flights_day_flown_x_y_z">%1$s %2$s · %3$s</string>
+    <string name="aircraft_flights_day_seen_x_y_z">%1$s, visto %2$s · %3$s</string>
+    <string name="aircraft_flights_day_censored_landed_x_y">%1$s, cronologia precedente non conservata · atterraggio %2$s</string>
+    <string name="aircraft_flights_day_censored_seen_until_x_y">%1$s, cronologia precedente non conservata · visto fino alle %2$s</string>
     <string name="aircraft_hex_explanation">Il codice hex è l’indirizzo ICAO dell’aeromobile: sei caratteri, come 3C6444, che il suo transponder trasmette. Appartiene all’aeromobile, non al volo, quindi resta lo stesso da un volo all’altro e le osservazioni lo usano.</string>
     <string name="aircraft_hex_explanation_pia">Questo aeromobile usa un indirizzo temporaneo per la privacy, quindi il suo codice hex può cambiare.</string>
     <string name="aircraft_hex_explanation_non_icao">Questo codice hex inizia con ~, quindi non è un indirizzo ICAO ma un codice temporaneo, per esempio da una traccia radar, e può cambiare.</string>

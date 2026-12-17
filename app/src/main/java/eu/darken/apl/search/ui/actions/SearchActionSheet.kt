@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -35,6 +36,7 @@ import eu.darken.apl.common.compose.rememberModalSheetProgress
 import eu.darken.apl.common.error.ErrorEventHandler
 import eu.darken.apl.common.flight.RouteProgress
 import eu.darken.apl.common.navigation.NavigationEventHandler
+import eu.darken.apl.legs.ui.RecentFlightsActions
 import eu.darken.apl.main.core.aircraft.IcaoCountries
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.ui.AircraftDetailsSheetContent
@@ -65,6 +67,17 @@ fun SearchActionSheetHost(
     }
 
     val sheetState = rememberModalBottomSheetState()
+    LaunchedEffect(sheetState) {
+        try {
+            snapshotFlow { sheetState.currentValue == SheetValue.Expanded }.collect { vm.onRecentFlightsVisible(it) }
+        } finally {
+            vm.onRecentFlightsVisible(false)
+        }
+    }
+    val recentFlights by vm.recentFlights.collectAsStateWithLifecycle()
+    val recentFlightsActions = remember(vm) {
+        RecentFlightsActions(vm::openAllFlights, vm::openFlight, vm::retryRecentFlights, vm::upgradeForFlights)
+    }
     val scope = rememberCoroutineScope()
     // Shown inside the sheet, which has a window of its own, the screen's snackbars would be under its scrim
     val snackbarHostState = remember { SnackbarHostState() }
@@ -122,6 +135,8 @@ fun SearchActionSheetHost(
                 onAirlineClick = vm::searchForAirline,
                 onSquawkClick = vm::searchForSquawk,
                 onCopy = copyToClipboard,
+                recentFlights = recentFlights,
+                recentFlightsActions = recentFlightsActions,
             )
             SheetActionsAnchor(
                 sheetState = sheetState,

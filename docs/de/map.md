@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: ca9c8eccc4da25bc
+source_hash: 3fd1624487aa6773
 ---
 # Karte
 {: #map }
@@ -30,8 +30,10 @@ In den Details kannst du:
 
 - **Verfolgen**: Die Karte behält das Flugzeug im Blick, bis du auf **Verfolgen beenden** tippst.
 - **Zur Merkliste hinzufügen**. Stelle die neue Beobachtung auf **Benachrichtigung: an**, um einen Alarm zu bekommen, wenn das Flugzeug wieder gesichtet wird. Siehe [Merkliste und Alarme](/de/watchlist).
-- **In Suche anzeigen** oder einen Link zum Flugzeug auf globe.airplanes.live teilen.
+- Einen Link zum Flugzeug auf globe.airplanes.live teilen.
 - Den **Verlauf** öffnen, siehe unten.
+
+**Letzte Flüge** listet die letzten 3 Flüge des Flugzeugs auf, die neuesten zuerst, und **Alle Flüge** öffnet jeden Flug der letzten 7 Tage, nach Tagen gruppiert. Tippe auf einen Flug in **Letzte Flüge** oder **Alle Flüge**, um seinen **Verlauf** zu öffnen. Bei einem Flugzeug in der Luft steht der aktuelle Flug oben und zeigt nur, was gesehen wurde: den Abflughafen nur, wenn der Start gesehen wurde, und kein Ziel, bis der Flug endet. Eine Zeile zeigt die Flughafencodes eines gesehenen Starts oder einer gesehenen Landung, „nahe“ und einen Code, wenn das Flugzeug nur in der Nähe dieses Flughafens gesehen wurde, und „?“, wenn kein Flughafen bekannt ist. Wurde der Start oder die Landung nicht gesehen, steht **Gesehen** vor den Zeiten, und Zeiten und Dauer umfassen nur den gesehenen Teil. „+1“ kennzeichnet eine Landung am nächsten Tag und **Früherer Verlauf nicht gespeichert** einen Flug, der vor den gespeicherten 7 Tagen begann. Die Zeiten sind in der Zeitzone deines Telefons. Die Liste gehört zur Pro-Stufe, siehe [Kostenlos und Pro](/de/getting-started#free-and-pro). In der kostenlosen Stufe zeigt der Abschnitt gesperrt, wie viele Flüge es in den letzten 7 Tagen gab. Tippe darauf, um den Upgrade-Bildschirm zu öffnen.
 
 ## Kartensteuerung
 {: #map-controls }

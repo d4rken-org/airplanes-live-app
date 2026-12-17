@@ -114,6 +114,7 @@ import eu.darken.apl.common.navigation.NavigationEventHandler
 import eu.darken.apl.common.time.relativeResetText
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.text
+import eu.darken.apl.legs.ui.RecentFlightsActions
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.ui.update.UpdateRequiredCard
@@ -367,6 +368,7 @@ fun NativeMapScreenHost(
                             NativeMapEvents.HistoryUnavailable.Reason.WATCH_CHANGED -> R.string.watch_details_hour_changed
                             NativeMapEvents.HistoryUnavailable.Reason.WATCH_UNAVAILABLE -> R.string.watch_details_hour_not_available
                             NativeMapEvents.HistoryUnavailable.Reason.OUT_OF_RANGE -> R.string.watch_details_hour_out_of_range
+                            NativeMapEvents.HistoryUnavailable.Reason.FLIGHT_CHANGED -> R.string.map_history_flight_changed
                         }
                         snackbarHostState.showSnackbar(context.getString(text))
                     }
@@ -455,6 +457,19 @@ fun NativeMapScreenHost(
     var lastAirportFlights by remember { mutableStateOf<AirportFlightsUiState?>(null) }
     LaunchedEffect(Unit) {
         snapshotFlow { airportFlights.value }.collect { if (it != null) lastAirportFlights = it }
+    }
+    // Only the sheet reads it
+    val recentFlights = vm.recentFlights.collectAsStateWithLifecycle()
+    val recentFlightsActions = remember(vm) {
+        RecentFlightsActions(vm::openAllFlights, vm::openFlight, vm::retryRecentFlights, vm::upgradeForFlights)
+    }
+    LaunchedEffect(Unit) {
+        try {
+            snapshotFlow { sheetState.currentValue == SheetValue.Expanded && !inHistory }
+                .collect { vm.onRecentFlightsVisible(it) }
+        } finally {
+            vm.onRecentFlightsVisible(false)
+        }
     }
     // Whichever took over the sheet drops what the other one left in it
     LaunchedEffect(selection) {
@@ -962,7 +977,7 @@ fun NativeMapScreenHost(
                                 watched = shown.hex.trim().uppercase() in watchedHexes,
                                 seen = selection?.seen?.takeIf { lastPositionAt == null },
                                 serverNow = vm::serverNowMillis,
-                                placeAction = remember(vm) { AircraftPlaceAction.ShowInSearch(vm::showInSearch) },
+                                placeAction = null,
                                 onWatchAction = vm::onWatchAction,
                                 onWatchWithNote = vm::onWatchWithNote,
                                 watchMatches = watchMatches.takeIf { !inHistory }.orEmpty(),
@@ -977,6 +992,8 @@ fun NativeMapScreenHost(
                                 onAirlineClick = vm::searchForAirline,
                                 onSquawkClick = vm::searchForSquawk,
                                 onCopy = copyToClipboard,
+                                recentFlights = sheetRecentFlights(recentFlights.value, inHistory),
+                                recentFlightsActions = recentFlightsActions,
                                 onPhotoClick = { link ->
                                     when {
                                         sheetState.currentValue == SheetValue.Expanded -> vm.onOpenUrl(link)

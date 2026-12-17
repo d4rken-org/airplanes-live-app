@@ -29,8 +29,10 @@ From the details you can:
 
 - **Follow** the aircraft, so the map keeps it in view, until you tap **Stop following**.
 - **Add to watchlist**. Switch the new watch to **Notify: on** to get an alert when the aircraft is spotted again. See [Watchlist & alerts](/watchlist).
-- **Show in search**, or share a link to the aircraft on globe.airplanes.live.
+- Share a link to the aircraft on globe.airplanes.live.
 - Open its **History**, see below.
+
+**Recent flights** lists the aircraft's last 3 flights, newest first, and **All flights** opens every flight of the last 7 days, grouped by day. Tap a flight in **Recent flights** or **All flights** to open its **History**. An airborne aircraft's current flight is on top and shows only what was seen: the departure airport only if the take-off was seen, and no destination until the flight ends. A row shows the airport codes of a take-off or landing that was seen, "near" and a code when the aircraft was only seen near that airport, and "?" when no airport is known. When the take-off or landing wasn't seen, **Seen** comes before the times, and the times and duration cover only the part that was seen. "+1" marks a landing on the next day, and **Earlier history not kept** a flight that started before the kept 7 days. Times are in your phone's time zone. The list is part of the Pro tier, see [Free and Pro](/getting-started#free-and-pro). On the free tier the section shows how many flights there were in the last 7 days, locked. Tap it to open the upgrade screen.
 
 ## Map controls
 {: #map-controls }

@@ -3,6 +3,9 @@ package eu.darken.apl.map.core
 import eu.darken.apl.airport.core.Airport
 import eu.darken.apl.airport.core.AirportRef
 import eu.darken.apl.airport.core.AirportTarget
+import eu.darken.apl.legs.core.FlightLeg
+import eu.darken.apl.legs.core.LegEnd
+import eu.darken.apl.legs.core.LegEvidence
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -191,6 +194,56 @@ class MapOptionsTest : BaseTest() {
     @Test
     fun `the website gets no area replay`() {
         MapOptions(areaReplay = areaReplay).createUrl() shouldBe MapOptions().createUrl()
+    }
+
+    private val replayLeg = MapOptions.ReplayLeg(
+        hex = "3C6444",
+        revision = "r7",
+        firstAt = 1_793_062_860_000L,
+        lastAt = 1_793_066_400_000L,
+        pointCount = 118,
+        departureAt = 1_793_062_800_000L,
+    )
+
+    @Test
+    fun `a flight row's replay survives a serialization round trip`() {
+        val options = MapOptions.focus("3C6444").copy(replayLeg = replayLeg)
+
+        val decoded = json.decodeFromString(MapOptions.serializer(), json.encodeToString(MapOptions.serializer(), options))
+
+        decoded shouldBe options
+        decoded.replayLeg shouldBe replayLeg
+    }
+
+    @Test
+    fun `options stored without a flight row's replay decode without one`() {
+        val stored = """{"filter":{"selected":["3C65A3"]}}"""
+
+        json.decodeFromString(MapOptions.serializer(), stored).replayLeg.shouldBeNull()
+    }
+
+    @Test
+    fun `the website gets no flight row's replay`() {
+        val options = MapOptions.focus("3C6444")
+
+        options.copy(replayLeg = replayLeg).createUrl() shouldBe options.createUrl()
+    }
+
+    @Test
+    fun `a flight row's replay is made from the row's aircraft, revision and flight, opening at the departure`() {
+        val leg = FlightLeg(
+            firstAt = 1_793_062_860_000L,
+            lastAt = 1_793_066_400_000L,
+            pointCount = 118,
+            ongoing = false,
+            departure = LegEnd(LegEvidence.OBSERVED, 1_793_062_800_000L, null),
+            arrival = LegEnd(LegEvidence.OBSERVED, 1_793_066_460_000L, null),
+            censoredStart = false,
+            provisional = false,
+            callsign = "DLH4AB",
+        )
+
+        MapOptions.ReplayLeg.of("3C6444", "r7", leg) shouldBe replayLeg
     }
 
     @Test

@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: ca9c8eccc4da25bc
+source_hash: 3fd1624487aa6773
 ---
 # Carte
 {: #map }
@@ -30,8 +30,10 @@ Depuis les détails, vous pouvez :
 
 - **Suivre** l’aéronef, pour que la carte le garde en vue, jusqu’à ce que vous appuyiez sur **Ne plus suivre**.
 - **Ajouter à la liste de surveillance**. Passez la nouvelle surveillance sur **Notifier : activé** pour recevoir une alerte quand l’aéronef est à nouveau repéré. Voir [Liste de surveillance et alertes](/fr/watchlist).
-- **Afficher dans la recherche**, ou partager un lien vers l’aéronef sur globe.airplanes.live.
+- Partager un lien vers l’aéronef sur globe.airplanes.live.
 - Ouvrir son **Historique**, voir plus bas.
+
+**Vols récents** liste les 3 derniers vols de l’aéronef, du plus récent au plus ancien, et **Tous les vols** ouvre tous les vols des 7 derniers jours, regroupés par jour. Appuyez sur un vol dans **Vols récents** ou **Tous les vols** pour ouvrir son **Historique**. Pour un aéronef en vol, le vol en cours apparaît en haut et ne montre que ce qui a été vu : l’aéroport de départ seulement si le décollage a été vu, et aucune destination tant que le vol n’est pas terminé. Une ligne montre les codes d’aéroport d’un décollage ou d’un atterrissage vu, « près de » et un code quand l’aéronef n’a été vu qu’à proximité de cet aéroport, et « ? » quand aucun aéroport n’est connu. Si le décollage ou l’atterrissage n’a pas été vu, **Vu** précède les heures, et les heures et la durée ne couvrent que la partie vue. « +1 » signale un atterrissage le lendemain, et **Historique antérieur non conservé** un vol commencé avant les 7 jours conservés. Les heures sont dans le fuseau horaire de votre téléphone. La liste fait partie du niveau Pro, voir [Gratuit et Pro](/fr/getting-started#free-and-pro). Au niveau gratuit, la section affiche, verrouillé, le nombre de vols des 7 derniers jours. Appuyez dessus pour ouvrir l’écran de mise à niveau.
 
 ## Contrôles de la carte
 {: #map-controls }
