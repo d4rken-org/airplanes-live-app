@@ -3,7 +3,6 @@ package eu.darken.apl.map.ui
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapFrames
 import eu.darken.apl.map.core.MapOptions
-import eu.darken.apl.map.core.ReplayLoad
 import eu.darken.apl.map.core.ReplaySource
 import eu.darken.apl.map.core.ReplayWindow
 import eu.darken.apl.watch.core.history.WatchServerIdentity
@@ -29,8 +28,7 @@ internal val MapOptions.AreaReplay.zoneId: ZoneId
  * that.
  */
 internal fun areaReplayWindow(at: Long, now: Long): ReplayWindow? {
-    val kept = ReplayLoad.hourOf(now - MapAircraftProvider.HISTORY_WINDOW.toMillis())
-    val window = ReplayWindow(kept, now)
+    val window = ReplayWindow(MapAircraftProvider.historyRetentionStart(now), now)
     return window.takeIf { at >= it.from && at < it.until }
 }
 

@@ -121,9 +121,8 @@ class HistoryStoreTest : BaseTest() {
     @Test
     fun `an hour is no longer served once retention moves past it`() {
         val store = store()
-        // Now is 30 minutes into the hour 7 days after HOUR_0: HOUR_0 is the oldest hour served, as the server
-        // clips it at the cutoff
-        store.putAircraftHour(chunk("3C6444", HOUR_0).copy(from = HOUR_0 + 30 * MINUTE)) shouldBe true
+        // Now is 30 minutes into the hour 7 days after HOUR_0: HOUR_0 is the oldest hour served
+        store.putAircraftHour(chunk("3C6444", HOUR_0)) shouldBe true
         store.putAircraftHour(chunk("3C6444", HOUR_0 - HOUR)) shouldBe false
         store.aircraftHour("3C6444", HOUR_0)!!.hour shouldBe HOUR_0
 
@@ -185,7 +184,7 @@ class HistoryStoreTest : BaseTest() {
     }
 
     @Test
-    fun `a cached oldest hour is a miss once the exact retention cutoff passed into it`() {
+    fun `a cached oldest hour is served whole until retention moves past its start`() {
         val store = store()
         val identity = WatchServerIdentity(localId = "local-1", serverWatchId = "w-1", revision = 2, installationId = "i-1")
         // Points at 10:10 and 10:50 of the hour that will be the oldest
@@ -201,8 +200,13 @@ class HistoryStoreTest : BaseTest() {
         store.putAreaHour(identity, area(HOUR_0, aircraft)) shouldBe true
         store.putAircraftHour(aircraft) shouldBe true
 
-        // The cutoff is now 10:40, the hour still holds 10:10, which the server no longer returns
+        // 7 days back is now 10:40, but the server keeps the whole hour from 10:00, 10:10 included
         now = HOUR_0 + 7 * DAY + 40 * MINUTE
+
+        store.areaHour(identity, HOUR_0)!!.aircraft.single().pointCount shouldBe 2
+        store.aircraftHour("3C6444", HOUR_0)!!.pointCount shouldBe 2
+
+        now = HOUR_0 + 7 * DAY + HOUR
 
         store.areaHour(identity, HOUR_0).shouldBeNull()
         store.aircraftHour("3C6444", HOUR_0).shouldBeNull()

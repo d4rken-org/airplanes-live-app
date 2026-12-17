@@ -154,6 +154,9 @@ abstract class PagedReplaySource internal constructor(
     @Volatile
     private var target: Pair<MapFrames, MapFrames.Replay>? = null
 
+    /** The session [run] loads for, null while it doesn't run. */
+    protected val runningSession: MapFrames.Replay? get() = target?.second
+
     /** Every local day of the window, oldest first. */
     val days: List<LocalDate> = if (window.until <= window.from) {
         emptyList()
@@ -176,8 +179,9 @@ abstract class PagedReplaySource internal constructor(
             while (true) {
                 val state = replay.state.value
                 val wholeDay = replay.wholeDay.value
+                val highlight = replay.snapshot.value.highlight
                 val taken = droppableStep(replay, state)
-                if (taken is Step.Idle) awaitChange(replay, state, wholeDay, taken.dueAt)
+                if (taken is Step.Idle) awaitChange(replay, state, wholeDay, highlight, taken.dueAt)
             }
         } catch (e: CancellationException) {
             throw e
@@ -404,12 +408,20 @@ abstract class PagedReplaySource internal constructor(
     private fun keyOf(state: MapFrames.State) =
         DemandKey(state.day, ReplayLoad.hourOf(state.cursor), state.playing, state.buffering)
 
-    private suspend fun awaitChange(replay: MapFrames.Replay, state: MapFrames.State, wholeDay: Boolean, dueAt: Long?) {
+    /** [state], [wholeDay] and [highlight] as seen before the step that went idle, a change since then wakes at once. */
+    private suspend fun awaitChange(
+        replay: MapFrames.Replay,
+        state: MapFrames.State,
+        wholeDay: Boolean,
+        highlight: AircraftHex?,
+        dueAt: Long?,
+    ) {
         val key = keyOf(state)
         val (seen, requested) = lock.withLock { retriesSeen to requestSeen }
         val change = merge(
             replay.state.filter { keyOf(it) != key }.map { },
             replay.wholeDay.filter { it != wholeDay }.map { },
+            replay.snapshot.filter { it.highlight != highlight }.map { },
             retries.filter { it != seen }.map { },
             access.filter { renews(it) }.map { },
             requestRevisions().filter { it != requested }.map { },

@@ -12,6 +12,8 @@ import eu.darken.apl.common.flight.FlightRepo
 import eu.darken.apl.common.navigation.NavEvent
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
+import eu.darken.apl.main.core.request.Bucket
+import eu.darken.apl.main.core.request.RequestCoordinator
 import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.AircraftKind
 import eu.darken.apl.map.core.AircraftSource
@@ -55,9 +57,12 @@ import eu.darken.apl.server.status.ServerStatusTracker
 import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.WatchRepo
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -228,6 +233,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     private fun TestScope.viewModel(
         screen: Boolean = true,
         dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
+        coordinator: RequestCoordinator = mockk(relaxed = true),
     ): NativeMapViewModel {
         val vm = NativeMapViewModel(
             dispatcherProvider = TestDispatcherProvider(dispatcher),
@@ -258,7 +264,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             serverStatusTracker = mockk<ServerStatusTracker> { every { status } returns MutableStateFlow(ServerStatus.Ok) },
             aircraftSources = aircraftSources,
             watchAreaSources = mockk(relaxed = true),
-            requestCoordinator = mockk(relaxed = true),
+            requestCoordinator = coordinator,
             predictedPathRepo = mockk(relaxed = true),
         )
         viewModels += vm
@@ -288,6 +294,15 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         val events = mutableListOf<NavEvent>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.navEvents.toList(events) }
         return events
+    }
+
+    /** The day and cursor of every history view [vm] shows from now on. */
+    private fun TestScope.viewsOf(vm: NativeMapViewModel): List<Pair<LocalDate, Long>> {
+        val views = mutableListOf<Pair<LocalDate, Long>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.historyView.collect { view -> view?.let { views += it.day.date to it.cursor } }
+        }
+        return views
     }
 
     private fun List<NativeMapEvents>.historyNotes() =
@@ -335,8 +350,12 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     }
 
     /** Selected by a tap on the map. */
-    private fun TestScope.selectedViewModel(hex: String, pins: List<String> = emptyList()): NativeMapViewModel =
-        viewModel().also { vm ->
+    private fun TestScope.selectedViewModel(
+        hex: String,
+        pins: List<String> = emptyList(),
+        coordinator: RequestCoordinator = mockk(relaxed = true),
+    ): NativeMapViewModel =
+        viewModel(coordinator = coordinator).also { vm ->
             vm.init()
             pins.forEach { vm.onSidebarAircraftLongClicked(it) }
             vm.onAircraftTapped(hex)
@@ -379,7 +398,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         history.playing shouldBe false
         history.hex shouldBe "CCCCCC"
         val source = sources.single()
-        source.window shouldBe ReplayWindow(now - 7 * 24 * HOUR, now)
+        source.window shouldBe ReplayWindow(MapAircraftProvider.historyRetentionStart(now), now)
         source.hexes shouldBe listOf("CCCCCC")
         source.highlight shouldBe "CCCCCC"
         events.filterIsInstance<NativeMapEvents.FitBounds>().last().south shouldBe 52.0
@@ -458,6 +477,19 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
 
         vm.shouldShowPassedHistory(events)
         noLegacyLoad()
+    }
+
+    @Test
+    fun `an aircraft to replay that is not live shows its history first where it passed, not at its newest positions`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        val vm = requestedViewModel(replayRequest, whileRunning = true)
+        val views = viewsOf(vm)
+
+        answer("CCCCCC", live = false)
+
+        views.shouldNotBeEmpty()
+        views.distinct() shouldBe listOf(earlierDay to passedAt)
     }
 
     @Test
@@ -550,6 +582,37 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         events.historyNotes() shouldBe emptyList()
         sources.single().hexes shouldBe listOf("CCCCCC")
         noLegacyLoad()
+    }
+
+    @Test
+    fun `a window asked for when the map opens shows its history first there, not at the newest positions`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        mapRequests.publish(windowRequest)
+        val vm = viewModel()
+        val views = viewsOf(vm)
+
+        vm.init()
+        runCurrent()
+
+        views.shouldNotBeEmpty()
+        views.distinct() shouldBe listOf(earlierDay to earlierWindow.from)
+    }
+
+    @Test
+    fun `a window asked for while the map runs shows its history first at the nearest position`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        val unseen = MapOptions.ReplayWindow(from = noonOf(earlierDay) + 3 * HOUR, until = noonOf(earlierDay) + 4 * HOUR)
+        val vm = viewModel()
+        val views = viewsOf(vm)
+        vm.init()
+
+        mapRequests.publish(windowRequest.copy(replayWindow = unseen))
+        runCurrent()
+
+        views.shouldNotBeEmpty()
+        views.distinct() shouldBe listOf(earlierDay to noonOf(earlierDay) + 120_000)
     }
 
     @Test
@@ -1045,6 +1108,9 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
 
         vm.showHistoryDay(forward = false)
         runCurrent()
+        // Shown before its positions loaded, the day opens at its start
+        vm.seekHistory(noonOf(earlierDay) + 30_000)
+        runCurrent()
 
         val view = vm.historyView.value.shouldNotBeNull()
         view.day.date shouldBe earlierDay
@@ -1184,7 +1250,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             runCurrent()
         }
 
-        val from = now - MapAircraftProvider.HISTORY_WINDOW.toMillis()
+        val from = MapAircraftProvider.historyRetentionStart(now)
         vm.historyView.value.shouldNotBeNull().let {
             it.day.date shouldBe MapFrames.localDate(from, zone)
             (it.day.start < from) shouldBe true
@@ -1386,7 +1452,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     }
 
     @Test
-    fun `while the day loads and the cursor is away from the flight Stats asks for nothing yet`() = historyTest {
+    fun `while the day loads and the cursor is away from the flight Stats asks for the hour before the day at once`() = historyTest {
         offering()
         flyOverMidnight("AAAAAA")
         takingOff { request ->
@@ -1409,10 +1475,10 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         vm.historyView.value.shouldNotBeNull().let {
             it.hex shouldBe "AAAAAA"
             it.statsFlight.shouldNotBeNull().cursorInRange shouldBe false
-            it.statsHours shouldBe emptySet()
+            // The hour after the day is past the session's end
+            it.statsHours shouldBe setOf(midnight - HOUR)
             it.statsTakeOff shouldBe StatsEnd.Loading
         }
-        server.requests.none { it.from == midnight - HOUR } shouldBe true
 
         server.open()
         runCurrent()
@@ -1816,9 +1882,9 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     }
 
     @Test
-    fun `a history past the point cap through history tracks notes the positions it dropped`() = historyTest {
+    fun `a history past the single answer's point cap through history tracks keeps every position`() = historyTest {
         offering()
-        // A position a second over six hours of the newest day: more points than a track keeps
+        // A position a second over six hours of the newest day: more points than a single answer keeps
         val start = noonOf(newestDay) - 6 * HOUR
         val end = noonOf(newestDay)
         server.script = { request ->
@@ -1842,15 +1908,14 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         runCurrent()
         vm.historyView.value.shouldNotBeNull().hex shouldBe "CCCCCC"
 
-        // Kept: the newest positions
         vm.seekHistory(end - 10 * MINUTE)
         settle()
         vm.current.historyNote shouldBe HistoryNote.ESTIMATED
 
-        // Dropped to stay within the cap
+        // Older than the newest 20,000 positions, still kept
         vm.seekHistory(start + 10 * MINUTE)
         settle()
-        vm.current.historyNote shouldBe HistoryNote.OMITTED
+        vm.current.historyNote shouldBe HistoryNote.ESTIMATED
     }
 
     @Test
@@ -1886,6 +1951,181 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         lastPageLands.landed shouldBe true
         vm.historyView.value shouldBe null
         vm.current.selection shouldBe Selected.Aircraft("CCCCCC")
+    }
+
+    // A flight's history, opened only after the flight list's point check
+
+    /** CCCCCC's positions at noon on [newestDay], one a minute. */
+    private val flightLeg: LongRange get() = noonOf(newestDay)..noonOf(newestDay) + 2 * MINUTE
+
+    @Test
+    fun `a flight's history opens at its departure once checked, selecting the aircraft and keeping the pins and isolation`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        fly("AAAAAA")
+        val vm = viewModel().apply { init() }
+        vm.onSidebarAircraftLongClicked("AAAAAA")
+        vm.toggleIsolate()
+        vm.current.isolating shouldBe true
+        vm.current.selection shouldBe null
+        val departure = noonOf(newestDay) - 30 * MINUTE
+        var checked: List<Long>? = null
+
+        val opening = vm.openAircraftHistory("CCCCCC", departure, flightLeg) { points ->
+            checked = points.map { it.observedAt }
+            points.size == 3
+        }
+        runCurrent()
+
+        opening.shouldBeInstanceOf<CheckedSessionOpening.Opened>()
+        checked shouldBe flightLeg.step(MINUTE).toList()
+        val source = sources.single()
+        source.hexes shouldBe listOf("CCCCCC", "AAAAAA")
+        source.highlight shouldBe "CCCCCC"
+        vm.current.selection shouldBe Selected.Aircraft("CCCCCC")
+        vm.current.pinned shouldBe listOf("AAAAAA")
+        vm.current.toggles.isolate shouldBe true
+        val history = vm.historyView.value.shouldNotBeNull()
+        history.hex shouldBe "CCCCCC"
+        history.cursor shouldBe departure
+        history.day.date shouldBe newestDay
+    }
+
+    @Test
+    fun `a flight's history whose check fails leaves the live map and the selection as they were`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        val vm = selectedViewModel("BBBBBB", pins = listOf("AAAAAA"))
+        liveActive shouldBe 1
+
+        vm.openAircraftHistory("CCCCCC", noonOf(newestDay) - 30 * MINUTE, flightLeg) { false } shouldBe
+            CheckedSessionOpening.Mismatch
+        runCurrent()
+
+        sources.single().hexes shouldBe listOf("CCCCCC", "AAAAAA")
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        vm.current.pinned shouldBe listOf("AAAAAA")
+        vm.historyView.value shouldBe null
+        liveActive shouldBe 1
+    }
+
+    @Test
+    fun `a flight's history whose check fails leaves the history shown before`() = historyTest {
+        offering()
+        fly("BBBBBB")
+        fly("CCCCCC")
+        val vm = selectedViewModel("BBBBBB")
+        vm.openHistory()
+        val shown = vm.historyView.value.shouldNotBeNull()
+        shown.hex shouldBe "BBBBBB"
+
+        vm.openAircraftHistory("CCCCCC", noonOf(newestDay) - 30 * MINUTE, flightLeg) { false } shouldBe
+            CheckedSessionOpening.Mismatch
+        runCurrent()
+
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        val history = vm.historyView.value.shouldNotBeNull()
+        history.hex shouldBe "BBBBBB"
+        history.day shouldBe shown.day
+        history.cursor shouldBe shown.cursor
+        liveActive shouldBe 0
+    }
+
+    @Test
+    fun `without history tracks a flight's history loads nothing and changes nothing`() = historyTest {
+        offering(tracks = false)
+        fly("CCCCCC")
+        val vm = selectedViewModel("BBBBBB")
+        var checks = 0
+
+        vm.openAircraftHistory("CCCCCC", noonOf(newestDay) - 30 * MINUTE, flightLeg) {
+            checks++
+            true
+        } shouldBe CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.FAILED)
+
+        checks shouldBe 0
+        sources shouldBe emptyList()
+        server.requests shouldBe emptyList()
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        liveActive shouldBe 1
+    }
+
+    @Test
+    fun `a flight's history the tier lacks history tracks for says there is no access and loads nothing`() = historyTest {
+        offering(offered = false)
+        fly("CCCCCC")
+        val vm = selectedViewModel("BBBBBB")
+
+        vm.openAircraftHistory("CCCCCC", noonOf(newestDay) - 30 * MINUTE, flightLeg) { true } shouldBe
+            CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.NO_ACCESS)
+
+        sources shouldBe emptyList()
+        server.requests shouldBe emptyList()
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        liveActive shouldBe 1
+    }
+
+    @Test
+    fun `a flight's history with the viewing allowance used up says the limit is reached and loads nothing`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        val vm = selectedViewModel("BBBBBB")
+        viewing.value = AircraftRepo.MapViewingState.Waiting(
+            AircraftRepo.ViewingState.Reason.Exhausted(Instant.ofEpochMilli(noonOf(newestDay)))
+        )
+
+        vm.openAircraftHistory("CCCCCC", noonOf(newestDay) - 30 * MINUTE, flightLeg) { true } shouldBe
+            CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED)
+
+        sources shouldBe emptyList()
+        server.requests shouldBe emptyList()
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        liveActive shouldBe 1
+    }
+
+    @Test
+    fun `after a history page used up the daily allowance a flight's history says the limit is reached and loads nothing`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        val coordinator = RequestCoordinator(
+            mockk<AccessRepo> { every { state } returns MutableStateFlow(null) },
+            object : MonotonicClock {
+                override fun elapsed(): Long = testScheduler.currentTime
+            },
+        )
+        // A history page ran into the limit through the coordinator, the live provider never saw the 429
+        shouldThrow<ServerApiException> {
+            coordinator.execute(Bucket.VIEWING) {
+                throw ServerApiException(code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED, status = 429, retryAfterSeconds = 3_600)
+            }
+        }
+        val vm = selectedViewModel("BBBBBB", coordinator = coordinator)
+        viewing.value shouldBe null
+        var checked = false
+
+        vm.openAircraftHistory("CCCCCC", noonOf(newestDay) - 30 * MINUTE, flightLeg) { checked = true; true } shouldBe
+            CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED)
+
+        checked shouldBe false
+        sources shouldBe emptyList()
+        server.requests shouldBe emptyList()
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        liveActive shouldBe 1
+    }
+
+    @Test
+    fun `a flight's history the server locks says there is no access and asks for the access again`() = historyTest {
+        offering()
+        server.script = { throw ServerApiException(code = ServerCodes.TIER_RESTRICTED, status = 403) }
+        val vm = selectedViewModel("BBBBBB")
+
+        vm.openAircraftHistory("CCCCCC", noonOf(newestDay) - 30 * MINUTE, flightLeg) { true } shouldBe
+            CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.NO_ACCESS)
+        runCurrent()
+
+        coVerify { accessRepo.refreshThrottled("history-restricted") }
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        vm.historyView.value shouldBe null
     }
 
     companion object {

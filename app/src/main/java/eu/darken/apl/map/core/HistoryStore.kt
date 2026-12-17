@@ -12,8 +12,7 @@ import javax.inject.Singleton
 /**
  * Final history hours in memory: one aircraft's hour, also known empty, and complete hours of a location watch's
  * area. Provisional hours never come here, they can still change. The least recently used hours go first once
- * [Limits] are exceeded; hours that started before the UTC hour 7 days back are dropped, and an hour whose `from` lies
- * more than 7 days back is not served.
+ * [Limits] are exceeded; hours that started before [MapAircraftProvider.historyRetentionStart] are dropped.
  */
 @Singleton
 class HistoryStore internal constructor(
@@ -44,8 +43,7 @@ class HistoryStore internal constructor(
         override val hour: Long,
     ) : Key
 
-    /** [from] is where the held points start counting as the hour's own. */
-    private class Entry(val value: Any, val from: Long, val points: Int, val bytes: Long)
+    private class Entry(val value: Any, val points: Int, val bytes: Long)
 
     private val entries = LinkedHashMap<Key, Entry>(16, 0.75f, true)
     private var points = 0L
@@ -56,7 +54,7 @@ class HistoryStore internal constructor(
     @Synchronized
     fun putAircraftHour(chunk: AircraftHourChunk): Boolean {
         if (!chunk.isFinal) return false
-        return put(AircraftKey(chunk.hex.uppercase(), chunk.hour), chunk, chunk.from, chunk.pointCount, bytesOf(chunk))
+        return put(AircraftKey(chunk.hex.uppercase(), chunk.hour), chunk, chunk.pointCount, bytesOf(chunk))
     }
 
     @Synchronized
@@ -80,7 +78,7 @@ class HistoryStore internal constructor(
     @Synchronized
     fun putAreaHour(identity: WatchServerIdentity, area: AreaHourChunk): Boolean {
         if (!area.isFinal || area.aircraft.any { !it.isFinal }) return false
-        return put(areaKey(identity, area.hour), area, area.from, area.pointCount, bytesOf(area))
+        return put(areaKey(identity, area.hour), area, area.pointCount, bytesOf(area))
     }
 
     @Synchronized
@@ -97,12 +95,12 @@ class HistoryStore internal constructor(
     private fun areaKey(identity: WatchServerIdentity, hour: Long) =
         AreaKey(identity.installationId, identity.serverWatchId, identity.revision, hour)
 
-    private fun put(key: Key, value: Any, from: Long, pointCount: Int, size: Long): Boolean {
+    private fun put(key: Key, value: Any, pointCount: Int, size: Long): Boolean {
         val oldest = sweep()
         if (key.hour < oldest) return false
         if (pointCount > limits.maxPoints || size > limits.maxBytes || limits.maxEntries < 1) return false
         remove(key)
-        entries[key] = Entry(value, from, pointCount, size)
+        entries[key] = Entry(value, pointCount, size)
         points += pointCount
         bytes += size
         val eldest = entries.entries.iterator()
@@ -117,10 +115,7 @@ class HistoryStore internal constructor(
 
     private fun get(key: Key): Any? {
         if (key.hour < sweep()) return null
-        val entry = entries[key] ?: return null
-        // Once the cutoff passed into the oldest hour, it holds points a new answer would no longer have
-        if (entry.from < serverClock.now().toEpochMilli() - RETENTION_MS) return null
-        return entry.value
+        return entries[key]?.value
     }
 
     private fun remove(key: Key) {
@@ -132,7 +127,7 @@ class HistoryStore internal constructor(
 
     /** The start of the oldest hour still served; drops older ones the first time it moves on. */
     private fun sweep(): Long {
-        val oldest = ReplayLoad.hourOf(serverClock.now().toEpochMilli() - RETENTION_MS)
+        val oldest = MapAircraftProvider.historyRetentionStart(serverClock.now().toEpochMilli())
         if (oldest > sweptBefore) {
             val stale = entries.keys.filter { it.hour < oldest }
             stale.forEach { remove(it) }
@@ -149,7 +144,6 @@ class HistoryStore internal constructor(
         const val MAX_ENTRIES = 50_000
 
         private const val HOUR_MS = 3_600_000L
-        private const val RETENTION_MS = 7 * 24 * HOUR_MS
 
         // Estimated heap per object as held here: a TrailPoint with its boxed altitude, the HistoryPoint and its list slot
         private const val POINT_BYTES = 96L

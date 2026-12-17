@@ -116,7 +116,7 @@ class AircraftSourceTest : BaseTest() {
     }
 
     @Test
-    fun `the highlighted aircraft's window loads first and opens at its newest positions`() = runTest {
+    fun `the highlighted aircraft's newest day loads first, alone, and opens at its newest positions`() = runTest {
         server.fly("AAAAAA", TODAY - 10 * HOUR)
         server.fly("AAAAAA", TODAY + 8 * HOUR + 10 * MINUTE)
         // Newer, but not highlighted
@@ -125,21 +125,23 @@ class AircraftSourceTest : BaseTest() {
 
         source.opening() shouldBe AircraftSource.Opening.At(TODAY + 8 * HOUR + 10 * MINUTE)
 
-        server.requests.map { it.aircraftIds } shouldBe listOf(listOf("aaaaaa"), listOf("aaaaaa"))
+        server.requests.map { Triple(it.aircraftIds, it.from, it.until) } shouldBe listOf(
+            Triple(listOf("aaaaaa"), TODAY, HOUR_10 + HOUR),
+        )
         source.snapshot("AAAAAA").tracks.keys shouldBe setOf("AAAAAA")
     }
 
     @Test
-    fun `a rolling window of 169 hours needs two ranges, and the search reuses them`() = runTest {
+    fun `a highlighted aircraft seen nowhere is looked for day by day, and the search of all reuses those days`() = runTest {
         val source = source(listOf("AAAAAA"), highlight = "AAAAAA")
         WINDOW.hours.size shouldBe 169
 
         source.opening() shouldBe AircraftSource.Opening.Empty
 
-        server.requests.map { it.from to it.until } shouldBe listOf(
-            WINDOW_HOUR_0 to WINDOW_HOUR_0 + 168 * HOUR,
-            HOUR_10 to HOUR_10 + HOUR,
-        )
+        server.requests.map { it.from to it.until } shouldBe
+            listOf(TODAY to HOUR_10 + HOUR) +
+            (1 until 7).map { TODAY - it * DAY to TODAY - (it - 1) * DAY } +
+            listOf(WINDOW_HOUR_0 to TODAY - 6 * DAY)
     }
 
     @Test
@@ -149,7 +151,9 @@ class AircraftSourceTest : BaseTest() {
 
         source.opening() shouldBe AircraftSource.Opening.At(TODAY - 9 * HOUR)
 
-        server.requests.drop(2).map { Triple(it.aircraftIds, it.from, it.until) } shouldBe listOf(
+        // After the highlighted aircraft's 8 days
+        server.requests.take(8).all { it.aircraftIds == listOf("aaaaaa") } shouldBe true
+        server.requests.drop(8).map { Triple(it.aircraftIds, it.from, it.until) } shouldBe listOf(
             Triple(listOf("bbbbbb"), TODAY, HOUR_10 + HOUR),
             Triple(listOf("bbbbbb"), TODAY - DAY, TODAY),
         )
@@ -162,7 +166,7 @@ class AircraftSourceTest : BaseTest() {
         source.opening() shouldBe AircraftSource.Opening.Empty
 
         source.days.size shouldBe 8
-        server.requests.drop(2).map { it.from } shouldBe (0 until 7).map { TODAY - it * DAY } + WINDOW_HOUR_0
+        server.requests.drop(8).map { it.from } shouldBe (0 until 7).map { TODAY - it * DAY } + WINDOW_HOUR_0
     }
 
     @Test
@@ -654,7 +658,7 @@ class AircraftSourceTest : BaseTest() {
                 null
             }
         }
-        // The selection's window and the pin go out in separate batches
+        // The selection's day and the pin go out in separate batches
         val source = source(listOf("AAAAAA", "BBBBBB"), highlight = "AAAAAA")
         val (frames, replay) = session(source, cursor = h5 + 10 * MINUTE)
         fun failed(): Boolean {
@@ -703,7 +707,7 @@ class AircraftSourceTest : BaseTest() {
                 else -> null
             }
         }
-        // The selection's window and the pin go out in separate batches
+        // The selection's day and the pin go out in separate batches
         val source = source(listOf("AAAAAA", "BBBBBB"), highlight = "AAAAAA")
         val (frames, replay) = session(source, cursor = h5 + 10 * MINUTE)
         fun failed(): Boolean {
@@ -850,13 +854,15 @@ class AircraftSourceTest : BaseTest() {
 
     @Test
     fun `a half-finished broad chain is not resumed for a request, a chain of the requested aircraft alone is made`() = runTest {
-        val continuation = HistoryTracksCursor(TODAY, "aaaaaa")
+        val h21 = TODAY - 3 * HOUR
+        val h22 = TODAY - 2 * HOUR
+        val continuation = HistoryTracksCursor(h22, "aaaaaa")
         server.gated = true
         server.script = { request ->
-            // The cursor's hour and the next, past midnight: the first page stops inside the new day
-            if (request.from == TODAY - HOUR && request.cursor == null) {
+            // The cursor's hour and the next: the first page stops inside the next one
+            if (request.from == h21 && request.cursor == null) {
                 server.response(
-                    listOf(server.hour(TODAY - HOUR, request.aircraftIds), server.hour(TODAY, request.aircraftIds, through = "aaaaaa")),
+                    listOf(server.hour(h21, request.aircraftIds), server.hour(h22, request.aircraftIds, through = "aaaaaa")),
                     next = continuation,
                 )
             } else {
@@ -864,26 +870,26 @@ class AircraftSourceTest : BaseTest() {
             }
         }
         val source = source(listOf("AAAAAA", "BBBBBB", "CCCCCC"))
-        val (frames, replay) = session(source, cursor = TODAY - HOUR + 10 * MINUTE)
+        val (frames, replay) = session(source, cursor = h21 + 10 * MINUTE)
         server.permit()
         runCurrent()
         server.requests.last().cursor shouldBe continuation
 
-        // Earlier that day: nothing asks for the new day's hour anymore, its continuation is dropped
-        frames.seek(replay, TODAY - 19 * HOUR + 10 * MINUTE)
+        // The next day: nothing asks for the day before anymore, the continuation is dropped
+        frames.showDay(replay, replay.days.last())
         runCurrent()
         server.open()
         runCurrent()
         val sent = server.requests.size
 
-        source.requestExtraHours(Any(), "BBBBBB", setOf(TODAY, TODAY + HOUR))
+        source.requestExtraHours(Any(), "BBBBBB", setOf(h22, h22 + HOUR))
         runCurrent()
 
         server.requests.drop(sent).map { listOf(it.aircraftIds, it.from, it.until, it.cursor) } shouldBe listOf(
-            listOf(listOf("bbbbbb"), TODAY, TODAY + 2 * HOUR, null),
+            listOf(listOf("bbbbbb"), h22, h22 + 2 * HOUR, null),
         )
-        replay.requested(TODAY) shouldBe RequestedHours.State.LOADED
-        replay.requested(TODAY + HOUR) shouldBe RequestedHours.State.LOADED
+        replay.requested(h22) shouldBe RequestedHours.State.LOADED
+        replay.requested(h22 + HOUR) shouldBe RequestedHours.State.LOADED
     }
 
     @Test
@@ -1085,6 +1091,8 @@ class AircraftSourceTest : BaseTest() {
                 segments = listOf(cruise),
             ),
         ) shouldBe true
+        // Held empty: the cursor's next hour, so the cursor's chain is over the hour after midnight alone
+        store.putAircraftHour(stored("AAAAAA", TODAY + HOUR)) shouldBe true
         var available = false
         server.script = { request ->
             // The hour after midnight: the final page leaves it out until it is available
@@ -1092,14 +1100,14 @@ class AircraftSourceTest : BaseTest() {
         }
         server.gated = true
         val source = source(listOf("AAAAAA"))
-        // Pinned replay at 23 10: the cursor's next hour, after midnight, goes out in a chain of the one aircraft
-        val (frames, replay) = session(source, cursor = h23 + 10 * MIN)
+        // Pinned replay at 00 10: the cursor's hour, after midnight, goes out in a chain of the one aircraft
+        val (frames, replay) = session(source, cursor = TODAY + 10 * MIN)
         withClue("the cursor chain's page for the hour after midnight is out") {
             server.requests.map { Triple(it.aircraftIds, it.from, it.until) } shouldBe listOf(Triple(listOf("aaaaaa"), TODAY, TODAY + HOUR))
         }
 
-        // Back to the morning: the page for the hour after midnight is dropped, its chain stays pending
-        frames.seek(replay, TODAY - 19 * HOUR + 10 * MIN)
+        // To the day before: the page for the hour after midnight is dropped, its chain stays pending
+        frames.showDay(replay, replay.days[replay.days.size - 2])
         runCurrent()
         server.open()
         runCurrent()
@@ -1158,6 +1166,9 @@ class AircraftSourceTest : BaseTest() {
         storeHourBeforeMidnight("BBBBBB", cruising = false)
         // After midnight the flight goes on, three points from 00 01
         server.fly("AAAAAA", TODAY + MIN)
+        // Held empty: the cursor's next hour, so the cursor's chain is over midnight's hour alone
+        store.putAircraftHour(stored("AAAAAA", TODAY + HOUR)) shouldBe true
+        store.putAircraftHour(stored("BBBBBB", TODAY + HOUR)) shouldBe true
         var available = false
         server.script = { request ->
             // The cursor's next hour for both pins: the final page leaves midnight out
@@ -1168,9 +1179,10 @@ class AircraftSourceTest : BaseTest() {
             }
         }
         val source = source(listOf("AAAAAA", "BBBBBB"))
-        // Stats asks for the hour AAAAAA's flight runs into before the step that plans the cursor's hours
-        source.requestExtraHours(Any(), "AAAAAA", setOf(TODAY))
-        val (_, replay) = session(source, cursor = h23 + 55 * MIN)
+        // A request still for the day before, where Stats asked for the hours either side, before the step that plans
+        // the cursor's hours on the day after
+        source.requestExtraHours(Any(), "AAAAAA", setOf(h23, TODAY))
+        val (_, replay) = session(source, cursor = TODAY + 5 * MIN)
         fun flight() = replay.snapshot.value.tracks.getValue("AAAAAA").flights.flights.single()
 
         withClue("the ordinary two-pin chain covered midnight first") {
@@ -1203,15 +1215,17 @@ class AircraftSourceTest : BaseTest() {
         val h23 = TODAY - HOUR
         val owner = Any()
         storeHourBeforeMidnight("AAAAAA", cruising = true)
+        store.putAircraftHour(stored("AAAAAA", TODAY + HOUR)) shouldBe true
         server.script = { request ->
             // The hour after midnight: the final page leaves it out
             if (request.from == TODAY && request.aircraftIds == listOf("aaaaaa")) server.response(emptyList()) else null
         }
         server.gated = true
         val source = source(listOf("AAAAAA"))
-        // Stats on, asking for the hour after midnight, before the cursor's page goes out
-        source.requestExtraHours(owner, "AAAAAA", setOf(TODAY))
-        val (_, replay) = session(source, cursor = h23 + 10 * MIN)
+        // Stats on, a request still for the day before asking for the hour after midnight, before the cursor's page
+        // goes out
+        source.requestExtraHours(owner, "AAAAAA", setOf(h23, TODAY))
+        val (_, replay) = session(source, cursor = TODAY + 10 * MIN)
         withClue("the ordinary cursor page for the hour after midnight is out") {
             server.requests.map { Triple(it.aircraftIds, it.from, it.until) } shouldBe listOf(Triple(listOf("aaaaaa"), TODAY, TODAY + HOUR))
         }
@@ -1234,20 +1248,22 @@ class AircraftSourceTest : BaseTest() {
     fun `F26 a requested hour an ordinary page that was out when Stats turned on left out fails for that pin`() = runTest {
         val h23 = TODAY - HOUR
         storeHourBeforeMidnight("AAAAAA", cruising = true)
+        store.putAircraftHour(stored("AAAAAA", TODAY + HOUR)) shouldBe true
         server.script = { request ->
             // The hour after midnight: the final page leaves it out
             if (request.from == TODAY && request.aircraftIds == listOf("aaaaaa")) server.response(emptyList()) else null
         }
         server.gated = true
         val source = source(listOf("AAAAAA"))
-        val (_, replay) = session(source, cursor = h23 + 10 * MIN)
+        val (_, replay) = session(source, cursor = TODAY + 10 * MIN)
         withClue("the ordinary cursor page for the hour after midnight is out") {
             server.requests.map { Triple(it.aircraftIds, it.from, it.until) } shouldBe listOf(Triple(listOf("aaaaaa"), TODAY, TODAY + HOUR))
         }
         fun flight() = replay.snapshot.value.tracks.getValue("AAAAAA").flights.flights.single()
 
-        // Stats on while that page is out, asking for the hour the flight runs into
-        source.requestExtraHours(Any(), "AAAAAA", setOf(TODAY))
+        // Stats on while that page is out, a request still for the day before asking for the hour the flight runs into
+        // and the one it is seen in
+        source.requestExtraHours(Any(), "AAAAAA", setOf(h23, TODAY))
         runCurrent()
         server.open()
         runCurrent()

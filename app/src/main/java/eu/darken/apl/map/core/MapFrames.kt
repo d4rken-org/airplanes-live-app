@@ -44,7 +44,9 @@ class MapFrames(
     /**
      * Where a history stands. [cursor] is the time shown; every command counts up [revision], and
      * playback only moves the cursor of the state it started from, so a seek is never overwritten.
-     * [buffering] while playback waits at [cursor] for an hour to load.
+     * [buffering] while playback waits at [cursor] for an hour to load. [landing] while a [showDay] waits for the hours
+     * of this highlighted aircraft to load up to its first position of [day], see [AircraftSource.land]; any command
+     * ends the wait.
      */
     data class State(
         val day: LocalDate,
@@ -53,6 +55,7 @@ class MapFrames(
         val speed: Int = DEFAULT_SPEED,
         val revision: Long = 0,
         val buffering: Boolean = false,
+        val landing: AircraftHex? = null,
     )
 
     /** Where leaving a session goes, see [leave]. */
@@ -131,9 +134,10 @@ class MapFrames(
         /** The newest frame's history, for commands to start from where it is drawn. */
         @Volatile internal var sent: MapAircraftProvider.Replay? = null
 
-        /** [change] returning null leaves the state as it is. */
-        internal fun command(change: (State) -> State?) =
-            state.update { change(it)?.copy(revision = it.revision + 1, buffering = false) ?: it }
+        /** [change] returning null leaves the state as it is, also its [State.landing]. */
+        internal fun command(change: (State) -> State?) = state.update { current ->
+            change(current.copy(landing = null))?.copy(revision = current.revision + 1, buffering = false) ?: current
+        }
 
         internal fun change(change: (ReplaySnapshot) -> ReplaySnapshot) =
             _snapshot.update { change(it).copy(version = it.version + 1) }
@@ -222,6 +226,8 @@ class MapFrames(
     fun <T> hold(work: suspend () -> T): Hold<T> = take(Hold(work))
 
     private fun <T> take(next: Hold<T>): Hold<T> = synchronized(lock) {
+        // Back for this opening must not close a session an earlier opening published
+        if (next.hasWork) openedReplay = null
         swapHold(next, _replay.value)
         next
     }
@@ -335,7 +341,10 @@ class MapFrames(
         return Replay(zone, track.from, track.until, snapshot, State(day = timeline.localDate(start), cursor = start), returnTo)
     }
 
-    /** [publish], only while [hold] still keeps the map; null when something closed or replaced it. */
+    /**
+     * [publish], only while [hold] still keeps the map; null when something closed or replaced it. [beforePublish] runs
+     * only then, in one step with publishing: it must not release, replace or close [hold], nor block.
+     */
     fun publish(
         hold: Hold<*>,
         zone: ZoneId,
@@ -345,8 +354,10 @@ class MapFrames(
         snapshot: ReplaySnapshot,
         returnTo: ReturnTarget = ReturnTarget.Live,
         source: ReplaySource? = null,
+        beforePublish: () -> Unit = {},
     ): Replay? = synchronized(lock) {
         if (this.hold !== hold) return@synchronized null
+        beforePublish()
         val opening = hold.hasWork
         publish(zone, from, until, cursor, snapshot, returnTo, source).also { openedReplay = it.takeIf { opening } }
     }
@@ -376,7 +387,11 @@ class MapFrames(
     /** What [replay] knows now; a paused one is drawn again in place, a playing one takes it from its next step. */
     fun update(replay: Replay, change: (ReplaySnapshot) -> ReplaySnapshot) = replay.change(change)
 
-    fun highlight(replay: Replay, hex: AircraftHex?) = update(replay) { it.copy(highlight = hex?.uppercase()) }
+    fun highlight(replay: Replay, hex: AircraftHex?) {
+        val key = hex?.uppercase()
+        update(replay) { it.copy(highlight = key) }
+        replay.state.update { if (it.landing != null && it.landing != key) it.copy(landing = null) else it }
+    }
 
     /** Also drops a load that is still out and ends a [hold]. */
     fun close() = synchronized(lock) {
@@ -398,15 +413,30 @@ class MapFrames(
         )
     }
 
-    /** Paused at the highlighted aircraft's first positions that day, or the day's start without any. */
+    /**
+     * Paused at the highlighted aircraft's first positions that day, or the day's start without any. While the
+     * session's [AircraftSource] has not loaded that aircraft's hours up to them, at the day's start until it has: a
+     * later position loaded already is no proof of none before it.
+     */
     fun showDay(replay: Replay, date: LocalDate) {
         if (date !in replay.days) return
-        val day = replay.day(date)
-        val first = replay.timeline?.day(date)?.let { highlighted ->
-            listOfNotNull(highlighted.stretches.firstOrNull()?.start, highlighted.sightings.firstOrNull()?.observedAt).minOrNull()
+        val dayStart = maxOf(replay.day(date).start, replay.from)
+        val hex = replay.hex
+        val source = (replay.source as? AircraftSource)?.takeIf { hex != null && hex in it.hexes }
+        if (source == null || hex == null) {
+            val cursor = replay.timeline?.day(date)?.firstStart ?: dayStart
+            replay.command { it.copy(day = date, cursor = cursor, playing = false) }
+            return
         }
-        val cursor = first ?: maxOf(day.start, replay.from)
-        replay.command { it.copy(day = date, cursor = cursor, playing = false) }
+        when (val landing = source.landing(hex, date)) {
+            is AircraftSource.Landing.At -> replay.command { it.copy(day = date, cursor = landing.time, playing = false) }
+            AircraftSource.Landing.None -> replay.command { it.copy(day = date, cursor = dayStart, playing = false) }
+            AircraftSource.Landing.Pending -> {
+                replay.command { it.copy(day = date, cursor = dayStart, playing = false, landing = hex) }
+                // The hours may have loaded since the source last looked for a landing
+                source.land(replay)
+            }
+        }
     }
 
     /** Paused on [date] at [cursor], as it was left; nothing when it stands there already. */

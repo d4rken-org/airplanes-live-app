@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlin.math.cos
@@ -232,13 +233,14 @@ class MapAircraftProvider @Inject constructor(
         filter.value = value
     }
 
-    /** Loads [hex]'s past [HISTORY_WINDOW]. Null while an earlier load is still out, a failed one throws. */
+    /** Loads [hex]'s history since [historyRetentionStart]. Null while an earlier load is still out, a failed one throws. */
     suspend fun loadHistory(hex: AircraftHex): AircraftHistoryTracks.Track? {
         val key = hex.uppercase()
         val request = synchronized(lock) { history.begin(key) } ?: return null
         try {
             val now = serverClock.now()
-            val response = aircraftRepo.historyAircraft(key, now.minus(HISTORY_WINDOW), now)
+            val from = Instant.ofEpochMilli(historyRetentionStart(now.toEpochMilli()))
+            val response = aircraftRepo.historyAircraft(key, from, now)
             val track = history.prepare(response)
             log(TAG) { "History of $key: ${response.points.size} points, ${track.points.size} kept" }
             synchronized(lock) { history.complete(key, request) }
@@ -543,6 +545,9 @@ class MapAircraftProvider @Inject constructor(
     companion object {
         const val MAX_PINNED = 100
         val HISTORY_WINDOW: java.time.Duration = java.time.Duration.ofDays(7)
+
+        /** The start of the UTC hour [HISTORY_WINDOW] before [now], the oldest time the history keeps. */
+        internal fun historyRetentionStart(now: Long): Long = ReplayLoad.hourOf(now - HISTORY_WINDOW.toMillis())
         private const val CAPPED_REFETCH_ZOOM = 1.0
         private const val MAX_FETCHED_AREA_RATIO = 4.0
         private const val FADE_TICK_MS = 1_000L

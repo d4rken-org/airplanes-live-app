@@ -109,7 +109,8 @@ class HistoryTrackAssemblyTest : BaseTest() {
         chunks: List<AircraftHourChunk>,
         load: ReplayLoad = ReplayLoad.loaded(from, until),
         clip: Clip = Clip.AIRCRAFT,
-    ) = HistoryTrackAssembly.track(from, until, GAP, load, chunks, clip)
+        maxPoints: Int? = AircraftHistoryTracks.MAX_POINTS,
+    ) = HistoryTrackAssembly.track(from, until, GAP, load, chunks, clip, maxPoints)
 
     private fun shouldLayOutAlike(assembled: AircraftHistoryTracks.Track, single: AircraftHistoryTracks.Track, zone: ZoneId) {
         assembled.runs shouldBe single.runs
@@ -438,7 +439,7 @@ class HistoryTrackAssemblyTest : BaseTest() {
         val all = every(from, until - 1_000, stepMs = 1_000)
         val chunks = serverChunks(from, until, all)
 
-        val assembled = assemble(from, until, chunks)
+        val assembled = assemble(from, until, chunks, maxPoints = AircraftHistoryTracks.MAX_POINTS)
         val single = AircraftHistoryTracks().prepare(
             eu.darken.apl.server.api.HistoryAircraftResponse(
                 serverTime = until,
@@ -460,6 +461,36 @@ class HistoryTrackAssemblyTest : BaseTest() {
         assembled.omittedUntil shouldBe single.omittedUntil
         HistoryTimeline(assembled, ZoneOffset.UTC).day(LocalDate.of(2026, 11, 14)).spans
             .any { it.kind == HistoryTimeline.SpanKind.OMITTED } shouldBe true
+    }
+
+    @Test
+    fun `joined hours without a point cap keep every point and omit nothing`() {
+        val from = BASE
+        val until = BASE + 7 * HOUR
+        val all = every(from, until - 1_000, stepMs = 1_000)
+        val chunks = serverChunks(from, until, all)
+
+        val assembled = assemble(from, until, chunks, maxPoints = null)
+
+        assembled.points.size shouldBe all.size
+        assembled.omittedUntil shouldBe null
+        HistoryTimeline(assembled, ZoneOffset.UTC).day(LocalDate.of(2026, 11, 14)).spans
+            .none { it.kind == HistoryTimeline.SpanKind.OMITTED } shouldBe true
+    }
+
+    @Test
+    fun `an area's hours over the point cap keep the newest points by default`() {
+        val from = BASE
+        val until = BASE + 7 * HOUR
+        val all = every(from, until - 1_000, stepMs = 1_000)
+        val chunks = (from until until step HOUR).map { hour ->
+            areaChunk(hour, HistoryTrackSegment(all.filter { it.observedAt >= hour && it.observedAt < hour + HOUR }))
+        }
+
+        val assembled = HistoryTrackAssembly.track(from, until, GAP, ReplayLoad.loaded(from, until), chunks, Clip.AREA)
+
+        assembled.points.size shouldBe AircraftHistoryTracks.MAX_POINTS
+        assembled.omittedUntil shouldBe from + (all.size - AircraftHistoryTracks.MAX_POINTS) * 1_000L
     }
 
     @Test

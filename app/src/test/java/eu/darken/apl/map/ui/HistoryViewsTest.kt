@@ -280,6 +280,9 @@ class HistoryViewsTest : BaseTest() {
     // Takes off before the shown day: cut at the hour before its start, landing not seen
     private val overMidnight = bounded(climbing(at(0, 0), at(0, 30)), Bounds(at(0, 0), at(2, 0)))
     private val beforeMidnight = day.start - hour
+
+    // The hours either side of the shown day, asked for while Stats is on
+    private val boundary = setOf(beforeMidnight, day.end)
     private val settled = ReplayLoad.loaded(day.start, day.end)
     private val unsettled = settled.with(at(12, 0), ReplayLoad.HourState.LOADING)
 
@@ -315,7 +318,7 @@ class HistoryViewsTest : BaseTest() {
     fun `a take-off cut before the shown day is asked for and loading while the cursor is at the flight`() {
         val view = statsView(overMidnight, load = unsettled)
 
-        view.statsHours shouldBe setOf(beforeMidnight)
+        view.statsHours shouldBe boundary
         view.statsTakeOff shouldBe StatsEnd.Loading
         view.statsLanding shouldBe StatsEnd.NotSeen
         view.statsPending shouldBe true
@@ -325,12 +328,15 @@ class HistoryViewsTest : BaseTest() {
     @Test
     fun `away from the flight its cut hour is asked for once the whole day loaded, loading until then`() {
         val waiting = statsView(overMidnight, cursor = at(12, 0), load = unsettled)
-        waiting.statsFlight.shouldNotBeNull().cursorInRange shouldBe false
-        waiting.statsHours shouldBe emptySet()
+        val flight = waiting.statsFlight.shouldNotBeNull()
+        flight.cursorInRange shouldBe false
+        HistoryViews.statsHours(flight, day, unsettled) shouldBe emptySet()
+        waiting.statsHours shouldBe boundary
         waiting.statsTakeOff shouldBe StatsEnd.Loading
         waiting.statsPending shouldBe true
 
-        statsView(overMidnight, cursor = at(12, 0), load = settled).statsHours shouldBe setOf(beforeMidnight)
+        HistoryViews.statsHours(flight, day, settled) shouldBe setOf(beforeMidnight)
+        statsView(overMidnight, cursor = at(12, 0), load = settled).statsHours shouldBe boundary
     }
 
     @Test
@@ -378,11 +384,11 @@ class HistoryViewsTest : BaseTest() {
         val timeline = bounded(climbing(at(10, 0), at(10, 30)), Bounds(at(10, 0), at(12, 0)))
 
         val loading = statsView(timeline, cursor = at(10, 10), load = settled.with(at(9, 0), ReplayLoad.HourState.LOADING))
-        loading.statsHours shouldBe emptySet()
+        loading.statsHours shouldBe boundary
         loading.statsTakeOff shouldBe StatsEnd.Loading
 
         val failed = statsView(timeline, cursor = at(10, 10), load = settled.with(at(9, 0), ReplayLoad.HourState.FAILED))
-        failed.statsHours shouldBe emptySet()
+        failed.statsHours shouldBe boundary
         failed.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = true)
         failed.showRetry shouldBe true
     }
@@ -395,7 +401,7 @@ class HistoryViewsTest : BaseTest() {
         val view = statsView(timeline, cursor = at(0, 5))
 
         view.statsFlight.shouldNotBeNull().flight.cutHours shouldBe listOf(day.start - 26 * hour)
-        view.statsHours shouldBe emptySet()
+        view.statsHours shouldBe boundary
         view.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = false)
         view.showRetry shouldBe false
     }
@@ -406,9 +412,73 @@ class HistoryViewsTest : BaseTest() {
 
         val view = statsView(timeline)
 
-        view.statsHours shouldBe emptySet()
+        view.statsHours shouldBe boundary
         view.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = false)
         view.statsPending shouldBe false
         view.showRetry shouldBe false
+    }
+
+    @Test
+    fun `without a flight Stats still asks for the hours either side of the shown day`() {
+        val view = statsView(bounded(emptyList(), Bounds(day.start, day.end)), cursor = at(10, 0))
+
+        view.statsFlight.shouldBeNull()
+        view.statsEmpty shouldBe StatsEmpty.NO_FLIGHT
+        view.statsHours shouldBe boundary
+    }
+
+    @Test
+    fun `without a flight the hour before the shown day failing offers Retry, and once it loaded there is no flight`() {
+        val empty = bounded(emptyList(), Bounds(day.start, day.end))
+
+        val failed = statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.FAILED))
+        failed.statsFlight.shouldBeNull()
+        failed.statsEmpty shouldBe StatsEmpty.NOT_LOADED
+        failed.showRetry shouldBe true
+
+        val loaded = statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.LOADED))
+        loaded.statsFlight.shouldBeNull()
+        loaded.statsEmpty shouldBe StatsEmpty.NO_FLIGHT
+        loaded.showRetry shouldBe false
+    }
+
+    @Test
+    fun `without a flight an hour beside the shown day still to load keeps Stats loading`() {
+        val empty = bounded(emptyList(), Bounds(day.start, day.end))
+        // The session's load has the hour after the day unknown, and nothing was asked for yet
+        val unloadedAfter = ReplayLoad.loaded(day.start, day.end + hour).with(day.end, ReplayLoad.HourState.UNKNOWN)
+
+        statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.LOADING)).statsEmpty shouldBe
+            StatsEmpty.LOADING
+        statsView(empty, cursor = at(10, 0), load = unloadedAfter).statsEmpty shouldBe StatsEmpty.LOADING
+        statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.LOADING, held = true)).let {
+            it.statsEmpty shouldBe StatsEmpty.NOT_LOADED
+            it.showRetry shouldBe false
+        }
+    }
+
+    @Test
+    fun `Stats asks for no hour outside the session, and for none without a highlight`() {
+        val firstDay = ReplayDay.of(days.first(), utc)
+        val lastDay = ReplayDay.of(days.last(), utc)
+
+        HistoryViews.boundaryHours(firstDay, sessionFrom, sessionUntil) shouldBe setOf(firstDay.end)
+        HistoryViews.boundaryHours(lastDay, sessionFrom, sessionUntil) shouldBe setOf(lastDay.start - hour)
+        // A session ending within the day has no hour after it
+        HistoryViews.boundaryHours(day, day.start - 30 * 60_000L, day.end - 1) shouldBe setOf(beforeMidnight)
+
+        HistoryViews(days, utc, sessionFrom, sessionUntil).of(state, snapshot(highlight = null), stats = true).statsHours shouldBe emptySet()
+    }
+
+    @Test
+    fun `in a zone half an hour off UTC the hours either side are those just outside the day's hours`() {
+        val kolkata = ZoneId.of("Asia/Kolkata")
+        val local = ReplayDay.of(date, kolkata)
+        // 00:00 local is 18:30 UTC the day before: the day's first hour starts at 18:00 UTC
+        val firstHour = ReplayLoad.hourOf(local.start)
+        val lastHour = ReplayLoad.hourOf(local.end - 1)
+
+        HistoryViews.boundaryHours(local, local.start - 72 * hour, local.end + 72 * hour) shouldBe
+            setOf(firstHour - hour, lastHour + hour)
     }
 }

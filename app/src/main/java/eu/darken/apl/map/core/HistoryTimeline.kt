@@ -102,6 +102,9 @@ class HistoryTimeline(
     ) {
         val isEmpty: Boolean get() = stretches.isEmpty() && sightings.isEmpty()
 
+        /** The start of the first stretch or sighting, null without any. */
+        val firstStart: Long? get() = listOfNotNull(stretches.firstOrNull()?.start, sightings.firstOrNull()?.observedAt).minOrNull()
+
         /** [spans] and the hours [load] has not loaded yet, in drawing order. */
         fun spansWith(load: ReplayLoad): List<Span> {
             val notLoaded = load.notLoaded(start, end).map { (s, e) -> Span(s, e, SpanKind.NOT_LOADED) }
