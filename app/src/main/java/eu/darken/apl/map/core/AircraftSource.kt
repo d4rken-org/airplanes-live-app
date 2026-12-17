@@ -764,15 +764,14 @@ class AircraftSource internal constructor(
         val sentFor = chain.progress.mapValues { it.value.generation }
         inFlight = chain
         publish(emptySet())
-        val sentUnder = accessNow
+        val accessBefore = accessNow
         val response = try {
             sending(stillWanted(chain)) { repo.send(operation) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log(TAG, WARN) { "$operation failed: ${e.asLog()}" }
-            fail(chain)
-            noteFailure(e, sentUnder)
+            noteFailure(e, operation.sentUnder ?: accessBefore) { fail(chain) }
             null
         } finally {
             inFlight = null
@@ -825,12 +824,14 @@ class AircraftSource internal constructor(
     ) {
         val changed = HashSet<AircraftHex>()
         var emptied = emptySet<Chain>()
+        val sentInStaleHour = cursor != null && response.maxGapMs != maxGapMs &&
+            chain.progress[cursor.hour]?.let { !it.isComplete && it.maxGapMs != null && it.maxGapMs != response.maxGapMs } == true
         if (response.maxGapMs != maxGapMs) {
             maxGapMs = response.maxGapMs
             changed.addAll(known.keys)
             // Hours that came with another gap are loaded again with this one, not laid out anew from their old answer
             known.values.forEach { hours -> hours.values.removeAll { it.maxGapMs != response.maxGapMs } }
-            emptied = restartOtherGap(response.maxGapMs)
+            emptied = restartOtherGap(response.maxGapMs, chain, response.next)
         }
         val now = serverClock.elapsed()
         // Only an answer that moved a chain on counts, one that sent its incoming position back does not
@@ -859,6 +860,10 @@ class AircraftSource internal constructor(
         }
         chain.operation = if (chain in emptied) null else response.next?.let { operation.following(it) }
         if (!chain.isOpen && chain !in emptied) advanced = true
+        // The sent cursor's hour starts over in a chain of its own, so this chain's reach there no longer counts.
+        // Going on in a later hour is its move.
+        val next = response.next
+        if (sentInStaleHour && chain !in emptied && next != null && next.hour > cursor.hour) advanced = true
         if (advanced) {
             notePage()
             chain.idlePages = 0
@@ -905,10 +910,10 @@ class AircraftSource internal constructor(
     /**
      * Hours a chain has pages of that came with another gap than [gap] start over from their first page, each in a chain
      * of its own that is failed while the old one is. When the old chain's next page would go on inside such an hour,
-     * its other hours still to load start over too, in chains over their consecutive runs. Returns the chains left with
-     * nothing to load.
+     * its other hours still to load start over too, in chains over their consecutive runs. [answering]'s next page goes
+     * on from its answer's [next]. Returns the chains left with nothing to load.
      */
-    private fun restartOtherGap(gap: Long): Set<Chain> {
+    private fun restartOtherGap(gap: Long, answering: Chain, next: HistoryTracksCursor?): Set<Chain> {
         val emptied = HashSet<Chain>()
         for (chain in chains.toList()) {
             val stale = chain.progress.filterValues { !it.isComplete && it.maxGapMs != null && it.maxGapMs != gap }.keys.sorted()
@@ -920,7 +925,12 @@ class AircraftSource internal constructor(
                 chains += Chain(chain.ids, from, to, chain.refresh, progress, chain.narrow).also { it.failed = chain.failed }
             }
             stale.forEach { hour -> restart(hour, hour + HOUR_MS) }
-            val continuesIn = (chain.operation?.page as? HistoryTracksOperation.Page.ByAircraft)?.request?.cursor?.hour
+            // Its answer brought the hours after the sent cursor's hour from their first page, they fold from it
+            val continuesIn = if (chain === answering) {
+                next?.hour
+            } else {
+                (chain.operation?.page as? HistoryTracksOperation.Page.ByAircraft)?.request?.cursor?.hour
+            }
             if (continuesIn != null && continuesIn in stale) {
                 val rest = chain.progress.filterValues { !it.isComplete }.keys.sorted()
                 var start: Long? = null

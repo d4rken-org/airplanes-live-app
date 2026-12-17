@@ -21,6 +21,7 @@ import io.kotest.matchers.shouldNotBe
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -80,6 +81,27 @@ class MapFramesSourceTest : BaseTest() {
         cursor: Long = h5 + 10 * MINUTE,
         returnTo: MapFrames.ReturnTarget = MapFrames.ReturnTarget.Live,
     ) = publish(zone, WINDOW.from, WINDOW.until, cursor, source.snapshot(null), returnTo, source)
+
+    private fun areaSource(identity: WatchServerIdentity, current: Flow<WatchServerIdentity?>): WatchAreaSource {
+        val areaAccess = mockk<AccessRepo>().also {
+            every { it.state } returns MutableStateFlow(mockk<AccessState>().also { s -> every { s.offersHistoryAreaTracks } returns true })
+        }
+        val sessionManager = mockk<SessionManager>().also {
+            every { it.state } returns MutableStateFlow<SessionState>(SessionState.Active("installation-1"))
+        }
+        return WatchAreaSource(
+            identity = identity,
+            zone = zone,
+            window = WINDOW,
+            repo = server.repo,
+            store = store,
+            accessRepo = areaAccess,
+            sessionManager = sessionManager,
+            serverClock = clock,
+            watchChanged = {},
+            currentIdentity = current,
+        )
+    }
 
     @Test
     fun `a source loads only while the frames are collected and keeps what it loaded`() = runTest {
@@ -277,26 +299,9 @@ class MapFramesSourceTest : BaseTest() {
         var lookupPending = false
         // The watch as the database holds it, its lookup still running while pending
         val current = flow<WatchServerIdentity?> { if (lookupPending) awaitCancellation() else emit(identity) }
-        val areaAccess = mockk<AccessRepo>().also {
-            every { it.state } returns MutableStateFlow(mockk<AccessState>().also { s -> every { s.offersHistoryAreaTracks } returns true })
-        }
-        val sessionManager = mockk<SessionManager>().also {
-            every { it.state } returns MutableStateFlow<SessionState>(SessionState.Active("installation-1"))
-        }
         server.fly("AAAAAA", h5 + 10 * MINUTE)
         val mapFrames = mapFrames()
-        val source = WatchAreaSource(
-            identity = identity,
-            zone = zone,
-            window = WINDOW,
-            repo = server.repo,
-            store = store,
-            accessRepo = areaAccess,
-            sessionManager = sessionManager,
-            serverClock = clock,
-            watchChanged = {},
-            currentIdentity = current,
-        )
+        val source = areaSource(identity, current)
         val replay = mapFrames.publish(zone, WINDOW.from, WINDOW.until, h5 + 10 * MINUTE, source.snapshot(null), source = source)
         val watching = backgroundScope.launch { mapFrames.frames.collect { } }
         runCurrent()
@@ -311,6 +316,39 @@ class MapFramesSourceTest : BaseTest() {
         runCurrent()
 
         sent.shouldNotBeEmpty()
+        sent.forEach { frame ->
+            frame.replay!!.tracks.keys.shouldBeEmpty()
+            frame.replay!!.planes.shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `an opening over an area session collected again draws nothing of the watch until the watch is confirmed again`() = runTest {
+        val identity = WatchServerIdentity("local-1", "w-9", revision = 4, installationId = "installation-1")
+        var lookupPending = false
+        val current = flow<WatchServerIdentity?> { if (lookupPending) awaitCancellation() else emit(identity) }
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        val mapFrames = mapFrames()
+        val source = areaSource(identity, current)
+        mapFrames.publish(zone, WINDOW.from, WINDOW.until, h5 + 10 * MINUTE, source.snapshot(null), source = source)
+        val drawn = mutableListOf<MapAircraftProvider.Frame>()
+        val watching = backgroundScope.launch { mapFrames.frames.collect { drawn.add(it) } }
+        runCurrent()
+        drawn.last().replay!!.tracks.keys shouldBe setOf("AAAAAA")
+        // E.g. Full flight of one of its aircraft opening over it
+        val hold = mapFrames.hold { awaitCancellation() }
+        runCurrent()
+        watching.cancel()
+        runCurrent()
+
+        lookupPending = true
+        val sent = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
+        runCurrent()
+        withClue("frames while the opening holds the map") { sent.shouldBeEmpty() }
+
+        mapFrames.release(hold)
+        runCurrent()
         sent.forEach { frame ->
             frame.replay!!.tracks.keys.shouldBeEmpty()
             frame.replay!!.planes.shouldBeEmpty()

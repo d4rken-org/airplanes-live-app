@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -195,9 +196,19 @@ class MapFrames(
     private var openedReplay: Replay? = null
     @Volatile private var resume = false
 
+    // Under lock: the frame [frames] sent last and what made it, LIVE or a Replay, see [restorable]
+    private var drawn: MapAircraftProvider.Frame? = null
+    private var drawnBy: Any? = null
+
+    /** One collection of [frames], whether it was sent a frame; under lock. */
+    private class FramesCollection {
+        var sent = false
+    }
+
     private fun show(replay: Replay?) {
         _replay.value = replay
         if (replay !== openedReplay) openedReplay = null
+        if (drawnBy is Replay && drawnBy !== replay) forgetDrawn()
         val opening = hold?.takeIf { it.hasWork }
         // An opening's work runs only while the frames come from its hold, also over a session shown
         shown.value = opening ?: replay ?: hold ?: LIVE
@@ -471,25 +482,69 @@ class MapFrames(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val frames: Flow<MapAircraftProvider.Frame> = shown.flatMapLatest { shown ->
-        when (shown) {
-            is Replay -> {
-                resume = true
-                replayFrames(shown, producers.incrementAndGet())
-            }
+    val frames: Flow<MapAircraftProvider.Frame> = flow {
+        val collection = FramesCollection()
+        try {
+            emitAll(
+                shown.flatMapLatest { shown ->
+                    when (shown) {
+                        is Replay -> {
+                            resume = true
+                            replayFrames(shown, producers.incrementAndGet()).onEach { noteSent(it, shown, collection) }
+                        }
 
-            // The frame drawn last stays, the opening loads as long as the frames are collected
-            is Hold<*> -> flow<MapAircraftProvider.Frame> { shown.runWork() }
-            else -> {
-                val producer = producers.incrementAndGet()
-                flow {
-                    // Before the provider starts collecting, so its first frame is already the fresh start
-                    if (resume) provider.prepareResume()
-                    resume = false
-                    emitAll(provider.frames.map { it.copy(producer = producer) })
+                        // The frame drawn last stays, also for a view made again meanwhile, e.g. on a rotation. The
+                        // opening loads as long as the frames are collected
+                        is Hold<*> -> flow<MapAircraftProvider.Frame> {
+                            restorable(shown, collection)?.let { emit(it) }
+                            shown.runWork()
+                        }
+
+                        else -> {
+                            val producer = producers.incrementAndGet()
+                            flow {
+                                // Before the provider starts collecting, so its first frame is already the fresh start
+                                if (resume) provider.prepareResume()
+                                resume = false
+                                emitAll(provider.frames.map { it.copy(producer = producer) }.onEach { noteSent(it, LIVE, collection) })
+                            }
+                        }
+                    }
                 }
-            }
+            )
+        } finally {
+            // Once no view shows the map, a hold taken later had nothing drawn to keep
+            synchronized(lock) { if (hold == null) forgetDrawn() }
         }
+    }
+
+    private fun noteSent(frame: MapAircraftProvider.Frame, by: Any, collection: FramesCollection) = synchronized(lock) {
+        collection.sent = true
+        // A session's frame sent after it stopped being shown is never restored
+        if (by is Replay && by !== _replay.value) {
+            forgetDrawn()
+        } else {
+            drawn = frame
+            drawnBy = by
+        }
+    }
+
+    /** Under lock. */
+    private fun forgetDrawn() {
+        drawn = null
+        drawnBy = null
+    }
+
+    /**
+     * The frame drawn before [hold], for a collection that has no frame yet, when it came from what the hold keeps
+     * behind it. Never one of a source that checks again before it draws: what it drew may no longer be its to show.
+     */
+    private fun restorable(hold: Hold<*>, collection: FramesCollection): MapAircraftProvider.Frame? = synchronized(lock) {
+        if (collection.sent || this.hold !== hold) return@synchronized null
+        val behind: Any = _replay.value ?: LIVE
+        if (drawnBy !== behind) return@synchronized null
+        if ((behind as? Replay)?.source?.revalidatesBeforeDrawing == true) return@synchronized null
+        drawn?.also { collection.sent = true }
     }
 
     private fun replayFrames(replay: Replay, producer: Long): Flow<MapAircraftProvider.Frame> = channelFlow {

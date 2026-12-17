@@ -6,7 +6,9 @@ import eu.darken.apl.server.api.TrailPoint
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldNotBeNull
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.coEvery
@@ -58,13 +60,19 @@ class MapFramesTest : BaseTest() {
         tracks = null, viewport = null, onScreen = emptyList(), shownCount = 0, capped = false, totalMatching = null,
     )
 
-    private fun TestScope.frames(): MapFrames {
+    private fun plane(hex: String) = MapPlane(
+        hex = hex, latitude = 50.0, longitude = 8.0, trackDegrees = 90f, altitudeFt = 35_000, groundSpeedKnots = 450,
+        onGround = false, callsign = null, squawk = null, aircraftType = null, category = null, military = false,
+        opacity = 1f,
+    )
+
+    private fun TestScope.frames(next: () -> MapAircraftProvider.Frame = { live() }): MapFrames {
         every { provider.frames } returns flow {
             liveCollections++
             liveActive++
             try {
                 while (true) {
-                    emit(live())
+                    emit(next())
                     delay(100)
                 }
             } finally {
@@ -958,6 +966,147 @@ class MapFramesTest : BaseTest() {
         settle()
 
         waiting.await().exceptionOrNull().shouldBeInstanceOf<CancellationException>()
+    }
+
+    @Test
+    fun `a view made again while an opening holds the live map gets the frame from before, without live frames`() = runTest {
+        val traffic = listOf(plane("3C65A3"), plane("4B1805"))
+        val mapFrames = frames {
+            live().copy(traffic = traffic, trafficVersion = 7, selectedHex = "3C65A3", selected = traffic.first())
+        }
+        // As the view model shares them
+        val shared = mapFrames.frames.shareIn(backgroundScope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
+        val before = mutableListOf<MapAircraftProvider.Frame>()
+        val view = backgroundScope.launch { shared.collect { before += it } }
+        settle()
+        val shownBefore = before.last()
+        var runs = 0
+        val loaded = CompletableDeferred<String>()
+        val hold = mapFrames.hold {
+            runs++
+            loaded.await()
+        }
+        val result = async { hold.await() }
+        settle()
+        runs shouldBe 1
+
+        // E.g. a rotation: the view stops collecting and its new one starts
+        view.cancel()
+        settle()
+        val collections = liveCollections
+        val after = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { shared.collect { after += it } }
+        settle(1_000)
+
+        withClue("the first frame of the new view") { after.firstOrNull() shouldBe shownBefore }
+        after.first().producer shouldBe shownBefore.producer
+        after.size shouldBe 1
+        liveCollections shouldBe collections
+        liveActive shouldBe 0
+        // The opening goes on in the new collection
+        runs shouldBe 2
+        loaded.complete("opened")
+        settle()
+        result.await() shouldBe "opened"
+
+        mapFrames.release(hold)
+        settle()
+        liveActive shouldBe 1
+        liveCollections shouldBe collections + 1
+        (after.last().producer != shownBefore.producer) shouldBe true
+        verify(exactly = 0) { provider.prepareResume() }
+    }
+
+    @Test
+    fun `a view made again during a hold taken right after a history closed gets nothing of that history`() = runTest {
+        val mapFrames = frames()
+        mapFrames.open("3C65A3", track, zone)!!
+        val view = backgroundScope.launch { mapFrames.frames.collect { } }
+        settle()
+
+        // Held before any live frame came
+        mapFrames.close()
+        val hold = mapFrames.hold { awaitCancellation() }
+        settle()
+        view.cancel()
+        settle()
+        val after = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { after += it } }
+        settle(1_000)
+
+        after.shouldBeEmpty()
+        mapFrames.release(hold)
+        settle()
+        after.first().replay shouldBe null
+    }
+
+    @Test
+    fun `a view made again after one hold replaced another gets the frame from before the first`() = runTest {
+        val mapFrames = frames()
+        val before = mutableListOf<MapAircraftProvider.Frame>()
+        val view = backgroundScope.launch { mapFrames.frames.collect { before += it } }
+        settle()
+        val shownBefore = before.single()
+        mapFrames.hold { awaitCancellation() }
+        settle()
+        mapFrames.hold { awaitCancellation() }
+        settle()
+        // Replacing the hold sends the view nothing again
+        before shouldBe listOf(shownBefore)
+
+        view.cancel()
+        settle()
+        val after = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { after += it } }
+        settle(1_000)
+
+        after shouldBe listOf(shownBefore)
+    }
+
+    @Test
+    fun `a view made again during a hold taken after the map was left gets no frame from before`() = runTest {
+        val mapFrames = frames()
+        val before = mutableListOf<MapAircraftProvider.Frame>()
+        val view = backgroundScope.launch { mapFrames.frames.collect { before += it } }
+        settle()
+        before.shouldNotBeEmpty()
+
+        // The map was left, no hold
+        view.cancel()
+        settle()
+        liveActive shouldBe 0
+
+        // An opening started elsewhere, then the map is shown again
+        val hold = mapFrames.hold { awaitCancellation() }
+        settle()
+        val collections = liveCollections
+        val after = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { after += it } }
+        settle(1_000)
+
+        withClue("frames the new view got while the hold was in place") { after.shouldBeEmpty() }
+        liveCollections shouldBe collections
+
+        mapFrames.release(hold)
+        settle()
+        liveActive shouldBe 1
+        after.shouldNotBeEmpty()
+    }
+
+    @Test
+    fun `a live frame sent while a hold is being taken is not sent again to the same view`() = runTest {
+        var count = 0L
+        val mapFrames = frames { live().copy(trafficVersion = ++count) }
+        val received = mutableListOf<Pair<Long, Boolean>>()
+        backgroundScope.launch { mapFrames.frames.collect { received += it.trafficVersion to mapFrames.opening.value } }
+        runCurrent()
+        // The next live frame is due, the hold comes before the frames switch to it
+        advanceTimeBy(100)
+        mapFrames.hold { awaitCancellation() }
+        runCurrent()
+        settle(1_000)
+
+        withClue("the second frame came after the hold was taken") { received shouldBe listOf(1L to false, 2L to true) }
     }
 
     @Test

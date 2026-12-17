@@ -13,11 +13,16 @@ import eu.darken.apl.server.api.HistoryTrackAircraft
 import eu.darken.apl.server.api.HistoryTrackHour
 import eu.darken.apl.server.api.HistoryTrackSegment
 import eu.darken.apl.server.api.HistoryTracksCursor
+import eu.darken.apl.server.api.HistoryTracksRequest
+import eu.darken.apl.server.api.ServerApiException
+import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.TrailPoint
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.longs.shouldBeGreaterThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -53,10 +58,10 @@ class AircraftSourceTest : BaseTest() {
     private val access = MutableStateFlow<AccessState?>(offering(true))
     private val accessRepo = mockk<AccessRepo>().also { every { it.state } returns access }
 
-    private fun offering(offered: Boolean) = mockk<AccessState>().also {
+    private fun offering(offered: Boolean, resetsAt: Long = 1_794_787_200_000L) = mockk<AccessState>().also {
         every { it.offersHistoryTracks } returns offered
         every { it.offersHistoryAreaTracks } returns offered
-        every { it.resetsAt } returns Instant.ofEpochMilli(1_794_787_200_000L)
+        every { it.resetsAt } returns Instant.ofEpochMilli(resetsAt)
         every { it.tier } returns AccessState.Tier.FREE
         every { it.allowanceScope } returns "principal"
     }
@@ -684,6 +689,57 @@ class AircraftSourceTest : BaseTest() {
     }
 
     @Test
+    fun `a provisional hour's reload refused for an allowance no longer in force reports neither the limit nor a failed reload`() = runTest {
+        val h5 = TODAY + 5 * HOUR
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.provisional += h5
+        fun isReload(request: HistoryTracksRequest) = request.from == h5 && request.until == h5 + HOUR && request.cursor == null
+        var reloads = 0
+        server.script = { request ->
+            if (isReload(request)) {
+                // The first reload went out under the allowance that rolled over since
+                if (++reloads == 1) throw ServerApiException(code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED, status = 429)
+                server.response(listOf(server.hour(h5, request.aircraftIds, final = true)))
+            } else {
+                null
+            }
+        }
+        val source = source(listOf("AAAAAA"))
+        val (_, replay) = session(source, cursor = h5 + 10 * MINUTE)
+        fun failed(): Boolean {
+            val snapshot = replay.snapshot.value
+            return ReplayCoverage.of(snapshot.tracks.values, snapshot.load, ReplayDay.of(replay.state.value.day, zone)).failed
+        }
+        replay.load(h5) shouldBe HourState.LOADED
+        val problems = mutableListOf<ReplaySource.Problem>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { source.problem.collect { problems += it } }
+
+        // The reload is out when the allowance rolls over, then its refusal arrives
+        server.gated = true
+        advanceTimeBy(ReplaySource.PROVISIONAL_REFRESH_MS + 1)
+        runCurrent()
+        server.requests.count { isReload(it) } shouldBe 1
+        access.value = offering(true, resetsAt = 1_794_787_200_000L + DAY)
+        runCurrent()
+        server.permit()
+        runCurrent()
+
+        // Asked again under the new allowance, nothing failed while that answer is still held back
+        server.requests.count { isReload(it) } shouldBe 2
+        replay.snapshot.value.load.refreshFailed.shouldBeEmpty()
+        failed() shouldBe false
+
+        server.open()
+        runCurrent()
+
+        problems shouldNotContain ReplaySource.Problem.ALLOWANCE_EXHAUSTED
+        source.problem.value shouldBe ReplaySource.Problem.NONE
+        replay.load(h5) shouldBe HourState.LOADED
+        failed() shouldBe false
+        store.aircraftHour("AAAAAA", h5)!!.isFinal shouldBe true
+    }
+
+    @Test
     fun `the selection's failed reload of a provisional hour is still reported once a pin's failed first load of it succeeds`() = runTest {
         val h5 = TODAY + 5 * HOUR
         val h7 = h5 + 2 * HOUR
@@ -774,6 +830,215 @@ class AircraftSourceTest : BaseTest() {
         replay.load(h6) shouldBe HourState.LOADED
         // h5 loads on its fresh chain, nothing pages through it on the old one for h6
         server.requests.drop(before).filter { it.until == h7 && it.cursor?.hour == h5 }.shouldBeEmpty()
+    }
+
+    @Test
+    fun `after a gap change the hour the changing answer brought from its first page is not loaded again`() = runTest {
+        val h5 = TODAY + 5 * HOUR
+        val h6 = h5 + HOUR
+        val h7 = h5 + 2 * HOUR
+        val continuation = HistoryTracksCursor(h5, "aaaaaa")
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.fly("AAAAAA", h6 + 10 * MINUTE)
+        server.fly("BBBBBB", h5 + 20 * MINUTE)
+        server.fly("BBBBBB", h6 + 20 * MINUTE)
+        var pages = 0
+        server.script = { request ->
+            // A chain paging on without end fails instead of hanging the test
+            if (++pages > 30) throw IOException("paging without end")
+            when {
+                // The chain over h5 and h6 starts with a 300 s gap and stops inside h5
+                request.from == h5 && request.until == h7 && request.cursor == null -> server.response(
+                    listOf(server.hour(h5, request.aircraftIds, through = "aaaaaa")),
+                    next = continuation,
+                ).copy(maxGapMs = 300_000L)
+
+                // h5 loaded again from its first page
+                request.from == h5 && request.cursor == null -> server.response(
+                    listOf(server.hour(h5, request.aircraftIds, latitude = 51.0)),
+                ).copy(maxGapMs = 900_000L)
+
+                // Finishes h5 and brings all of h6 with 900 s
+                request.cursor == continuation -> server.response(
+                    listOf(server.hour(h5, request.aircraftIds, after = "aaaaaa"), server.hour(h6, request.aircraftIds)),
+                ).copy(maxGapMs = 900_000L)
+
+                else -> server.answer(request).copy(maxGapMs = 900_000L)
+            }
+        }
+        val source = source(listOf("AAAAAA", "BBBBBB"))
+        val (_, replay) = session(source, cursor = h5 + 10 * MINUTE)
+
+        val changing = server.requests.indexOfFirst { it.cursor == continuation }
+        changing shouldNotBe -1
+        val later = server.requests.drop(changing + 1)
+        later.filter { it.from <= h6 && h6 < it.until }.shouldBeEmpty()
+        later.count { it.from == h5 && it.cursor == null } shouldBe 1
+        replay.load(h5) shouldBe HourState.LOADED
+        replay.load(h6) shouldBe HourState.LOADED
+        replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA", "BBBBBB")
+        replay.snapshot.value.tracks.values.forEach { it.track.maxGapMs shouldBe 900_000L }
+        // h5 drawn from its reload, not from the first page laid out with 300 s
+        replay.snapshot.value.planesAt(h5 + 10 * MINUTE).single { it.hex == "AAAAAA" }.latitude shouldBe 51.0
+        replay.snapshot.value.planesAt(h6 + 20 * MINUTE).single { it.hex == "BBBBBB" }.latitude shouldBe 50.0
+    }
+
+    @Test
+    fun `after a gap change the chain goes on inside the hour the changing answer stopped in`() = runTest {
+        val h5 = TODAY + 5 * HOUR
+        val h6 = h5 + HOUR
+        val h7 = h5 + 2 * HOUR
+        val continuation = HistoryTracksCursor(h5, "aaaaaa")
+        val stopped = HistoryTracksCursor(h6, "aaaaaa")
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.fly("AAAAAA", h6 + 10 * MINUTE)
+        server.fly("BBBBBB", h5 + 20 * MINUTE)
+        server.fly("BBBBBB", h6 + 20 * MINUTE)
+        var pages = 0
+        server.script = { request ->
+            // A chain paging on without end fails instead of hanging the test
+            if (++pages > 30) throw IOException("paging without end")
+            when {
+                // The chain over h5 and h6 starts with a 300 s gap and stops inside h5
+                request.from == h5 && request.until == h7 && request.cursor == null -> server.response(
+                    listOf(server.hour(h5, request.aircraftIds, through = "aaaaaa")),
+                    next = continuation,
+                ).copy(maxGapMs = 300_000L)
+
+                // Finishes h5 with 900 s and stops inside h6
+                request.cursor == continuation -> server.response(
+                    listOf(
+                        server.hour(h5, request.aircraftIds, after = "aaaaaa"),
+                        server.hour(h6, request.aircraftIds, through = "aaaaaa"),
+                    ),
+                    next = stopped,
+                ).copy(maxGapMs = 900_000L)
+
+                request.cursor == stopped -> server.response(
+                    listOf(server.hour(h6, request.aircraftIds, after = "aaaaaa")),
+                ).copy(maxGapMs = 900_000L)
+
+                else -> server.answer(request).copy(maxGapMs = 900_000L)
+            }
+        }
+        val source = source(listOf("AAAAAA", "BBBBBB"))
+        val (_, replay) = session(source, cursor = h5 + 10 * MINUTE)
+
+        server.requests.filter { it.cursor == stopped }.map { it.from to it.until } shouldBe listOf(h5 to h7)
+        // h5 alone loads again from its first page, h6 nowhere else
+        server.requests.filter { it.cursor == null && it.from <= h6 && h6 < it.until }.map { it.from to it.until } shouldBe
+            listOf(h5 to h7)
+        server.requests.filter { it.from == h5 && it.until == h6 && it.cursor == null }.size shouldBe 1
+        replay.load(h5) shouldBe HourState.LOADED
+        replay.load(h6) shouldBe HourState.LOADED
+        replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA", "BBBBBB")
+        // Drawn from the pages, not an hour given up as unavailable
+        listOf(h5 + 10 * MINUTE to "AAAAAA", h5 + 20 * MINUTE to "BBBBBB", h6 + 10 * MINUTE to "AAAAAA", h6 + 20 * MINUTE to "BBBBBB")
+            .forEach { (time, hex) -> replay.snapshot.value.planesAt(time).map { it.hex } shouldContain hex }
+    }
+
+    @Test
+    fun `after a gap change the chain goes on at the start of the hour the changing answer stopped before`() = runTest {
+        val h5 = TODAY + 5 * HOUR
+        val h6 = h5 + HOUR
+        val h7 = h5 + 2 * HOUR
+        val continuation = HistoryTracksCursor(h5, "aaaaaa")
+        val stopped = HistoryTracksCursor(h6, null)
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.fly("AAAAAA", h6 + 10 * MINUTE)
+        server.fly("BBBBBB", h5 + 20 * MINUTE)
+        server.fly("BBBBBB", h6 + 20 * MINUTE)
+        var pages = 0
+        server.script = { request ->
+            // A chain paging on without end fails instead of hanging the test
+            if (++pages > 30) throw IOException("paging without end")
+            when {
+                // The chain over h5 and h6 starts with a 300 s gap and stops inside h5
+                request.from == h5 && request.until == h7 && request.cursor == null -> server.response(
+                    listOf(server.hour(h5, request.aircraftIds, through = "aaaaaa")),
+                    next = continuation,
+                ).copy(maxGapMs = 300_000L)
+
+                // Finishes h5 with 900 s and stops before h6's first aircraft
+                request.cursor == continuation -> server.response(
+                    listOf(server.hour(h5, request.aircraftIds, after = "aaaaaa"), server.hour(h6, emptyList())),
+                    next = stopped,
+                ).copy(maxGapMs = 900_000L)
+
+                request.cursor == stopped -> server.response(
+                    listOf(server.hour(h6, request.aircraftIds)),
+                ).copy(maxGapMs = 900_000L)
+
+                else -> server.answer(request).copy(maxGapMs = 900_000L)
+            }
+        }
+        val source = source(listOf("AAAAAA", "BBBBBB"))
+        val (_, replay) = session(source, cursor = h5 + 10 * MINUTE)
+
+        server.requests.filter { it.cursor == stopped }.map { it.from to it.until } shouldBe listOf(h5 to h7)
+        server.requests.filter { it.cursor == null && it.from <= h6 && h6 < it.until }.map { it.from to it.until } shouldBe
+            listOf(h5 to h7)
+        replay.load(h6) shouldBe HourState.LOADED
+        listOf(h6 + 10 * MINUTE to "AAAAAA", h6 + 20 * MINUTE to "BBBBBB")
+            .forEach { (time, hex) -> replay.snapshot.value.planesAt(time).map { it.hex } shouldContain hex }
+    }
+
+    @Test
+    fun `after a gap change following two idle answers the chain still goes on at the start of the hour the changing answer stopped before`() = runTest {
+        val h5 = TODAY + 5 * HOUR
+        val h6 = h5 + HOUR
+        val h7 = h5 + 2 * HOUR
+        val continuation = HistoryTracksCursor(h5, "aaaaaa")
+        val stopped = HistoryTracksCursor(h6, null)
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.fly("AAAAAA", h6 + 10 * MINUTE)
+        server.fly("BBBBBB", h5 + 20 * MINUTE)
+        server.fly("BBBBBB", h6 + 20 * MINUTE)
+        var pages = 0
+        var continuations = 0
+        server.script = { request ->
+            // A chain paging on without end fails instead of hanging the test
+            if (++pages > 30) throw IOException("paging without end")
+            when {
+                // The chain over h5 and h6 starts with a 300 s gap and stops inside h5
+                request.from == h5 && request.until == h7 && request.cursor == null -> server.response(
+                    listOf(server.hour(h5, request.aircraftIds, through = "aaaaaa")),
+                    next = continuation,
+                ).copy(maxGapMs = 300_000L)
+
+                request.cursor == continuation -> if (++continuations <= 2) {
+                    // Sends its incoming position back, still with 300 s: moves no hour on
+                    server.response(listOf(server.hour(h5, emptyList())), next = continuation).copy(maxGapMs = 300_000L)
+                } else {
+                    // Finishes h5 with 900 s and stops before h6's first aircraft
+                    server.response(
+                        listOf(server.hour(h5, request.aircraftIds, after = "aaaaaa"), server.hour(h6, emptyList())),
+                        next = stopped,
+                    ).copy(maxGapMs = 900_000L)
+                }
+
+                request.cursor == stopped -> server.response(
+                    listOf(server.hour(h6, request.aircraftIds)),
+                ).copy(maxGapMs = 900_000L)
+
+                else -> server.answer(request).copy(maxGapMs = 900_000L)
+            }
+        }
+        val source = source(listOf("AAAAAA", "BBBBBB"))
+        val (_, replay) = session(source, cursor = h5 + 10 * MINUTE)
+
+        // Two idle answers, then the gap-changing one
+        server.requests.filter { it.cursor == continuation }.map { it.from to it.until } shouldBe List(3) { h5 to h7 }
+        continuations shouldBe 3
+
+        assertSoftly {
+            withClue("h6 continuation sent over h5..h7") {
+                server.requests.filter { it.cursor == stopped }.map { it.from to it.until } shouldBe listOf(h5 to h7)
+            }
+            withClue("h6 state without retry") { replay.load(h6) shouldBe HourState.LOADED }
+            listOf(h6 + 10 * MINUTE to "AAAAAA", h6 + 20 * MINUTE to "BBBBBB")
+                .forEach { (time, hex) -> replay.snapshot.value.planesAt(time).map { it.hex } shouldContain hex }
+        }
     }
 
     private fun MapFrames.Replay.requested(hour: Long) = snapshot.value.requested?.states?.get(hour)

@@ -29,6 +29,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -69,6 +71,9 @@ interface ReplaySource {
 
     suspend fun run(frames: MapFrames, replay: MapFrames.Replay)
 
+    /** [run] hides what it holds until it checked again that it may draw it, so no frame drawn before is shown again. */
+    val revalidatesBeforeDrawing: Boolean get() = false
+
     companion object {
         /** How old a provisional hour gets before it is loaded again while the cursor is in it. */
         const val PROVISIONAL_REFRESH_MS = 60_000L
@@ -101,7 +106,10 @@ abstract class PagedReplaySource internal constructor(
     private val access: StateFlow<AccessState?>,
 ) : ReplaySource {
 
-    /** The allowance in force now, what a page goes out under, see [noteFailure]. */
+    /**
+     * The allowance in force now, what a page goes out under unless its [HistoryTracksOperation.sentUnder] says
+     * another, see [noteFailure].
+     */
     protected val accessNow: AccessState?
         get() = access.value
 
@@ -135,8 +143,11 @@ abstract class PagedReplaySource internal constructor(
     /** Under [lock]: a problem holds all loading. */
     protected val held: Boolean get() = stopped
 
-    /** The allowance that ran out while it holds loading, see [renews]. */
-    private class Exhaustion(val under: AccessState?)
+    /**
+     * The allowance that ran out while it holds loading: when its period [ends], null for unknown, and what the page
+     * went out [under], see [renews].
+     */
+    private class Exhaustion(val ends: Instant?, val under: AccessState?)
 
     @Volatile
     private var exhaustion: Exhaustion? = null
@@ -307,15 +318,37 @@ abstract class PagedReplaySource internal constructor(
         onRetry()
     }
 
+    /** Whether [state] is another allowance than the one that ran out, see [renews]. Read without [lock] too. */
+    private fun renews(state: AccessState?): Boolean = exhaustion?.let { renews(it, state) } == true
+
     /**
-     * Whether [state] is another allowance than the one that ran out: a later period, or another tier or scope, as the
-     * live map's viewing decides it. Read without [lock] too.
+     * Whether [state] is another allowance than [exhausted]: a later period, or another tier or scope, as the live
+     * map's viewing decides it.
      */
-    private fun renews(state: AccessState?): Boolean {
-        val exhausted = exhaustion ?: return false
+    private fun renews(exhausted: Exhaustion, state: AccessState?): Boolean {
         if (state == null) return false
-        val before = exhausted.under ?: return true
-        return state.resetsAt.isAfter(before.resetsAt) || state.allowanceScope != before.allowanceScope || state.tier != before.tier
+        val ends = exhausted.ends ?: return true
+        val before = exhausted.under
+        return state.resetsAt.isAfter(ends.plus(PERIOD_TOLERANCE)) ||
+            before != null && (state.allowanceScope != before.allowanceScope || state.tier != before.tier)
+    }
+
+    /**
+     * The allowance [error] says ran out. The retry hint of a daily limit refusal is the time until its reset, a UTC
+     * midnight; a hint that ends elsewhere is not taken for the period's end.
+     */
+    private fun exhaustionOf(error: Exception, sentUnder: AccessState?): Exhaustion {
+        val hinted = (error as? ServerApiException)?.retryAfterSeconds
+            ?.takeIf { it in 1..MAX_PERIOD.seconds }
+            ?.let { serverClock.now().plusSeconds(it) }
+            ?.takeIf { isNearMidnight(it) }
+        return Exhaustion(hinted ?: sentUnder?.resetsAt, sentUnder)
+    }
+
+    private fun isNearMidnight(time: Instant): Boolean {
+        val day = Duration.ofDays(1).toMillis()
+        val offset = Math.floorMod(time.toEpochMilli(), day)
+        return minOf(offset, day - offset) <= PERIOD_TOLERANCE.toMillis()
     }
 
     /** Under [lock]: holds all loading until [retry]. */
@@ -349,12 +382,19 @@ abstract class PagedReplaySource internal constructor(
     private fun holdsSession(error: Exception): Boolean = problemOf(error).let { it != null && it != ReplaySource.Problem.OUT_OF_RANGE }
 
     /**
-     * Under [lock]: what a failed page means for the session, holding loading for session-wide problems. [sentUnder] is
-     * [accessNow] from when the page went out: a used up allowance holds loading only until another one is in force,
-     * which may already be the case.
+     * Under [lock]: what a failed page means for the session, holding loading for session-wide problems. [markFailed]
+     * marks the page's hours failed. [sentUnder] is the access the page went out under: a used up allowance holds
+     * loading only until another one is in force. When that is the case already, nothing failed: the page's hours are
+     * asked for again under the allowance in force, without [markFailed].
      */
-    protected fun noteFailure(error: Exception, sentUnder: AccessState?) {
+    protected fun noteFailure(error: Exception, sentUnder: AccessState?, markFailed: () -> Unit) {
         val problem = problemOf(error)
+        val exhausted = if (problem == ReplaySource.Problem.ALLOWANCE_EXHAUSTED) exhaustionOf(error, sentUnder) else null
+        if (exhausted != null && renews(exhausted, access.value)) {
+            log(tag) { "A page refused for an allowance no longer in force goes out again" }
+            return
+        }
+        markFailed()
         if (problem == ReplaySource.Problem.WATCH_CHANGED && error is ServerApiException) onWatchChanged()
         when (problem) {
             null -> Unit
@@ -362,7 +402,7 @@ abstract class PagedReplaySource internal constructor(
             ReplaySource.Problem.ALLOWANCE_EXHAUSTED -> {
                 stop(problem)
                 // Retry can't help, the next allowance ends the hold by itself
-                exhaustion = Exhaustion(sentUnder)
+                exhaustion = exhausted
             }
 
             else -> stop(problem)
@@ -431,5 +471,13 @@ abstract class PagedReplaySource internal constructor(
         } else {
             withTimeoutOrNull((dueAt - serverClock.elapsed()).coerceAtLeast(1)) { change.first() }
         }
+    }
+
+    private companion object {
+        /** How far an allowance period's end may be off a UTC midnight, or a period's end from another one's. */
+        val PERIOD_TOLERANCE: Duration = Duration.ofHours(1)
+
+        /** About a day: a longer hint is no time until a daily reset. */
+        val MAX_PERIOD: Duration = Duration.ofHours(25)
     }
 }
