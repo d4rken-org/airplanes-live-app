@@ -568,7 +568,6 @@
     </plurals>
 
     <string name="common_show_on_map">Mostrar en el mapa</string>
-    <string name="common_show_in_search">Mostrar en búsqueda</string>
     <string name="watchlist_note_label">Nota</string>
     <string name="common_altitude_label">Altitud</string>
     <string name="common_speed_label">Velocidad</string>
@@ -788,6 +787,7 @@
     </plurals>
     <string name="map_history_loading">Cargando el historial</string>
     <string name="map_history_failed">No se pudo cargar el historial</string>
+    <string name="map_history_flight_changed">Este vuelo cambió o ya no está disponible</string>
     <string name="map_history_no_access">El historial forma parte de Pro</string>
     <string name="map_history_limit_reached">Límite diario de datos de aeronaves alcanzado</string>
     <string name="map_history_update_required">Actualiza la aplicación para ver el historial de aeronaves</string>
@@ -1440,6 +1440,40 @@
     <string name="server_status_problem_msg">Problema del servidor. La app sigue reintentando.</string>
     <string name="server_status_unreachable_msg">No se puede conectar con el servidor. La app sigue reintentando.</string>
     <string name="server_status_planned_msg_x">Mantenimiento del servidor previsto el %1$s de %2$s a %3$s. Durante ese tiempo no hay aeronaves en directo ni alertas.</string>
+    <string name="aircraft_flights_section_title">Vuelos recientes</string>
+    <string name="aircraft_flights_all_action">Todos los vuelos</string>
+    <string name="aircraft_flights_all_title">Todos los vuelos</string>
+    <string name="aircraft_flights_all_footer">Vuelos de los últimos 7 días</string>
+    <string name="aircraft_flights_pro_msg">Los vuelos anteriores forman parte de Pro.</string>
+    <string name="aircraft_flights_loading">Cargando vuelos…</string>
+    <string name="aircraft_flights_empty">Ningún vuelo en los últimos 7 días</string>
+    <string name="aircraft_flights_not_ready">Los vuelos de esta aeronave aún no están listos.</string>
+    <string name="aircraft_flights_failed">No se pudieron cargar los vuelos.</string>
+    <string name="aircraft_flights_retry_action">Reintentar</string>
+    <plurals name="aircraft_flights_locked_count_x">
+        <item quantity="one">%1$d vuelo en los últimos 7 días</item>
+        <item quantity="other">%1$d vuelos en los últimos 7 días</item>
+    </plurals>
+    <string name="aircraft_flights_no_callsign">Sin indicativo</string>
+    <string name="aircraft_flights_route_x_y">%1$s → %2$s</string>
+    <string name="aircraft_flights_near_x">cerca de %1$s</string>
+    <string name="aircraft_flights_unknown_airport">\?</string>
+    <string name="aircraft_flights_from_x">desde %1$s</string>
+    <string name="aircraft_flights_span_x_y">%1$s – %2$s</string>
+    <string name="aircraft_flights_plus_days_x_y">%1$s +%2$d</string>
+    <string name="aircraft_flights_flown_x_y">%1$s · %2$s</string>
+    <string name="aircraft_flights_seen_x_y">Visto %1$s · %2$s</string>
+    <string name="aircraft_flights_in_flight_since_x">En vuelo desde las %1$s</string>
+    <string name="aircraft_flights_in_flight_seen_since_x">En vuelo, visto desde las %1$s</string>
+    <string name="aircraft_flights_in_flight_censored">En vuelo · historial anterior no conservado</string>
+    <string name="aircraft_flights_censored_landed_x">Historial anterior no conservado · aterrizaje %1$s</string>
+    <string name="aircraft_flights_censored_seen_until_x">Historial anterior no conservado · visto hasta las %1$s</string>
+    <string name="aircraft_flights_today">Hoy</string>
+    <string name="aircraft_flights_yesterday">Ayer</string>
+    <string name="aircraft_flights_day_flown_x_y_z">%1$s %2$s · %3$s</string>
+    <string name="aircraft_flights_day_seen_x_y_z">%1$s, visto %2$s · %3$s</string>
+    <string name="aircraft_flights_day_censored_landed_x_y">%1$s, historial anterior no conservado · aterrizaje %2$s</string>
+    <string name="aircraft_flights_day_censored_seen_until_x_y">%1$s, historial anterior no conservado · visto hasta las %2$s</string>
     <string name="ar_allowance_used_up">Límite diario de datos de aeronaves alcanzado</string>
     <string name="ar_data_unavailable">Datos de aeronaves no disponibles</string>
     <string name="ar_radar_north_label">N</string>

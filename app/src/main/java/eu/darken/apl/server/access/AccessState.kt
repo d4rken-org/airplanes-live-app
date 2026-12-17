@@ -130,6 +130,17 @@ data class AccessState(
     val offersHistoryAreaTracks: Boolean
         get() = limits.historyReplay && hasHistoryAreaTracks
 
+    /** The server lists an aircraft's past flights, also for tiers it is not part of, see [offersHistoryLegs]. */
+    val hasHistoryLegs: Boolean
+        get() = OPERATION_HISTORY_LEGS in aircraftOperations
+
+    val offersHistoryLegs: Boolean
+        get() = limits.historyReplay && hasHistoryLegs
+
+    /** Counts an aircraft's past flights for every tier. */
+    val offersHistoryLegCount: Boolean
+        get() = OPERATION_HISTORY_LEG_COUNT in aircraftOperations
+
     val offersOverlays: Boolean
         get() = OPERATION_OVERLAYS in aircraftOperations
 
@@ -147,6 +158,8 @@ data class AccessState(
         const val OPERATION_HISTORY_AIRCRAFT = "history_aircraft"
         const val OPERATION_HISTORY_TRACKS = "history_tracks"
         const val OPERATION_HISTORY_AREA_TRACKS = "history_area_tracks"
+        const val OPERATION_HISTORY_LEGS = "history_legs"
+        const val OPERATION_HISTORY_LEG_COUNT = "history_leg_count"
         const val OPERATION_WATCHLIST = "watchlist"
         const val OPERATION_WATCHLIST_AIRCRAFT = "watchlist_aircraft"
         const val OPERATION_ROUTE = "route"

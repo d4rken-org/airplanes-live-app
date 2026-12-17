@@ -673,5 +673,141 @@ data class AirportSummaryDto(
         const val TYPE_LARGE = "large"
         const val TYPE_MEDIUM = "medium"
         const val TYPE_SMALL = "small"
+        const val TYPE_HELIPORT = "heliport"
+    }
+}
+
+/** [aircraftId] is six lowercase hex digits. */
+@Serializable
+data class HistoryLegsRequest(
+    val aircraftId: String,
+)
+
+/**
+ * [status] is [STATUS_READY] with [cutoff], [revision] and [legs], or [STATUS_NOT_READY] without them; not ready
+ * says nothing about whether the aircraft flew. Equal [revision]s mean equal [legs].
+ */
+@Serializable
+data class HistoryLegsResponse(
+    val serverTime: Long,
+    val aircraftId: String,
+    val status: String,
+    val cutoff: Long? = null,
+    val revision: String? = null,
+    /** Ascending by [HistoryLegDto.firstAt]. */
+    val legs: List<HistoryLegDto>? = null,
+    val usage: UsageUpdate,
+) {
+    companion object {
+        const val STATUS_READY = "ready"
+        const val STATUS_NOT_READY = "not_ready"
+    }
+}
+
+/**
+ * [key] only indexes the leg within one answer. [lifecycle] is [LIFECYCLE_ONGOING] (no [arrival] yet) or
+ * [LIFECYCLE_ENDED]. A [provisional] leg can still change.
+ */
+@Serializable
+data class HistoryLegDto(
+    val key: String,
+    val firstAt: Long,
+    val lastAt: Long,
+    val pointCount: Int,
+    val lifecycle: String,
+    /** [START_STREAM_START], [START_GROUND_STOP] or [START_GAP]. */
+    val startKind: String,
+    /** [END_GROUND_STOP], [END_GAP], [END_DISAPPEARANCE] or [END_OPEN]. */
+    val endKind: String,
+    val departure: HistoryLegEndDto,
+    val arrival: HistoryLegEndDto? = null,
+    /** Earlier history of this leg is not kept. */
+    val censoredStart: Boolean,
+    val unresolvedGaps: Int,
+    val longestUnresolvedGapMs: Long,
+    val touchAndGoes: Int,
+    val callsign: String? = null,
+    val callsignPoints: Int,
+    val callsignEligiblePoints: Int,
+    val provisional: Boolean,
+) {
+    companion object {
+        const val LIFECYCLE_ONGOING = "ongoing"
+        const val LIFECYCLE_ENDED = "ended"
+
+        const val START_STREAM_START = "stream_start"
+        const val START_GROUND_STOP = "ground_stop"
+        const val START_GAP = "gap"
+
+        const val END_GROUND_STOP = "ground_stop"
+        const val END_GAP = "gap"
+        const val END_DISAPPEARANCE = "disappearance"
+        const val END_OPEN = "open"
+    }
+}
+
+/**
+ * Only [EVIDENCE_GROUND_STOP] is an observed take-off or landing; [EVIDENCE_AIRBORNE_END] is inferred,
+ * [EVIDENCE_UNOBSERVED] unknown, whatever [airport] says.
+ */
+@Serializable
+data class HistoryLegEndDto(
+    val evidence: String,
+    val at: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val altitudeFeet: Double? = null,
+    val onGround: Boolean? = null,
+    val airport: HistoryLegAirportDto,
+) {
+    companion object {
+        const val EVIDENCE_GROUND_STOP = "ground_stop"
+        const val EVIDENCE_AIRBORNE_END = "airborne_end"
+        const val EVIDENCE_UNOBSERVED = "unobserved"
+    }
+}
+
+/**
+ * [airport] only with [MATCH_MATCHED]. [source] is [SOURCE_SCHEDULED], [SOURCE_ALL_AIRPORTS] or [SOURCE_HELIPORT],
+ * absent for [MATCH_CENSORED]. A heliport has no [AirportSummaryDto.timeZone] and its id is for display only.
+ */
+@Serializable
+data class HistoryLegAirportDto(
+    val match: String,
+    val source: String? = null,
+    val airport: AirportSummaryDto? = null,
+) {
+    companion object {
+        const val MATCH_MATCHED = "matched"
+        const val MATCH_AMBIGUOUS = "ambiguous"
+        const val MATCH_INSUFFICIENT_EVIDENCE = "insufficient_evidence"
+        const val MATCH_NO_CANDIDATE = "no_candidate"
+        const val MATCH_CENSORED = "censored"
+
+        const val SOURCE_SCHEDULED = "scheduled"
+        const val SOURCE_ALL_AIRPORTS = "all_airports"
+        const val SOURCE_HELIPORT = "heliport"
+    }
+}
+
+/** [aircraftId] is six lowercase hex digits. */
+@Serializable
+data class HistoryLegCountRequest(
+    val aircraftId: String,
+)
+
+/** [cutoff], [endedFlights] and [ongoing] only with [STATUS_READY]; not ready is unknown, not zero. */
+@Serializable
+data class HistoryLegCountResponse(
+    val serverTime: Long,
+    val aircraftId: String,
+    val status: String,
+    val cutoff: Long? = null,
+    val endedFlights: Int? = null,
+    val ongoing: Boolean? = null,
+) {
+    companion object {
+        const val STATUS_READY = "ready"
+        const val STATUS_NOT_READY = "not_ready"
     }
 }

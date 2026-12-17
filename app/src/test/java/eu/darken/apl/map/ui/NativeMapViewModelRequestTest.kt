@@ -9,6 +9,11 @@ import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.common.compose.preview.FakeAircraft
 import eu.darken.apl.common.datastore.DataStoreValue
 import eu.darken.apl.common.navigation.NavEvent
+import eu.darken.apl.legs.core.FlightLegsRepo
+import eu.darken.apl.legs.core.LegsResult
+import eu.darken.apl.legs.ui.DestinationAircraftFlights
+import eu.darken.apl.legs.ui.RecentFlightsLoader
+import eu.darken.apl.legs.ui.RecentFlightsUiState
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.AircraftKind
@@ -135,6 +140,17 @@ class NativeMapViewModelRequestTest : BaseTest() {
 
     private val upgradeRepo = mockk<UpgradeRepo>(relaxed = true)
     private val access = MutableStateFlow<AccessState?>(null)
+    private val legsRepo = mockk<FlightLegsRepo> {
+        every { cachedLegs(any()) } returns flowOf(null)
+        every { listRefused(any()) } returns flowOf(false)
+        coEvery { legs(any()) } returns LegsResult.Ready(
+            serverTime = 0L,
+            cutoff = 0L,
+            revision = "r1",
+            legs = emptyList(),
+            receivedAtElapsed = 0L,
+        )
+    }
 
     private fun createViewModel(dispatcherProvider: TestDispatcherProvider = TestDispatcherProvider()) = NativeMapViewModel(
         dispatcherProvider = dispatcherProvider,
@@ -174,6 +190,14 @@ class NativeMapViewModelRequestTest : BaseTest() {
         watchAreaSources = mockk(relaxed = true),
         requestCoordinator = mockk(relaxed = true),
         predictedPathRepo = mockk(relaxed = true),
+        recentFlightsLoaders = RecentFlightsLoader.Factory(
+            legsRepo,
+            mockk<AccessRepo> { every { state } returns access },
+            object : MonotonicClock {
+                override fun elapsed(): Long = 0L
+            },
+        ),
+        flightLegsRepo = mockk(relaxed = true),
         serverStatusTracker = mockk<ServerStatusTracker> {
             every { status } returns MutableStateFlow(ServerStatus.Ok)
         },
@@ -1077,5 +1101,91 @@ class NativeMapViewModelRequestTest : BaseTest() {
         verify { provider.setFilter(capture(filters)) }
         filters.size shouldBe before
         viewModel.state.value.shouldNotBeNull().toggles.shownLabelFields shouldBe MapLabelFields(registration = true, airline = true)
+    }
+
+    // Recent flights
+
+    private fun legsAccess(history: Boolean = false) = mockk<AccessState>(relaxed = true) {
+        every { hasHistoryLegs } returns true
+        every { offersHistoryLegs } returns true
+        every { hasAircraftHistory } returns history
+        every { offersAircraftHistory } returns history
+    }
+
+    @Test
+    fun `the expanded sheet of a selected aircraft asks for its flights once`() = followTest {
+        access.value = legsAccess()
+        val viewModel = followableViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.recentFlights.collect {} }
+        viewModel.init()
+        mapRequests.publish(MapOptions.focus("CCCCCC"))
+        coVerify(exactly = 0) { legsRepo.legs(any()) }
+
+        viewModel.onRecentFlightsVisible(true)
+
+        coVerify(exactly = 1) { legsRepo.legs(any()) }
+        coVerify(exactly = 1) { legsRepo.legs("CCCCCC") }
+        viewModel.recentFlights.value shouldBe RecentFlightsUiState.Empty
+    }
+
+    @Test
+    fun `an open history asks for no flights, closing it does`() = followTest {
+        withHistory("CCCCCC")
+        access.value = legsAccess(history = true)
+        val viewModel = requestedViewModel(MapOptions.focus("CCCCCC"), whileRunning = true)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.recentFlights.collect {} }
+        viewModel.openHistory()
+        viewModel.historyView.value.shouldNotBeNull()
+
+        viewModel.onRecentFlightsVisible(true)
+
+        coVerify(exactly = 0) { legsRepo.legs(any()) }
+
+        viewModel.closeHistory()
+
+        coVerify(exactly = 1) { legsRepo.legs("CCCCCC") }
+    }
+
+    @Test
+    fun `all flights opens the selected aircraft's flights, named by its registration first`() = followTest {
+        access.value = legsAccess()
+        val viewModel = followableViewModel()
+        val navEvents = navEventsOf(viewModel)
+        viewModel.init()
+        mapRequests.publish(MapOptions.focus("CCCCCC"))
+        answer("CCCCCC", live = true)
+        providerFrames.value = providerFrames.value.copy(
+            selectedDetails = FakeAircraft(hex = "CCCCCC", registration = "D-AIUA", callsign = "DLH4AB"),
+        )
+        viewModel.state.value.shouldNotBeNull().details.shouldNotBeNull().registration shouldBe "D-AIUA"
+
+        viewModel.openAllFlights()
+
+        navEvents shouldBe listOf(NavEvent.GoTo(DestinationAircraftFlights(hex = "CCCCCC", label = "D-AIUA")))
+    }
+
+    @Test
+    fun `all flights of an aircraft without registration is named by its callsign, without either by nothing`() = followTest {
+        access.value = legsAccess()
+        val viewModel = followableViewModel()
+        val navEvents = navEventsOf(viewModel)
+        viewModel.init()
+        mapRequests.publish(MapOptions.focus("CCCCCC"))
+        answer("CCCCCC", live = true)
+        providerFrames.value = providerFrames.value.copy(
+            selectedDetails = FakeAircraft(hex = "CCCCCC", registration = null, callsign = "DLH4AB"),
+        )
+
+        viewModel.openAllFlights()
+
+        providerFrames.value = providerFrames.value.copy(
+            selectedDetails = FakeAircraft(hex = "CCCCCC", registration = null, callsign = null),
+        )
+        viewModel.openAllFlights()
+
+        navEvents shouldBe listOf(
+            NavEvent.GoTo(DestinationAircraftFlights(hex = "CCCCCC", label = "DLH4AB")),
+            NavEvent.GoTo(DestinationAircraftFlights(hex = "CCCCCC", label = null)),
+        )
     }
 }

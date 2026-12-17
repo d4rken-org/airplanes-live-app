@@ -81,6 +81,18 @@ interface ServerApi {
         @Body request: HistoryAreaTracksRequest,
     ): HistoryTracksResponse
 
+    @POST("api/v1/history/legs")
+    suspend fun historyLegs(
+        @Header("Authorization") authorization: String,
+        @Body request: HistoryLegsRequest,
+    ): HistoryLegsResponse
+
+    @POST("api/v1/history/leg-count")
+    suspend fun historyLegCount(
+        @Header("Authorization") authorization: String,
+        @Body request: HistoryLegCountRequest,
+    ): HistoryLegCountResponse
+
     @POST("api/v1/aircraft/route")
     suspend fun route(
         @Header("Authorization") authorization: String,

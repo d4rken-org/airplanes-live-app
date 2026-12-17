@@ -69,6 +69,7 @@ import eu.darken.apl.common.chart.YScale
 import eu.darken.apl.common.compose.Preview2
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.common.compose.SheetGlanceDefaults
+import eu.darken.apl.common.time.durationTextCompact
 import eu.darken.apl.common.units.AircraftUnits
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.UnitFormatter
@@ -891,7 +892,7 @@ private fun FlightFigures(
     val rows = listOfNotNull(
         takeOff?.let { stringResource(R.string.map_history_stats_took_off) to statsEndText(it, view, formats) },
         landing?.let { stringResource(R.string.map_history_stats_landed) to statsEndText(it, view, formats) },
-        (flight.airborneMs?.let { durationText(it) } ?: missing)
+        (flight.airborneMs?.let { durationTextCompact(it) } ?: missing)
             ?.let { stringResource(R.string.map_history_stats_airborne) to it },
         (flight.distanceMeters?.let { units.distance(it).text() } ?: missing)
             ?.let { stringResource(R.string.map_history_stats_distance) to it },
@@ -947,17 +948,6 @@ private fun statsEndText(end: StatsEnd, view: NativeMapViewModel.HistoryView, fo
     StatsEnd.Loading -> stringResource(R.string.map_history_stats_loading)
     is StatsEnd.NotLoaded -> stringResource(R.string.map_history_stats_not_loaded)
     StatsEnd.NotSeen -> stringResource(R.string.map_history_stats_not_seen)
-}
-
-/** 2 h 45 min, or 45 min under an hour; to the nearest minute. */
-@Composable
-private fun durationText(millis: Long): String {
-    val minutes = (millis + 30_000L) / 60_000L
-    val hours = (minutes / 60).toInt()
-    return when (hours) {
-        0 -> stringResource(R.string.map_history_stats_minutes_x, minutes.toInt())
-        else -> stringResource(R.string.map_history_stats_hours_minutes_x, hours, (minutes % 60).toInt())
-    }
 }
 
 private val PREVIEW_ZONE: ZoneId = ZoneId.of("UTC")

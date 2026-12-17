@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: ca9c8eccc4da25bc
+source_hash: 3fd1624487aa6773
 ---
 # Mappa
 {: #map }
@@ -30,8 +30,10 @@ Dai dettagli puoi:
 
 - seguire l’aeromobile con **Segui**, così la mappa lo tiene inquadrato, finché non tocchi **Smetti di seguire**.
 - usare **Aggiungi a lista di osservazione**. Imposta la nuova osservazione su **Notifica: attiva** per ricevere un avviso quando l’aeromobile viene avvistato di nuovo. Vedi [Lista di osservazione e avvisi](/it/watchlist).
-- usare **Mostra nella ricerca**, oppure condividere un link all’aeromobile su globe.airplanes.live.
+- condividere un link all’aeromobile su globe.airplanes.live.
 - aprire la sua **Cronologia**, vedi sotto.
+
+**Voli recenti** elenca gli ultimi 3 voli dell’aeromobile, dal più recente, e **Tutti i voli** apre tutti i voli degli ultimi 7 giorni, raggruppati per giorno. Tocca un volo in **Voli recenti** o **Tutti i voli** per aprirne la **Cronologia**. Per un aeromobile in volo, il volo in corso è in cima e mostra solo ciò che è stato visto: l’aeroporto di partenza solo se il decollo è stato visto, e nessuna destinazione finché il volo non termina. Una riga mostra i codici aeroportuali di un decollo o di un atterraggio visto, «vicino a» e un codice quando l’aeromobile è stato visto solo vicino a quell’aeroporto, e «?» quando non si conosce nessun aeroporto. Se il decollo o l’atterraggio non è stato visto, **Visto** precede gli orari, e orari e durata coprono solo la parte vista. «+1» indica un atterraggio il giorno dopo, e **Cronologia precedente non conservata** un volo iniziato prima dei 7 giorni conservati. Gli orari sono nel fuso orario del tuo telefono. L’elenco fa parte del piano Pro, vedi [Gratuito e Pro](/it/getting-started#free-and-pro). Nel piano gratuito la sezione mostra, bloccato, quanti voli ci sono stati negli ultimi 7 giorni. Toccalo per aprire la schermata dell’upgrade.
 
 ## Controlli mappa
 {: #map-controls }

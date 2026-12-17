@@ -518,6 +518,8 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
                 every { status } returns MutableStateFlow(ServerStatus.Ok)
             },
             predictedPathRepo = PredictedPathRepo(endpoint, sessionManager, accessRepo, clock, backgroundScope),
+            recentFlightsLoaders = mockk(relaxed = true),
+            flightLegsRepo = mockk(relaxed = true),
         ).also { viewModels.add(it) }
     }
 

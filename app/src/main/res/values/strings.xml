@@ -582,6 +582,7 @@
     </plurals>
     <string name="map_history_loading">Loading the history</string>
     <string name="map_history_failed">Could not load the history</string>
+    <string name="map_history_flight_changed">This flight changed or isn\'t available anymore</string>
     <string name="map_history_no_access">The history is part of Pro</string>
     <string name="map_history_limit_reached">Daily viewing limit reached</string>
     <string name="map_history_update_required">Update the app to see aircraft history</string>
@@ -616,9 +617,9 @@
     <string name="map_history_stats_loading">Loading…</string>
     <string name="map_history_stats_not_loaded">Not loaded</string>
     <string name="map_history_stats_not_seen">Not seen</string>
-    <!-- Airborne time under an hour, %1$d is minutes -->
+    <!-- Airborne time or a flight's duration under an hour, %1$d is minutes -->
     <string name="map_history_stats_minutes_x">%1$d min</string>
-    <!-- Airborne time, %1$d is hours, %2$d minutes -->
+    <!-- Airborne time or a flight's duration, %1$d is hours, %2$d minutes -->
     <string name="map_history_stats_hours_minutes_x">%1$d h %2$d min</string>
     <!-- Take-off or landing on another day than the one shown: %1$s is the time ("10:50 PM"), %2$s the short weekday ("Wed") -->
     <string name="map_history_stats_time_other_day_x">%1$s (%2$s)</string>
@@ -1569,7 +1570,6 @@
     </plurals>
 
     <string name="common_show_on_map">Show on map</string>
-    <string name="common_show_in_search">Show in search</string>
     <string name="watchlist_note_label">Note</string>
     <string name="common_altitude_label">Altitude</string>
     <string name="common_speed_label">Speed</string>
@@ -1784,4 +1784,61 @@
     <string name="server_status_unreachable_msg">Can\'t reach the server. The app keeps retrying.</string>
     <!-- %1$s is the start date, e.g. "Dec 1, 2026", %2$s the start time and %3$s the end time, e.g. "02:00" and "04:00", all in the phone's time zone -->
     <string name="server_status_planned_msg_x">Planned server maintenance on %1$s from %2$s to %3$s. Live aircraft and alerts are unavailable during this time.</string>
+    <!-- Header of the aircraft sheet's section with the aircraft's flights of the last 7 days -->
+    <string name="aircraft_flights_section_title">Recent flights</string>
+    <!-- Opens the list of all of the aircraft's flights of the last 7 days -->
+    <string name="aircraft_flights_all_action">All flights</string>
+    <!-- Title of the screen listing all of an aircraft's flights of the last 7 days, the aircraft's name is below it -->
+    <string name="aircraft_flights_all_title">All flights</string>
+    <!-- Below the last flight on the All flights screen -->
+    <string name="aircraft_flights_all_footer">Flights of the last 7 days</string>
+    <!-- Shown instead of the flights when the list isn't available for the user's tier -->
+    <string name="aircraft_flights_pro_msg">Past flights are part of Pro.</string>
+    <string name="aircraft_flights_loading">Loading flights…</string>
+    <string name="aircraft_flights_empty">No flights in the last 7 days</string>
+    <string name="aircraft_flights_not_ready">Flights for this aircraft aren\'t ready yet.</string>
+    <string name="aircraft_flights_failed">Couldn\'t load flights.</string>
+    <string name="aircraft_flights_retry_action">Retry</string>
+    <!-- Free users see only the number of flights, followed by a "Pro" badge -->
+    <plurals name="aircraft_flights_locked_count_x">
+        <item quantity="one">%1$d flight in the last 7 days</item>
+        <item quantity="other">%1$d flights in the last 7 days</item>
+    </plurals>
+    <!-- Shown instead of a flight's callsign when it sent none -->
+    <string name="aircraft_flights_no_callsign">No callsign</string>
+    <!-- A flight's airports, e.g. "LHR → FRA" or "near LHR → ?" -->
+    <string name="aircraft_flights_route_x_y">%1$s → %2$s</string>
+    <!-- An airport the aircraft wasn't seen on the ground at, only near it, e.g. "near FRA" -->
+    <string name="aircraft_flights_near_x">near %1$s</string>
+    <!-- An unknown airport of a flight -->
+    <string name="aircraft_flights_unknown_airport">\?</string>
+    <!-- Where an ongoing flight took off, e.g. "from FRA" -->
+    <string name="aircraft_flights_from_x">from %1$s</string>
+    <!-- Two times of day, e.g. "14:05 – 15:20" -->
+    <string name="aircraft_flights_span_x_y">%1$s – %2$s</string>
+    <!-- A time of day on a later day than the flight's start, e.g. "01:20 +1" -->
+    <string name="aircraft_flights_plus_days_x_y">%1$s +%2$d</string>
+    <!-- Take-off to landing and how long it took, e.g. "14:05 – 15:20 · 1 h 15 min" -->
+    <string name="aircraft_flights_flown_x_y">%1$s · %2$s</string>
+    <!-- First to last position of a flight whose take-off or landing wasn't seen, and how long that was, e.g. "Seen 10:02 – 12:58 · 2 h 56 min" -->
+    <string name="aircraft_flights_seen_x_y">Seen %1$s · %2$s</string>
+    <!-- %1$s is the take-off time, e.g. "16:40" -->
+    <string name="aircraft_flights_in_flight_since_x">In flight since %1$s</string>
+    <!-- The take-off wasn't seen, %1$s is the time of the first position, e.g. "16:40" -->
+    <string name="aircraft_flights_in_flight_seen_since_x">In flight, seen since %1$s</string>
+    <string name="aircraft_flights_in_flight_censored">In flight · earlier history not kept</string>
+    <!-- %1$s is the landing time, e.g. "12:20" -->
+    <string name="aircraft_flights_censored_landed_x">Earlier history not kept · landed %1$s</string>
+    <!-- %1$s is the time of the last position, e.g. "12:58" -->
+    <string name="aircraft_flights_censored_seen_until_x">Earlier history not kept · seen until %1$s</string>
+    <string name="aircraft_flights_today">Today</string>
+    <string name="aircraft_flights_yesterday">Yesterday</string>
+    <!-- %1$s is the flight's day ("Today", "Yesterday" or a date like "Wed, Dec 9"), then take-off to landing and how long it took, e.g. "Today 11:05 – 12:20 · 1 h 15 min" -->
+    <string name="aircraft_flights_day_flown_x_y_z">%1$s %2$s · %3$s</string>
+    <!-- %1$s is the flight's day ("Today", "Yesterday" or a date like "Wed, Dec 9"), then first to last position of a flight whose take-off or landing wasn't seen, and how long that was, e.g. "Today, seen 10:02 – 12:58 · 2 h 56 min" -->
+    <string name="aircraft_flights_day_seen_x_y_z">%1$s, seen %2$s · %3$s</string>
+    <!-- %1$s is the flight's day ("Today", "Yesterday" or a date like "Wed, Dec 9"), %2$s the landing time, e.g. "Wed, Dec 9, earlier history not kept · landed 01:10" -->
+    <string name="aircraft_flights_day_censored_landed_x_y">%1$s, earlier history not kept · landed %2$s</string>
+    <!-- %1$s is the flight's day ("Today", "Yesterday" or a date like "Wed, Dec 9"), %2$s the time of the last position, e.g. "Wed, Dec 9, earlier history not kept · seen until 01:10" -->
+    <string name="aircraft_flights_day_censored_seen_until_x_y">%1$s, earlier history not kept · seen until %2$s</string>
 </resources>

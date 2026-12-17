@@ -25,6 +25,10 @@ enum class Bucket {
     ;
 }
 
+/** [bucket]'s allowance is used up until [untilElapsed], a [MonotonicClock] reading; nothing was sent. */
+class AllowanceHeldException(val bucket: Bucket, val untilElapsed: Long) :
+    Exception("$bucket allowance is held until $untilElapsed")
+
 /**
  * Paces requests to what the server currently grants this installation, so the app runs into its
  * own limiter instead of the server's. A rejection that carries a retry hint holds the bucket until
@@ -50,13 +54,22 @@ class RequestCoordinator @Inject constructor(
 
     private fun entitlementId(): String? = accessRepo.state.value?.let { "${it.tier}/${it.allowanceScope}" }
 
-    suspend fun <T> execute(bucket: Bucket, block: suspend () -> T): T {
-        admit(bucket)
+    /**
+     * With [recordRejections] false, a rejection of [block] holds nothing here; its caller handles the wait itself.
+     * With [failOnAllowanceHold], a used up allowance throws [AllowanceHeldException] instead of being waited out.
+     */
+    suspend fun <T> execute(
+        bucket: Bucket,
+        recordRejections: Boolean = true,
+        failOnAllowanceHold: Boolean = false,
+        block: suspend () -> T,
+    ): T {
+        admit(bucket, failOnAllowanceHold)
         val ranUnder = entitlementId()
         try {
             return block()
         } catch (e: ServerApiException) {
-            noteRejection(bucket, e, ranUnder)
+            if (recordRejections) noteRejection(bucket, e, ranUnder)
             throw e
         } finally {
             // Cancellation must not skip the release, the slot would stay taken for the process lifetime
@@ -77,7 +90,7 @@ class RequestCoordinator @Inject constructor(
      * that arrives while a call is queued still applies to it. The permit count follows the policy,
      * which changes when the tier does.
      */
-    private suspend fun admit(bucket: Bucket) {
+    private suspend fun admit(bucket: Bucket, failOnAllowanceHold: Boolean) {
         while (true) {
             val rate = rateFor(bucket)
             val limit = accessRepo.state.value?.installationRequests?.concurrency ?: DEFAULT_CONCURRENCY
@@ -95,6 +108,8 @@ class RequestCoordinator @Inject constructor(
 
                     else -> allowanceHold.until - now
                 }
+                // Before a token or slot is taken, so the failed call costs the other callers nothing
+                if (failOnAllowanceHold && allowanceWait > 0L) throw AllowanceHeldException(bucket, now + allowanceWait)
                 val holdWait = maxOf(rateWait, allowanceWait)
 
                 val state = tokenStates.getOrPut(bucket) { TokenState(rate.burst.toDouble(), now) }

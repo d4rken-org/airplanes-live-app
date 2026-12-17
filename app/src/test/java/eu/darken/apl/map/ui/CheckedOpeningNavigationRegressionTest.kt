@@ -294,6 +294,8 @@ class CheckedOpeningNavigationRegressionTest : BaseTest() {
             watchAreaSources = watchAreaSources,
             requestCoordinator = mockk(relaxed = true),
             predictedPathRepo = mockk(relaxed = true),
+            recentFlightsLoaders = mockk(relaxed = true),
+            flightLegsRepo = mockk(relaxed = true),
         )
         viewModels += vm
         // The screen: its state, which collects the frames, and the history's overlays

@@ -222,6 +222,8 @@ class NativeMapViewModelCapTest : BaseTest() {
         watchAreaSources = mockk(relaxed = true),
         requestCoordinator = mockk(relaxed = true),
         predictedPathRepo = mockk(relaxed = true),
+        recentFlightsLoaders = mockk(relaxed = true),
+        flightLegsRepo = mockk(relaxed = true),
         serverStatusTracker = mockk<ServerStatusTracker> {
             every { status } returns MutableStateFlow(ServerStatus.Ok)
         },
