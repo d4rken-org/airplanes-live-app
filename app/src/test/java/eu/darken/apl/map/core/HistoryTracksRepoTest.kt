@@ -1,6 +1,7 @@
 package eu.darken.apl.map.core
 
 import eu.darken.apl.common.MonotonicClock
+import eu.darken.apl.main.core.request.Bucket
 import eu.darken.apl.main.core.request.RequestCoordinator
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
@@ -31,8 +32,11 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -76,12 +80,12 @@ class HistoryTracksRepoTest : BaseTest() {
         }
     }
 
-    private fun TestScope.createRepo(): HistoryTracksRepo {
+    private fun TestScope.createRepo(coordinator: RequestCoordinator = RequestCoordinator(accessRepo, clock)): HistoryTracksRepo {
         virtualTime = { testScheduler.currentTime }
         return HistoryTracksRepo(
             endpoint = endpoint,
             sessionManager = sessionManager,
-            requestCoordinator = RequestCoordinator(accessRepo, clock),
+            requestCoordinator = coordinator,
             accessRepo = accessRepo,
             serverClock = ServerClock(clock),
             clock = clock,
@@ -327,6 +331,33 @@ class HistoryTracksRepoTest : BaseTest() {
 
         sent shouldHaveSize 1
         result.isFailure shouldBe true
+    }
+
+    @Test
+    fun `a page notes the access in force when it went out, not when it was handed to send`() = runTest {
+        val access = MutableStateFlow<AccessState?>(OFFERED)
+        every { accessRepo.state } returns access
+        virtualTime = { testScheduler.currentTime }
+        val coordinator = RequestCoordinator(accessRepo, clock)
+        // Viewing requests wait for admission until the server's retry hint passes
+        shouldThrow<ServerApiException> {
+            coordinator.execute(Bucket.VIEWING) { throw problem(503, ServerCodes.DATABASE_UNAVAILABLE, retryAfterSeconds = 5) }
+        }
+        val repo = createRepo(coordinator)
+        answer(page())
+        val operation = repo.newPage(listOf("3c6444"), HOUR_10, HOUR_12)
+
+        val sending = async { repo.send(operation) }
+        runCurrent()
+        sent.shouldBeEmpty()
+        // The next allowance period comes into force while the page waits
+        val renewed = OFFERED.copy(usage = OFFERED.usage.copy(resetsAt = OFFERED.usage.resetsAt + 86_400_000L))
+        access.value = renewed
+        advanceUntilIdle()
+        sending.await()
+
+        sent shouldHaveSize 1
+        operation.sentUnder shouldBeSameInstanceAs renewed
     }
 
     companion object {

@@ -24,6 +24,7 @@ import eu.darken.apl.server.session.SessionState
 import eu.darken.apl.watch.core.history.WatchServerIdentity
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.mockk.every
@@ -93,6 +94,26 @@ class WatchAreaSourceTest : BaseTest() {
     }
 
     private fun MapFrames.Replay.load(hour: Long) = snapshot.value.load.state(hour)
+
+    /** Whether the shown day reports a failed hour, also a failed reload. */
+    private fun MapFrames.Replay.failed(): Boolean {
+        val current = snapshot.value
+        return ReplayCoverage.of(current.tracks.values, current.load, ReplayDay.of(state.value.day, zone)).failed
+    }
+
+    private fun allowance(resetsAt: Long) = mockk<AccessState>().also {
+        every { it.offersHistoryAreaTracks } returns true
+        every { it.resetsAt } returns Instant.ofEpochMilli(resetsAt)
+        every { it.tier } returns AccessState.Tier.FREE
+        every { it.allowanceScope } returns "principal"
+    }
+
+    /** Every value [source]'s problem takes from now on, none skipped. */
+    private fun TestScope.problems(source: ReplaySource): List<ReplaySource.Problem> {
+        val seen = mutableListOf<ReplaySource.Problem>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { source.problem.collect { seen += it } }
+        return seen
+    }
 
     @Test
     fun `an empty first page with next keeps the hour loading, the page without next loads it`() = runTest {
@@ -461,12 +482,6 @@ class WatchAreaSourceTest : BaseTest() {
 
     @Test
     fun `hours held by a used up allowance load once a new allowance period starts`() = runTest {
-        fun allowance(resetsAt: Long) = mockk<AccessState>().also {
-            every { it.offersHistoryAreaTracks } returns true
-            every { it.resetsAt } returns Instant.ofEpochMilli(resetsAt)
-            every { it.tier } returns AccessState.Tier.FREE
-            every { it.allowanceScope } returns "principal"
-        }
         val period = 1_794_787_200_000L
         access.value = allowance(resetsAt = period)
         server.fly("AAAAAA", h5 + 10 * MINUTE)
@@ -490,13 +505,7 @@ class WatchAreaSourceTest : BaseTest() {
     }
 
     @Test
-    fun `a used up allowance answered after a new allowance came into force while the page was out does not stop loading`() = runTest {
-        fun allowance(resetsAt: Long) = mockk<AccessState>().also {
-            every { it.offersHistoryAreaTracks } returns true
-            every { it.resetsAt } returns Instant.ofEpochMilli(resetsAt)
-            every { it.tier } returns AccessState.Tier.FREE
-            every { it.allowanceScope } returns "principal"
-        }
+    fun `a used up allowance answered after a new allowance came into force while the page was out neither stops loading nor reports the limit`() = runTest {
         val period = 1_794_787_200_000L
         access.value = allowance(resetsAt = period)
         server.fly("AAAAAA", h5 + 10 * MINUTE)
@@ -508,6 +517,7 @@ class WatchAreaSourceTest : BaseTest() {
         }
         val (source, _, replay) = session()
         server.areaRequests.size shouldBe 1
+        val problems = problems(source)
 
         // The allowance rolls over while that page is out, then its refusal arrives
         access.value = allowance(resetsAt = period + 24 * HOUR)
@@ -515,9 +525,102 @@ class WatchAreaSourceTest : BaseTest() {
         server.open()
         runCurrent()
 
+        problems shouldNotContain ReplaySource.Problem.ALLOWANCE_EXHAUSTED
         source.problem.value shouldBe ReplaySource.Problem.NONE
         replay.load(h5) shouldBe HourState.LOADED
         replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA")
+    }
+
+    @Test
+    fun `a provisional hour's reload refused for an allowance no longer in force reports no failed reload`() = runTest {
+        val period = 1_794_787_200_000L
+        access.value = allowance(resetsAt = period)
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.provisional += h5
+        val (source, _, replay) = session()
+        replay.load(h5) shouldBe HourState.LOADED
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR)
+        val problems = problems(source)
+
+        // The reload goes out under the old allowance, its refusal for that one arrives after the allowance rolled over
+        server.gated = true
+        server.areaScript = { request ->
+            if (server.areaRequests.size == 3) throw ServerApiException(code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED, status = 429)
+            server.response(listOf(server.hour(request.hour, listOf("aaaaaa"), after = request.after, final = true)))
+        }
+        advanceTimeBy(ReplaySource.PROVISIONAL_REFRESH_MS + 1)
+        runCurrent()
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR, h5)
+        access.value = allowance(resetsAt = period + 24 * HOUR)
+        runCurrent()
+        server.permit()
+        runCurrent()
+
+        // Asked again under the new allowance, nothing failed while that answer is still held back
+        server.areaRequests.map { it.hour } shouldBe listOf(h5, h5 - HOUR, h5, h5)
+        replay.snapshot.value.load.refreshFailed.shouldBeEmpty()
+        replay.failed() shouldBe false
+
+        server.open()
+        runCurrent()
+
+        problems shouldNotContain ReplaySource.Problem.ALLOWANCE_EXHAUSTED
+        replay.load(h5) shouldBe HourState.LOADED
+        replay.failed() shouldBe false
+    }
+
+    @Test
+    fun `a used up allowance whose hint ends a later period than the page went out under holds until the period after it`() = runTest {
+        // The page goes out under a period that already ended, the server refuses it for the one in force
+        val period = 1_794_787_200_000L
+        access.value = allowance(resetsAt = period - 24 * HOUR)
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        var exhausted = true
+        server.areaScript = { request ->
+            // Bounded: a source that kept asking would load the hour
+            if (exhausted && server.areaRequests.size <= 3) {
+                val untilReset = (period - clock.now().toEpochMilli()) / 1000
+                throw ServerApiException(code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED, status = 429, retryAfterSeconds = untilReset)
+            }
+            server.response(listOf(server.hour(request.hour, listOf("aaaaaa"), after = request.after)))
+        }
+        val (source, _, replay) = session()
+        source.problem.value shouldBe ReplaySource.Problem.ALLOWANCE_EXHAUSTED
+        server.areaRequests.size shouldBe 1
+
+        // The client learns of the period the refusal was for
+        access.value = allowance(resetsAt = period)
+        runCurrent()
+
+        server.areaRequests.size shouldBe 1
+        source.problem.value shouldBe ReplaySource.Problem.ALLOWANCE_EXHAUSTED
+
+        exhausted = false
+        access.value = allowance(resetsAt = period + 24 * HOUR)
+        runCurrent()
+
+        source.problem.value shouldBe ReplaySource.Problem.NONE
+        replay.load(h5) shouldBe HourState.LOADED
+        replay.snapshot.value.tracks.keys shouldBe setOf("AAAAAA")
+    }
+
+    @Test
+    fun `a used up allowance whose hint ends away from midnight holds loading under the allowance it went out under`() = runTest {
+        // In force until the next UTC midnight; the hint ends an hour from now
+        access.value = allowance(resetsAt = 1_794_787_200_000L)
+        server.fly("AAAAAA", h5 + 10 * MINUTE)
+        server.areaScript = { request ->
+            // Bounded: a source that kept asking would load the hour
+            if (server.areaRequests.size <= 3) {
+                throw ServerApiException(code = ServerCodes.DAILY_ALLOWANCE_EXHAUSTED, status = 429, retryAfterSeconds = 3_600)
+            }
+            server.response(listOf(server.hour(request.hour, listOf("aaaaaa"), after = request.after)))
+        }
+        val (source, _, replay) = session()
+
+        source.problem.value shouldBe ReplaySource.Problem.ALLOWANCE_EXHAUSTED
+        server.areaRequests.size shouldBe 1
+        replay.load(h5) shouldBe HourState.FAILED
     }
 
     @Test

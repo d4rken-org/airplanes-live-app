@@ -75,6 +75,7 @@ class HistoryTracksRepo @Inject constructor(
      * [HistoryTracksNotOfferedException] too.
      */
     suspend fun send(operation: HistoryTracksOperation): HistoryTracksResponse {
+        operation.sentUnder = null
         var current = operation.attempt
         var renewed = false
         var tries = 0
@@ -88,7 +89,7 @@ class HistoryTracksRepo @Inject constructor(
             }
             tries++
             val error: Exception? = try {
-                val response = attempt(current)
+                val response = attempt(current, operation)
                 if (response != null) {
                     serverClock.noteServerTime(response.serverTime)
                     accessRepo.applyUsage(response.usage)
@@ -129,8 +130,11 @@ class HistoryTracksRepo @Inject constructor(
         }
     }
 
-    /** Null when the operation's replay window had passed by the time it could go out. */
-    private suspend fun attempt(operation: HistoryTracksOperation): HistoryTracksResponse? =
+    /**
+     * Null when the operation's replay window had passed by the time it could go out. A transmission is noted on
+     * [sent], the page [send] was called for.
+     */
+    private suspend fun attempt(operation: HistoryTracksOperation, sent: HistoryTracksOperation): HistoryTracksResponse? =
         requestCoordinator.execute(Bucket.VIEWING) {
             when (val page = operation.page) {
                 is HistoryTracksOperation.Page.ByAircraft -> sessionManager.authed { token ->
@@ -138,6 +142,7 @@ class HistoryTracksRepo @Inject constructor(
                     requireOffered(AccessState.OPERATION_HISTORY_TRACKS) { it.offersHistoryTracks }
                     if (operation.claimSend(clock.elapsed())) {
                         log(TAG, VERBOSE) { "Sending $operation" }
+                        sent.sentUnder = accessRepo.state.value
                         endpoint.historyTracks(token, page.request)
                     } else {
                         null
@@ -151,6 +156,7 @@ class HistoryTracksRepo @Inject constructor(
                     requireOffered(AccessState.OPERATION_HISTORY_AREA_TRACKS) { it.offersHistoryAreaTracks }
                     if (operation.claimSend(clock.elapsed())) {
                         log(TAG, VERBOSE) { "Sending $operation" }
+                        sent.sentUnder = accessRepo.state.value
                         endpoint.historyAreaTracks(token, page.request)
                     } else {
                         null

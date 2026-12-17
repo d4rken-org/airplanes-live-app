@@ -151,6 +151,8 @@ class WatchAreaSource internal constructor(
     @Volatile
     private var sawInstallation = false
 
+    override val revalidatesBeforeDrawing: Boolean get() = true
+
     override suspend fun run(frames: MapFrames, replay: MapFrames.Replay): Unit = coroutineScope {
         // The watch can have changed while nothing collected, also what an earlier collection drew waits for the answer
         identityCurrent = false
@@ -333,7 +335,7 @@ class WatchAreaSource internal constructor(
         val sentIn = generation
         inFlight = hour
         publish(emptySet())
-        val sentUnder = accessNow
+        val accessBefore = accessNow
         val response = try {
             sending({ state -> isCurrent() && demands(state, session?.wholeDay?.value == true).any { it.hour == hour.hour } }) {
                 repo.send(operation)
@@ -342,9 +344,10 @@ class WatchAreaSource internal constructor(
             throw e
         } catch (e: Exception) {
             log(TAG, WARN) { "$operation failed: ${e.asLog()}" }
-            hour.failed = true
-            if (hour.complete != null) hour.refreshFailed = true
-            noteFailure(e, sentUnder)
+            noteFailure(e, operation.sentUnder ?: accessBefore) {
+                hour.failed = true
+                if (hour.complete != null) hour.refreshFailed = true
+            }
             null
         } finally {
             if (inFlight === hour) inFlight = null

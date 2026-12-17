@@ -1,6 +1,7 @@
 package eu.darken.apl.map.core
 
 import eu.darken.apl.main.core.request.OperationStore
+import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.api.HistoryAreaTracksRequest
 import eu.darken.apl.server.api.HistoryTracksCursor
 import eu.darken.apl.server.api.HistoryTracksRequest
@@ -38,6 +39,13 @@ class HistoryTracksOperation private constructor(val page: Page) {
     @Volatile
     var notBeforeElapsed: Long? = null
         internal set
+
+    /**
+     * The access in force when [HistoryTracksRepo.send] last transmitted this page, whichever [attempt] went out; null
+     * while the current send transmitted nothing.
+     */
+    @Volatile
+    internal var sentUnder: AccessState? = null
 
     val deadline: Long?
         get() = firstSentAt?.plus(OperationStore.REPLAY_WINDOW.toMillis())
