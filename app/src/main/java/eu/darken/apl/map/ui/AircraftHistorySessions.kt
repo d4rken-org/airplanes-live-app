@@ -7,6 +7,7 @@ import eu.darken.apl.map.core.MapFrames
 import eu.darken.apl.map.core.ReplaySnapshot
 import eu.darken.apl.map.core.ReplaySource
 import eu.darken.apl.map.core.ReplayWindow
+import eu.darken.apl.server.api.TrailPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -16,6 +17,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -34,9 +36,32 @@ internal sealed interface AircraftSessionOpening {
     data object Dropped : AircraftSessionOpening
 }
 
-/** The days the history keeps, up to [now]. */
+/** How [openAircraftSessionChecked] ended. Only [Opened] published anything. */
+internal sealed interface CheckedSessionOpening {
+    data class Opened(val replay: MapFrames.Replay) : CheckedSessionOpening
+
+    /** The aircraft's positions in the range failed the check. */
+    data object Mismatch : CheckedSessionOpening
+
+    /** The positions to check or the opening didn't load, or loading stood still; [reason] says why. */
+    data class NotEstablished(val reason: NativeMapEvents.HistoryUnavailable.Reason) : CheckedSessionOpening
+
+    /** Closed or replaced while it loaded. */
+    data object Dropped : CheckedSessionOpening
+}
+
+/** What a checked opening's hold work ended with, see [openAircraftSessionChecked]. */
+private sealed interface CheckedWork {
+    data object Mismatch : CheckedWork
+
+    data object NotEstablished : CheckedWork
+
+    data class Passed(val opening: AircraftSource.Opening) : CheckedWork
+}
+
+/** What the history keeps up to [now]: from the start of the UTC hour 7 days before [now]'s. */
 internal fun aircraftHistoryWindow(now: Instant): ReplayWindow =
-    ReplayWindow(now.minus(MapAircraftProvider.HISTORY_WINDOW).toEpochMilli(), now.toEpochMilli())
+    ReplayWindow(MapAircraftProvider.historyRetentionStart(now.toEpochMilli()), now.toEpochMilli())
 
 /** An hour before [now], or the start of [now]'s local day when that is later. */
 internal fun pinnedHistoryStart(now: Long, zone: ZoneId): Long {
@@ -79,11 +104,14 @@ internal fun ReplaySnapshot.dayPositions(date: LocalDate): List<Pair<Double, Dou
 }
 
 /**
- * [source]'s opening, held on the map until published: it loads as a child of the frames' collection, null once its
- * progress stood still there for [timeout].
+ * [source]'s opening at [target], held on the map until published: it loads as a child of the frames' collection, null
+ * once its progress stood still there for [timeout].
  */
-internal fun MapFrames.holdOpening(source: AircraftSource, timeout: Duration): MapFrames.Hold<AircraftSource.Opening?> =
-    hold { whileProgressing(source.pages, timeout) { source.opening() } }
+internal fun MapFrames.holdOpening(
+    source: AircraftSource,
+    timeout: Duration,
+    target: AircraftSource.Opening.Target = AircraftSource.Opening.Target.Newest,
+): MapFrames.Hold<AircraftSource.Opening?> = hold { whileProgressing(source.pages, timeout) { source.opening(target) } }
 
 /**
  * [work]'s result, null once [progress] stood still for [timeout]: a slow load whose pages keep arriving goes on. Run
@@ -109,17 +137,18 @@ internal suspend fun <T> whileProgressing(progress: StateFlow<Long>, timeout: Du
     }
 
 /**
- * Loads [source]'s highlighted aircraft, or else searches all of its aircraft, and publishes the session at the newest
- * positions found. The map holds its last frame meanwhile, see [MapFrames.hold]; nothing is published when the
- * opening fails, finds nothing, makes no progress for [timeout] or the hold ended. [hold] when the caller took it
- * already, see [holdOpening].
+ * Loads what [source]'s highlighted aircraft needs for [target], or else searches all of its aircraft, and publishes
+ * the session where its opening resolved. The map holds its last frame meanwhile, see [MapFrames.hold]; nothing is
+ * published when the opening fails, finds nothing, makes no progress for [timeout] or the hold ended. [hold] when the
+ * caller took it already, see [holdOpening].
  */
 internal suspend fun openAircraftSession(
     frames: MapFrames,
     source: AircraftSource,
     highlight: AircraftHex,
     timeout: Duration,
-    hold: MapFrames.Hold<AircraftSource.Opening?> = frames.holdOpening(source, timeout),
+    target: AircraftSource.Opening.Target = AircraftSource.Opening.Target.Newest,
+    hold: MapFrames.Hold<AircraftSource.Opening?> = frames.holdOpening(source, timeout, target),
 ): AircraftSessionOpening {
     try {
         val awaited = try {
@@ -155,4 +184,79 @@ internal suspend fun openAircraftSession(
     } finally {
         frames.release(hold)
     }
+}
+
+/**
+ * [highlight]'s session at [at], published only once its observed positions in [range] pass [check], see
+ * [AircraftSource.observedPoints]. One hold keeps the map from before anything loads until then; [check] is not asked
+ * without the positions, and [onPassed] runs on a pass in one step with publishing, as [MapFrames.publish]'s
+ * `beforePublish`, never once the hold ended. Without a publish the hold is released and what it held shows again. Each
+ * loading phase gives up once its progress stood still for [timeout], [check] once it ran that long or cancelled itself.
+ */
+internal suspend fun openAircraftSessionChecked(
+    frames: MapFrames,
+    source: AircraftSource,
+    highlight: AircraftHex,
+    timeout: Duration,
+    at: Long,
+    range: LongRange,
+    check: suspend (List<TrailPoint>) -> Boolean,
+    onPassed: () -> Unit = {},
+): CheckedSessionOpening {
+    val hold = frames.hold<CheckedWork> {
+        val observed = whileProgressing(source.pages, timeout) { source.observedPoints(range.first, range.last) }
+        when (observed) {
+            null, AircraftSource.ObservedPoints.Unavailable -> CheckedWork.NotEstablished
+            is AircraftSource.ObservedPoints.Points -> when (checked(timeout) { check(observed.points) }) {
+                null -> CheckedWork.NotEstablished
+                false -> CheckedWork.Mismatch
+                true -> whileProgressing(source.pages, timeout) { source.opening(AircraftSource.Opening.Target.Exact(at)) }
+                    ?.let { CheckedWork.Passed(it) }
+                    ?: CheckedWork.NotEstablished
+            }
+        }
+    }
+    try {
+        val work = try {
+            hold.await()
+        } catch (e: CancellationException) {
+            // The hold ended first: closed, or replaced by another opening
+            currentCoroutineContext().ensureActive()
+            return CheckedSessionOpening.Dropped
+        }
+        fun notEstablished() = CheckedSessionOpening.NotEstablished(
+            source.problem.value.unavailableReason() ?: NativeMapEvents.HistoryUnavailable.Reason.FAILED
+        )
+        val opening = when (work) {
+            CheckedWork.Mismatch -> return CheckedSessionOpening.Mismatch
+            CheckedWork.NotEstablished -> return notEstablished()
+            is CheckedWork.Passed -> work.opening as? AircraftSource.Opening.At ?: return notEstablished()
+        }
+        currentCoroutineContext().ensureActive()
+        val window = source.window
+        val replay = frames.publish(
+            hold = hold,
+            zone = source.zone,
+            from = window.from,
+            until = window.until,
+            cursor = opening.cursor,
+            snapshot = source.snapshot(highlight),
+            source = source,
+            beforePublish = onPassed,
+        ) ?: return CheckedSessionOpening.Dropped
+        return CheckedSessionOpening.Opened(replay)
+    } finally {
+        frames.release(hold)
+    }
+}
+
+/**
+ * [check]'s answer, null once it ran for [timeout] or was cancelled by itself. A hold's work that throws a cancellation
+ * of its own would never complete the hold.
+ */
+private suspend fun checked(timeout: Duration, check: suspend () -> Boolean): Boolean? = try {
+    withTimeoutOrNull(timeout) { check() }
+} catch (e: CancellationException) {
+    currentCoroutineContext().ensureActive()
+    null
 }

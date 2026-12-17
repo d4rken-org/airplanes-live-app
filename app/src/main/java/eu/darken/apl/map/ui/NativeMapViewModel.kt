@@ -97,6 +97,7 @@ import eu.darken.apl.server.api.OverlayDto
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.ServerEndpoint
+import eu.darken.apl.server.api.TrailPoint
 import eu.darken.apl.server.compat.AppCompatibility
 import eu.darken.apl.server.compat.CompatState
 import eu.darken.apl.server.session.SessionManager
@@ -122,9 +123,12 @@ import eu.darken.apl.watch.ui.DestinationWatchDetails
 import eu.darken.apl.watch.ui.RadiusStops
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -153,6 +157,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1100,6 +1105,18 @@ class NativeMapViewModel @Inject constructor(
         historyFit?.cancel()
         dropFullFlight()
         if (keepHold) mapFrames.closeBehindHold() else mapFrames.close()
+        resetSelectionContext(holdFlightsOf, flightReturn)
+        val hex = (next as? Selected.Aircraft)?.hex
+        assignSelection(next, restored)
+        if (hex == null) follow.value = false
+        // Otherwise the next aircraft tapped would hide all others without any visible reason
+        if (hex == null && pinned.value.isEmpty()) isolate.value = false
+        applyFilter()
+        if (next is Selected.Airport && restored?.lookingUp != false) lookUpAirport(next)
+    }
+
+    /** What a selection change resets beside the selection itself, see [setSelection]. Doesn't block. */
+    private fun resetSelectionContext(holdFlightsOf: String? = null, flightReturn: FlightReturn? = null) {
         areaSession = null
         historyStats.value = null
         airportLookup?.cancel()
@@ -1107,16 +1124,32 @@ class NativeMapViewModel @Inject constructor(
         this.flightReturn = flightReturn
         returnedDetails.value = null
         if (holdFlightsOf != null) airportSheetFlights.hold(holdFlightsOf) else airportSheetFlights.release()
-        val hex = (next as? Selected.Aircraft)?.hex
+    }
+
+    /** [next] as the selection, see [setSelection]. Doesn't block. */
+    private fun assignSelection(next: Selected?, restored: AirportDetailsState? = null) {
         selection.value = next
         _airportSheet.value = (next as? Selected.Airport)?.let { restored ?: AirportDetailsState.of(it.target) }
         airportSheetFlights.sync()
-        selectionGeneration = provider.select(hex)
-        if (hex == null) follow.value = false
-        // Otherwise the next aircraft tapped would hide all others without any visible reason
-        if (hex == null && pinned.value.isEmpty()) isolate.value = false
-        applyFilter()
-        if (next is Selected.Airport && restored?.lookingUp != false) lookUpAirport(next)
+        selectionGeneration = provider.select((next as? Selected.Aircraft)?.hex)
+    }
+
+    /**
+     * [key]'s checked opening passed and publishes now, in one step with this, see [MapFrames.publish]: [key] selected
+     * as [setSelection] does, the history it replaces ended by the publish and the opening's own work left running.
+     * Doesn't block and doesn't read settings, the filter is applied once it opened. [key] selected already keeps what
+     * [reselect] keeps, also the way back to an airport.
+     */
+    private fun commitCheckedOpening(key: AircraftHex) {
+        autoReplayJob?.cancel()
+        historyFit?.cancel()
+        dropFullFlight()
+        areaSession = null
+        historyStats.value = null
+        if (currentHex != key) {
+            resetSelectionContext()
+            assignSelection(Selected.Aircraft(key))
+        }
     }
 
     /** Only for [selected], a result arriving after another selection is dropped. */
@@ -1289,7 +1322,13 @@ class NativeMapViewModel @Inject constructor(
                 return@launch
             }
             log(tag) { "replayWindow(): opening the history of ${selected.hex} at $window" }
-            startHistory(selected.hex, announced = true, position = { positionHistory(it, window) }, scope = this)
+            startHistory(
+                selected.hex,
+                announced = true,
+                target = AircraftSource.Opening.Target.Nearest(window.from, window.until),
+                position = { positionHistory(it, window) },
+                scope = this,
+            )
         }
     }
 
@@ -1313,7 +1352,13 @@ class NativeMapViewModel @Inject constructor(
             if (!accessRepo.state.value.offersHistory) return@launch
             log(tag) { "replayWhenNotLive(): ${selected.hex} is not live, opening its history at $replayAt" }
             // A child, so whatever cancels the wait also drops the loading
-            startHistory(selected.hex, announced = false, position = { positionHistory(it, replayAt) }, scope = this)
+            startHistory(
+                selected.hex,
+                announced = false,
+                target = AircraftSource.Opening.Target.At(replayAt, otherwise = AircraftSource.Opening.Target.Newest),
+                position = { positionHistory(it, replayAt) },
+                scope = this,
+            )
         }
     }
 
@@ -1433,13 +1478,15 @@ class NativeMapViewModel @Inject constructor(
     }
 
     /**
-     * Only [announced] says when the history can't be shown. [position] moves it on from its newest positions once
-     * opened. [pins] are replayed along when the history comes in hour chunks, see [AircraftSource]. [notOpened] runs
-     * once [held] ended empty, failed or dropped, after the map is no longer held.
+     * Only [announced] says when the history can't be shown. Through history tracks it opens at [target] ([held] was
+     * made with its own); otherwise [position] moves it on from its newest positions once opened. [pins] are replayed
+     * along when the history comes in hour chunks, see [AircraftSource]. [notOpened] runs once [held] ended empty,
+     * failed or dropped, after the map is no longer held.
      */
     private fun startHistory(
         hex: AircraftHex,
         announced: Boolean,
+        target: AircraftSource.Opening.Target = AircraftSource.Opening.Target.Newest,
         position: ((MapFrames.Replay) -> Unit)? = null,
         scope: CoroutineScope = vmScope,
         pins: List<AircraftHex> = emptyList(),
@@ -1466,8 +1513,8 @@ class NativeMapViewModel @Inject constructor(
                     val zone = ZoneId.systemDefault()
                     val source = held?.source
                         ?: aircraftSources.create(listOf(hex) + pins, hex, aircraftHistoryWindow(serverClock.now()), zone)
-                    val hold = held?.hold ?: mapFrames.holdOpening(source, HISTORY_TIMEOUT)
-                    when (val opening = openAircraftSession(mapFrames, source, hex, HISTORY_TIMEOUT, hold)) {
+                    val hold = held?.hold ?: mapFrames.holdOpening(source, HISTORY_TIMEOUT, target)
+                    when (val opening = openAircraftSession(mapFrames, source, hex, HISTORY_TIMEOUT, hold = hold)) {
                         AircraftSessionOpening.Dropped -> {
                             notOpened?.invoke()
                             return@launch
@@ -1505,10 +1552,9 @@ class NativeMapViewModel @Inject constructor(
                         }
 
                         MapFrames.Opening.Busy, MapFrames.Opening.Superseded -> return@launch
-                        is MapFrames.Opening.Opened -> opening.replay
+                        is MapFrames.Opening.Opened -> opening.replay.also { position?.invoke(it) }
                     }
                 }
-                position?.invoke(replay)
                 log(tag, INFO) { "History of $hex opened on ${replay.state.value.day}" }
                 follow.value = false
                 _isSidebarOpen.value = false
@@ -1560,7 +1606,8 @@ class NativeMapViewModel @Inject constructor(
         autoReplayJob?.cancel()
         follow.value = false
         val source = aircraftSources.create(listOf(focus), focus, aircraftHistoryWindow(serverClock.now()), ZoneId.systemDefault())
-        val held = HeldOpening(source, mapFrames.holdOpening(source, HISTORY_TIMEOUT))
+        val target = AircraftSource.Opening.Target.Nearest(window.from, window.until)
+        val held = HeldOpening(source, mapFrames.holdOpening(source, HISTORY_TIMEOUT, target))
         // On Main with the editor's state, so an editor about to open can't come up over the request
         withContext(dispatcherProvider.Main) {
             dropAreaDraft()
@@ -1577,7 +1624,6 @@ class NativeMapViewModel @Inject constructor(
             startHistory(
                 focus,
                 announced = true,
-                position = { positionHistory(it, window) },
                 scope = this,
                 held = held,
                 // Without a history to show, followed as without history tracks
@@ -1585,6 +1631,77 @@ class NativeMapViewModel @Inject constructor(
             )
         }
         return true
+    }
+
+    /**
+     * [hex]'s history paused at [at], once its positions in [range] pass [check], the flight list's point check, see
+     * [openAircraftSessionChecked]. Replaces an opening or a history shown, which stays behind the hold until this one
+     * opens. The pins are replayed along and stay pinned, isolation and the list's filters stay too; [hex] is selected
+     * only once it opens.
+     */
+    internal suspend fun openAircraftHistory(
+        hex: AircraftHex,
+        at: Long,
+        range: LongRange,
+        check: suspend (List<TrailPoint>) -> Boolean,
+    ): CheckedSessionOpening {
+        val access = accessRepo.state.value
+        if (access?.offersHistoryTracks != true) {
+            val reason = if (access?.hasHistoryTracks == true) {
+                NativeMapEvents.HistoryUnavailable.Reason.NO_ACCESS
+            } else {
+                NativeMapEvents.HistoryUnavailable.Reason.FAILED
+            }
+            return CheckedSessionOpening.NotEstablished(reason)
+        }
+        val key = hex.uppercase()
+        val viewing = provider.state.value as? AircraftRepo.MapViewingState.Waiting
+        // Also when only a history page ran into the limit, the live map never asked since
+        if (viewing?.reason is AircraftRepo.ViewingState.Reason.Exhausted || requestCoordinator.holdsAllowance(Bucket.VIEWING)) {
+            log(tag) { "openAircraftHistory(): $key, the viewing allowance is used up" }
+            return CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED)
+        }
+        log(tag) { "openAircraftHistory($key at $at, $range)" }
+        val source = aircraftSources.create(listOf(key) + pinned.value, key, aircraftHistoryWindow(serverClock.now()), ZoneId.systemDefault())
+        val replaced = historyJob
+        // Started at once, so its hold keeps the map before what it replaces unwinds
+        val opening = vmScope.async(start = CoroutineStart.UNDISPATCHED) {
+            val result = openAircraftSessionChecked(
+                frames = mapFrames,
+                source = source,
+                highlight = key,
+                timeout = HISTORY_TIMEOUT,
+                at = at,
+                range = range,
+                check = check,
+                onPassed = { commitCheckedOpening(key) },
+            )
+            if (result is CheckedSessionOpening.Opened) {
+                val replay = result.replay
+                log(tag, INFO) { "History of $key opened at $at on ${replay.state.value.day}" }
+                applyFilter()
+                watchHistoryProblems(replay, source)
+                follow.value = false
+                _isSidebarOpen.value = false
+                fitHistory(replay)
+            }
+            if (result == CheckedSessionOpening.NotEstablished(NativeMapEvents.HistoryUnavailable.Reason.NO_ACCESS)) {
+                this@NativeMapViewModel.launch { accessRepo.refreshThrottled("history-restricted") }
+            }
+            result
+        }
+        replaced?.cancel()
+        autoReplayJob?.cancel()
+        // A Full flight shown keeps its way back to its area until this one opens
+        if (fullFlight?.job?.isActive == true) dropFullFlight()
+        historyJob = opening
+        return try {
+            opening.await()
+        } catch (e: CancellationException) {
+            if (!currentCoroutineContext().isActive) opening.cancel()
+            currentCoroutineContext().ensureActive()
+            CheckedSessionOpening.Dropped
+        }
     }
 
     /** On [at]'s day and paused there while the history has a position for it, otherwise it stays at the newest. */
@@ -1816,12 +1933,16 @@ class NativeMapViewModel @Inject constructor(
 
     /**
      * Back in a replay: from a Full flight, also one still loading, to its area replay, otherwise to the live map. A
-     * history still opening only stops opening.
+     * history still opening only stops opening, also one over a Full flight shown, which stays.
      */
     fun historyBack() {
         val back = fullFlight
+        if (mapFrames.opening.value && back?.job?.isActive != true) {
+            cancelOpening()
+            return
+        }
         if (back == null) {
-            if (mapFrames.opening.value) cancelOpening() else closeHistory()
+            closeHistory()
             return
         }
         back.job?.cancel()
@@ -2523,10 +2644,12 @@ class NativeMapViewModel @Inject constructor(
         /** [statsFlight]'s ends as the sheet shows them. */
         internal val statsTakeOff: StatsEnd? = null,
         internal val statsLanding: StatsEnd? = null,
-        /** Hours outside [day] to load for [statsFlight], see [HistoryViews.statsHours]. */
+        /** Hours outside [day] to load for Stats, see [HistoryViews.boundaryHours] and [HistoryViews.statsHours]. */
         internal val statsHours: Set<Long> = emptySet(),
         /** Why there is no [statsFlight] while [stats], see [HistoryViews.statsEmpty]. */
         internal val statsEmpty: StatsEmpty? = null,
+        /** Without a [statsFlight], one of [HistoryViews.boundaryHours] failed to load for the highlighted aircraft. */
+        internal val statsBoundaryFailed: Boolean = false,
         /** See [MapFrames.Replay.wholeDay]. */
         val wholeDay: Boolean = false,
         /** What [NativeMapViewModel.toggleHistoryWholeDay] goes by, see [HistoryViews.wholeDayOffered]. */
@@ -2536,7 +2659,7 @@ class NativeMapViewModel @Inject constructor(
         val shownEnd: Long = day.end,
     ) {
         /** Whether asking again may load more: what the retry control and [NativeMapViewModel.retryHistory] go by. */
-        val showRetry: Boolean get() = retryable || ((coverage.failed || statsRetryable) && !terminal)
+        val showRetry: Boolean get() = retryable || ((coverage.failed || statsRetryable || statsBoundaryFailed) && !terminal)
 
         private val statsRetryable: Boolean
             get() = listOf(statsTakeOff, statsLanding).any { it is StatsEnd.NotLoaded && it.retryable }

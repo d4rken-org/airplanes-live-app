@@ -20,6 +20,7 @@ import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Job
@@ -1306,8 +1307,18 @@ class MapAircraftProviderAnswerTest : BaseTest() {
         val at = SERVER_TIME - 600_000
         coEvery { aircraftRepo.historyAircraft("3C65A3", any(), any()) } returns
                 history(listOf(TrailPoint(50.0, 9.0, null, at), TrailPoint(50.1, 9.1, null, at + 60_000)))
+        // Off the hour, so the request's start differs from exactly 7 days back
+        advanceTimeBy(37 * 60_000L + 12_345)
+        val now = serverClock.now()
 
         val track = provider.loadHistory("3c65a3")!!
+        coVerify(exactly = 1) {
+            aircraftRepo.historyAircraft(
+                "3C65A3",
+                Instant.ofEpochMilli(MapAircraftProvider.historyRetentionStart(now.toEpochMilli())),
+                now,
+            )
+        }
         track.until shouldBe SERVER_TIME
         track.points.size shouldBe 2
         track.registration shouldBe "D-AIZZ"

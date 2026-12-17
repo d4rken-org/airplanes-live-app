@@ -27,7 +27,8 @@ object HistoryTrackAssembly {
      * it ends at or past its hour's end and that one starts before its hour; it is bounded by its own first and
      * last point, within the hours it spans.
      *
-     * Like a single answer, it keeps the newest [maxPoints] points and notes where the dropped ones end.
+     * Like a single answer, it keeps the newest [maxPoints] points and notes where the dropped ones end; null keeps
+     * every point.
      */
     fun track(
         from: Long,
@@ -36,7 +37,7 @@ object HistoryTrackAssembly {
         load: ReplayLoad,
         chunks: Collection<AircraftHourChunk>,
         clip: Clip,
-        maxPoints: Int = AircraftHistoryTracks.MAX_POINTS,
+        maxPoints: Int? = AircraftHistoryTracks.MAX_POINTS,
     ): AircraftHistoryTracks.Track {
         val byHour = chunks.associateBy { it.hour }
         val stretches = loadedStretches(from, until, load).map { hours ->
@@ -48,7 +49,7 @@ object HistoryTrackAssembly {
                 Clip.AREA -> areaSegments(owned)
             }
         }
-        val (kept, omittedUntil) = AircraftHistoryTracks(maxPoints).cap(segments)
+        val (kept, omittedUntil) = if (maxPoints == null) segments to null else AircraftHistoryTracks(maxPoints).cap(segments)
         val loaded = stretches.flatten().mapNotNull { it.chunk }
         val newestFirst = loaded.sortedByDescending { it.hour }
         return AircraftHistoryTracks.Track(

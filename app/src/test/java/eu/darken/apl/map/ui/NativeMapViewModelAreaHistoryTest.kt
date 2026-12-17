@@ -735,7 +735,7 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
     private fun List<NativeMapEvents>.lastCamera() = filterIsInstance<NativeMapEvents.MoveCamera>().lastOrNull()?.camera
 
     @Test
-    fun `Full flight opens the highlighted aircraft's whole history at the area's cursor, Back restores the area`() = historyTest {
+    fun `Full flight opens the highlighted aircraft's history at the area's cursor, Back restores the area`() = historyTest {
         offering()
         // Outside the area's day, only its full flight has it
         server.fly("AAAAAA", noonOf(earlierDay), latitude = 48.0)
@@ -751,10 +751,11 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         flight.hex shouldBe "AAAAAA"
         flight.day.date shouldBe newestDay
         flight.cursor shouldBe flownAt + MINUTE
-        flight.timeline.shouldNotBeNull().day(earlierDay).isEmpty shouldBe false
+        // Loaded once it is shown
+        flight.timeline.shouldNotBeNull().day(earlierDay).isEmpty shouldBe true
         val source = sources.single()
         source.hexes shouldBe listOf("AAAAAA")
-        source.window shouldBe ReplayWindow(now - 7 * 24 * HOUR, now)
+        source.window shouldBe ReplayWindow(MapAircraftProvider.historyRetentionStart(now), now)
         liveActive shouldBe 0
 
         vm.historyBack()
@@ -766,6 +767,23 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         liveCollections shouldBe collections
         liveActive shouldBe 0
         verify(exactly = 0) { provider.prepareResume() }
+    }
+
+    @Test
+    fun `a Full flight loads the aircraft's earlier day once it is shown`() = historyTest {
+        offering()
+        server.fly("AAAAAA", noonOf(earlierDay), latitude = 48.0)
+        val vm = highlightedArea()
+        vm.openFullFlight(camera)
+        runCurrent()
+
+        vm.showHistoryDay(forward = false)
+        runCurrent()
+
+        val flight = vm.historyView.value.shouldNotBeNull()
+        flight.airborneOnly shouldBe false
+        flight.day.date shouldBe earlierDay
+        flight.timeline.shouldNotBeNull().day(earlierDay).isEmpty shouldBe false
     }
 
     @Test

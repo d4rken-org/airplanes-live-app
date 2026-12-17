@@ -55,7 +55,8 @@ internal suspend fun loadFullFlight(
     val zone = area.zone
     if (tracks) {
         val source = sources.create(listOf(hex), hex, aircraftHistoryWindow(now), zone)
-        val hold = frames.holdOpening(source, timeout)
+        val target = AircraftSource.Opening.Target.At(cursor, otherwise = AircraftSource.Opening.Target.Nearest(cursor, cursor + 1))
+        val hold = frames.holdOpening(source, timeout, target)
         try {
             val awaited = try {
                 hold.await()
@@ -74,10 +75,8 @@ internal suspend fun loadFullFlight(
                 is AircraftSource.Opening.At -> {
                     // Cancelled while loading, the area stays
                     currentCoroutineContext().ensureActive()
-                    val snapshot = source.snapshot(hex)
-                    val at = snapshot.highlighted?.fullFlightTimeAt(cursor) ?: opening.cursor
                     val window = source.window
-                    frames.publish(hold, zone, window.from, window.until, at, snapshot, returnTo, source)
+                    frames.publish(hold, zone, window.from, window.until, opening.cursor, source.snapshot(hex), returnTo, source)
                         ?.let { FullFlightOpening.Opened(it, source) }
                         ?: FullFlightOpening.Dropped
                 }
