@@ -11,6 +11,7 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
 import java.io.IOException
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** Live frames, playback and the clock all run on the test scheduler's virtual time. */
@@ -473,6 +475,101 @@ class MapFramesTest : BaseTest() {
         mapFrames.seek(replay, outside.start + 3_600_000)
 
         replay.state.value shouldBe before
+    }
+
+    // A seek across days
+
+    /** The local midnight after [base]. */
+    private val midnight: Long get() = ReplayDay.of(MapFrames.localDate(base, zone), zone).end
+
+    /** [replay] after [seek], with [day] and [cursor] set by one command. */
+    private fun MapFrames.shouldSeekAcross(replay: MapFrames.Replay, seek: Long, day: LocalDate, cursor: Long) {
+        val before = replay.state.value
+        seekAcrossDays(replay, seek)
+        replay.state.value.let {
+            it.day shouldBe day
+            it.cursor shouldBe cursor
+            it.playing shouldBe false
+            it.revision shouldBe before.revision + 1
+        }
+    }
+
+    @Test
+    fun `a seek across days moves the day and the cursor in one command, both ways across midnight`() = runTest {
+        val mapFrames = frames()
+        // 09:00 of one day to 12:00 of the next
+        val replay = mapFrames.publish(zone = zone, from = base - 3_600_000, until = midnight + 12 * 3_600_000, cursor = base)
+        val (first, second) = replay.days
+
+        mapFrames.shouldSeekAcross(replay, midnight + 1_800_000, second, midnight + 1_800_000)
+        mapFrames.shouldSeekAcross(replay, midnight - 1_800_000, first, midnight - 1_800_000)
+        // Midnight is the next day's first instant
+        mapFrames.shouldSeekAcross(replay, midnight, second, midnight)
+        mapFrames.shouldSeekAcross(replay, midnight - 1, first, midnight - 1)
+    }
+
+    @Test
+    fun `a seek across days stays within the session, on the day of its edge`() = runTest {
+        val mapFrames = frames()
+        val from = base - 3_600_000
+        val until = midnight + 12 * 3_600_000
+        val replay = mapFrames.publish(zone = zone, from = from, until = until, cursor = midnight + 3_600_000)
+        val (first, second) = replay.days
+
+        mapFrames.shouldSeekAcross(replay, from - 5 * 3_600_000, first, from)
+        mapFrames.shouldSeekAcross(replay, until + 5 * 3_600_000, second, until - 1)
+    }
+
+    @Test
+    fun `a seek across days goes by the local day on a day with a clock change`() = runTest {
+        val mapFrames = frames()
+        val berlin = ZoneId.of("Europe/Berlin")
+        // 25 hours: clocks go back from 03:00 to 02:00
+        val longDay = LocalDate.of(2026, 10, 25)
+        val dayStart = longDay.atStartOfDay(berlin).toInstant().toEpochMilli()
+        val dayEnd = longDay.plusDays(1).atStartOfDay(berlin).toInstant().toEpochMilli()
+        val replay = mapFrames.publish(
+            zone = berlin,
+            from = dayStart - 12 * 3_600_000,
+            until = dayEnd + 12 * 3_600_000,
+            cursor = dayStart - 3_600_000,
+        )
+        replay.days shouldBe listOf(longDay.minusDays(1), longDay, longDay.plusDays(1))
+
+        // 23:30, 24.5 hours after the day's start
+        mapFrames.shouldSeekAcross(replay, dayStart + 24 * 3_600_000 + 1_800_000, longDay, dayStart + 24 * 3_600_000 + 1_800_000)
+        mapFrames.shouldSeekAcross(replay, dayEnd, longDay.plusDays(1), dayEnd)
+        mapFrames.shouldSeekAcross(replay, dayStart - 1, longDay.minusDays(1), dayStart - 1)
+        mapFrames.shouldSeekAcross(replay, dayStart, longDay, dayStart)
+    }
+
+    @Test
+    fun `a seek across days during playback pauses on the other day`() = runTest {
+        val twoDays = AircraftHistoryTracks.Track(
+            points = track.points + listOf(0L, 60_000).map { TrailPoint(50.0, 8.0, 35_000.0, base + 86_400_000 + it) },
+            maxGapMs = track.maxGapMs,
+            from = track.from,
+            until = base + 90_000_000,
+        )
+        val mapFrames = frames()
+        val replay = mapFrames.open("3C65A3", twoDays, zone)!!
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        mapFrames.showDay(replay, replay.days.first())
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        settle(500)
+        replay.state.value.playing shouldBe true
+
+        mapFrames.shouldSeekAcross(replay, base + 86_400_000 + 30_000, replay.days.last(), base + 86_400_000 + 30_000)
+        settle(500)
+
+        replay.state.value.playing shouldBe false
+        replay.state.value.cursor shouldBe base + 86_400_000 + 30_000
+        latest!!.replay!!.day.date shouldBe replay.days.last()
+        latest!!.replay!!.cursor shouldBe base + 86_400_000 + 30_000
+        latest!!.replay!!.playback shouldBe null
     }
 
     // Sessions of several aircraft
@@ -1166,5 +1263,723 @@ class MapFramesTest : BaseTest() {
         val next = sent.last().second
         next.cursor shouldBe sightingAt
         next.holding shouldBe true
+    }
+
+    // Stats trail
+
+    @Test
+    fun `a Stats trail set or cleared while paused draws the highlighted aircraft's slice or its day in place`() = runTest {
+        val mapFrames = frames()
+        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val sent = mutableListOf<MapAircraftProvider.Frame>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
+        mapFrames.seek(replay, base + 30_000)
+        settle()
+        val timeline = replay.timeline.shouldNotBeNull()
+        val day = timeline.day(replay.state.value.day)
+        sent.last().replay!!.day shouldBeSameInstanceAs day
+        val revision = replay.state.value.revision
+        val count = sent.size
+
+        val trail = MapFrames.StatsTrail("3C65A3", base - 300_000, base + 420_000, flightEnd = base + 120_000)
+        mapFrames.setStatsTrail(replay, trail)
+        settle()
+
+        sent.size shouldBe count + 1
+        val drawn = sent.last().replay!!
+        drawn.day shouldBeSameInstanceAs timeline.slice(trail.start, trail.end)
+        drawn.day.start shouldBe trail.start
+        drawn.day.end shouldBe trail.end
+        drawn.cursor shouldBe base + 30_000
+        drawn.sessionDay shouldBe replay.day(replay.state.value.day)
+        replay.state.value.revision shouldBe revision
+
+        // The same trail again draws nothing new
+        mapFrames.setStatsTrail(replay, trail.copy())
+        settle()
+        sent.size shouldBe count + 1
+
+        // Outside the flight the cursor keeps its trail, the aircraft shows where it was then
+        mapFrames.seek(replay, base + 3_630_000)
+        settle()
+        sent.last().replay!!.day shouldBeSameInstanceAs drawn.day
+        sent.last().selected.shouldNotBeNull()
+
+        mapFrames.setStatsTrail(replay, null)
+        settle()
+        sent.last().replay!!.day shouldBeSameInstanceAs day
+        sent.last().replay!!.cursor shouldBe base + 3_630_000
+    }
+
+    @Test
+    fun `a Stats trail is only of its aircraft and ends with its session`() = runTest {
+        val mapFrames = frames()
+        var latest: MapAircraftProvider.Frame? = null
+        backgroundScope.launch { mapFrames.frames.collect { latest = it } }
+        val a = timeline(0, 120_000)
+        val b = timeline(0, 120_000, lat = 51.0)
+        val replay = mapFrames.session(mapOf("AAAAAA" to a, "BBBBBB" to b), highlight = "AAAAAA", cursor = base + 30_000)
+        settle()
+        val trail = MapFrames.StatsTrail("BBBBBB", base, base + 60_000, flightEnd = base + 60_000)
+
+        mapFrames.setStatsTrail(replay, trail)
+        settle()
+        latest!!.replay!!.day shouldBeSameInstanceAs a.day(replay.state.value.day)
+
+        mapFrames.highlight(replay, "BBBBBB")
+        settle()
+        latest!!.replay!!.day shouldBeSameInstanceAs b.slice(trail.start, trail.end)
+
+        mapFrames.close()
+        settle()
+        replay.statsTrail.value shouldBe null
+        // Not shown, nothing to draw it for
+        mapFrames.setStatsTrail(replay, trail)
+        replay.statsTrail.value shouldBe null
+    }
+
+    @Test
+    fun `a Stats trail set during playback is drawn from the next step on, one slice for every step`() = runTest {
+        val mapFrames = frames()
+        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        mapFrames.seek(replay, base)
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        settle(500)
+        val day = replay.timeline.shouldNotBeNull().day(replay.state.value.day)
+        sent.filter { it.second.playback != null }.forEach { it.second.day shouldBeSameInstanceAs day }
+        val revision = replay.state.value.revision
+        val count = sent.size
+
+        val trail = MapFrames.StatsTrail("3C65A3", base - 300_000, base + 420_000, flightEnd = base + 120_000)
+        mapFrames.setStatsTrail(replay, trail)
+        settle(500)
+
+        val played = sent.drop(count)
+        played.size shouldBe played.count { it.second.playback != null }
+        (played.size > 1) shouldBe true
+        val slice = replay.timeline.shouldNotBeNull().slice(trail.start, trail.end)
+        played.forEach { it.second.day shouldBeSameInstanceAs slice }
+        // Steps on from where the display was, not a command
+        played.first().second.cursor shouldBe sent[count - 1].second.cursorAt(played.first().first)
+        replay.state.value.revision shouldBe revision
+        replay.state.value.playing shouldBe true
+    }
+
+    @Test
+    fun `a Stats trail set while playback is buffering is drawn where it waits`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        val nextHour = base + 3_600_000
+        val replay = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000)),
+            highlight = "AAAAAA",
+            cursor = base + 60_000,
+            load = ReplayLoad.loaded(window.first, window.last + 1).with(nextHour, ReplayLoad.HourState.UNKNOWN),
+        )
+        settle()
+        mapFrames.setSpeed(replay, 60)
+        mapFrames.setPlaying(replay, true)
+        settle(5_000)
+        replay.state.value.buffering shouldBe true
+        val cursor = replay.state.value.cursor
+        val revision = replay.state.value.revision
+        val count = sent.size
+
+        val trail = MapFrames.StatsTrail("AAAAAA", base, base + 120_000 + 1, flightEnd = base + 120_000)
+        mapFrames.setStatsTrail(replay, trail)
+        settle(100)
+
+        val frame = withClue("a frame sent after the Stats trail was set while buffering") {
+            sent.drop(count).lastOrNull()?.second.shouldNotBeNull()
+        }
+        frame.day shouldBeSameInstanceAs replay.timeline.shouldNotBeNull().slice(trail.start, trail.end)
+        frame.cursor shouldBe cursor
+        frame.buffering shouldBe true
+        frame.playback.shouldNotBeNull()
+        replay.state.value.revision shouldBe revision
+        replay.state.value.buffering shouldBe true
+    }
+
+    @Test
+    fun `a Stats trail set while playback rests on a sighting is drawn there, the rest goes on`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        val sightingAt = base + 1_000_000
+        val sighting = HistoryTimeline(
+            AircraftHistoryTracks.Track(
+                points = listOf(TrailPoint(51.0, 8.0, 35_000.0, sightingAt)),
+                maxGapMs = 300_000,
+                from = window.first,
+                until = window.last + 1,
+            ),
+            zone,
+        )
+        val replay = mapFrames.session(
+            mapOf("AAAAAA" to timeline(0, 120_000), "SSSSSS" to sighting),
+            highlight = "AAAAAA",
+            cursor = base + 110_000,
+        )
+        settle()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        // About a minute of history at 1,800 times: past the stretch's end onto the sighting
+        advanceTimeBy(40)
+        runCurrent()
+        val resting = sent.last().second
+        resting.cursor shouldBe sightingAt
+        resting.holding shouldBe true
+        val count = sent.size
+
+        val trail = MapFrames.StatsTrail("AAAAAA", base, base + 120_000 + 1, flightEnd = base + 120_000)
+        mapFrames.setStatsTrail(replay, trail)
+        advanceTimeBy(40)
+        runCurrent()
+
+        sent.size shouldBe count + 1
+        val frame = sent.last().second
+        frame.day shouldBeSameInstanceAs replay.timeline.shouldNotBeNull().slice(trail.start, trail.end)
+        frame.cursor shouldBe sightingAt
+        frame.holding shouldBe true
+        frame.playback.shouldNotBeNull().holdUntil shouldBe resting.playback.shouldNotBeNull().holdUntil
+        replay.state.value.playing shouldBe true
+    }
+
+    // A Stats flight played on past midnight
+
+    private val night = midnight - 7_200_000 until midnight + 7_200_000
+
+    /** One point a minute over each of [ranges], times after [midnight]. */
+    private fun nightTimeline(vararg ranges: LongRange, lat: Double = 50.0) = HistoryTimeline(
+        AircraftHistoryTracks.Track(
+            points = ranges.flatMap { it step 60_000L }.map { TrailPoint(lat, 8.0, 35_000.0, midnight + it) },
+            maxGapMs = 300_000,
+            from = night.first,
+            until = night.last + 1,
+        ),
+        zone,
+    )
+
+    /** A session over [night], two dates, with AAAAAA highlighted and paused at [cursor] after [midnight]. */
+    private fun MapFrames.nightSession(
+        tracks: Map<String, HistoryTimeline>,
+        cursor: Long,
+        until: Long = night.last + 1,
+        load: ReplayLoad = ReplayLoad.loaded(night.first, until),
+    ): MapFrames.Replay = publish(
+        zone = zone,
+        from = night.first,
+        until = until,
+        cursor = midnight + cursor,
+        snapshot = ReplaySnapshot(tracks, load, "AAAAAA", version = 0),
+    )
+
+    /** A flight from [start] to [flightEnd] after [midnight], its range padded by five minutes like Stats does. */
+    private fun flight(start: Long, flightEnd: Long, hex: String = "AAAAAA") = MapFrames.StatsTrail(
+        hex = hex,
+        start = midnight + start - 300_000,
+        end = midnight + flightEnd + 300_000,
+        flightEnd = midnight + flightEnd,
+    )
+
+    @Test
+    fun `a Stats flight across midnight plays on into the next date without a command`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        val replay = mapFrames.nightSession(mapOf("AAAAAA" to nightTimeline(-1_800_000L..3_600_000L)), cursor = -600_000)
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 3_600_000))
+        settle()
+        val (today, tomorrow) = replay.days
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        replay.state.value.day shouldBe today
+        val revision = replay.state.value.revision
+
+        // Ten minutes to midnight at 1,800 times are a third of a second, the rest of the second plays on after it
+        settle(1_000)
+
+        val state = replay.state.value
+        state.day shouldBe tomorrow
+        (state.cursor in midnight + 300_000..midnight + 1_800_000) shouldBe true
+        state.playing shouldBe true
+        state.revision shouldBe revision
+        val after = sent.filter { it.second.sessionDay.date == tomorrow }
+        (after.size > 1) shouldBe true
+        after.first().second.cursor shouldBe midnight
+        after.forEach { it.second.playback.shouldNotBeNull() }
+        after.zipWithNext().forEach { (before, next) -> before.second.cursorAt(next.first) shouldBe next.second.cursor }
+        sent.last().second.cursor shouldBe state.cursor
+    }
+
+    @Test
+    fun `a Stats flight whose positions stop before midnight plays on from its next position after it`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
+        // Positions until 23:45 and again from 00:15
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-900_000L, 900_000L..2_700_000L)),
+            cursor = -1_200_000,
+        )
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 2_700_000))
+        settle()
+        val (today, tomorrow) = replay.days
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        replay.state.value.day shouldBe today
+        val revision = replay.state.value.revision
+
+        settle(500)
+
+        val state = replay.state.value
+        state.day shouldBe tomorrow
+        state.playing shouldBe true
+        state.revision shouldBe revision
+        val after = sent.filter { it.second.sessionDay.date == tomorrow }.map { it.second.cursor }
+        after.first() shouldBe midnight
+        after.drop(1).shouldNotBeEmpty()
+        after.drop(1).forEach { (it > midnight + 900_000) shouldBe true }
+    }
+
+    @Test
+    fun `a single step across midnight hands over to the next date, its frame where the state is`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        val replay = mapFrames.nightSession(mapOf("AAAAAA" to nightTimeline(-1_800_000L..1_800_000L)), cursor = -30_000)
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 1_800_000))
+        settle()
+        val tomorrow = replay.days.last()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        sent.last().cursor shouldBe midnight - 30_000
+        val revision = replay.state.value.revision
+
+        // One step, about a minute of history at 1,800 times
+        advanceTimeBy(40)
+        runCurrent()
+
+        val state = replay.state.value
+        state.day shouldBe tomorrow
+        state.cursor shouldBe midnight
+        state.playing shouldBe true
+        state.revision shouldBe revision
+        val frame = sent.last()
+        frame.cursor shouldBe state.cursor
+        frame.sessionDay shouldBe replay.day(tomorrow)
+        frame.playback.shouldNotBeNull()
+    }
+
+    @Test
+    fun `playback stops at midnight without a Stats flight of the highlighted aircraft going on past it`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        val trails = listOf(
+            null,
+            flight(-1_800_000, 1_800_000, hex = "BBBBBB"),
+            // Its padded range reaches past midnight, the flight itself ends at 23:58
+            flight(-1_800_000, -120_000),
+        )
+        trails.forEach { trail ->
+            withClue("trail $trail") {
+                val replay = mapFrames.nightSession(
+                    mapOf(
+                        "AAAAAA" to nightTimeline(-1_800_000L..1_800_000L),
+                        "BBBBBB" to nightTimeline(-1_800_000L..1_800_000L, lat = 51.0),
+                    ),
+                    cursor = -600_000,
+                )
+                mapFrames.setStatsTrail(replay, trail)
+                settle()
+                mapFrames.setSpeed(replay, 1_800)
+                mapFrames.setPlaying(replay, true)
+                settle(1_000)
+
+                replay.state.value.day shouldBe replay.days.first()
+                replay.state.value.cursor shouldBe midnight - 1
+                replay.state.value.playing shouldBe false
+            }
+        }
+    }
+
+    @Test
+    fun `a Stats flight going on past the session's last date stops at its end`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-60_000L)),
+            cursor = -600_000,
+            until = midnight,
+        )
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 1_800_000))
+        settle()
+        replay.days shouldBe listOf(replay.state.value.day)
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        settle(1_000)
+
+        replay.state.value.day shouldBe replay.days.single()
+        replay.state.value.cursor shouldBe midnight - 60_000
+        replay.state.value.playing shouldBe false
+    }
+
+    @Test
+    fun `a pause racing the hand over to the next date wins`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        val replay = mapFrames.nightSession(mapOf("AAAAAA" to nightTimeline(-1_800_000L..1_800_000L)), cursor = -30_000)
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 1_800_000))
+        settle()
+        val today = replay.days.first()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        val count = sent.size
+
+        // Up to the step that would hand over, which has not run yet
+        advanceTimeBy(33)
+        mapFrames.setPlaying(replay, false)
+        val paused = replay.state.value
+        settle(1_000)
+
+        replay.state.value shouldBe paused
+        paused.day shouldBe today
+        paused.cursor shouldBe midnight - 1
+        paused.playing shouldBe false
+        val after = sent.drop(count)
+        after.shouldNotBeEmpty()
+        after.forEach {
+            it.sessionDay.date shouldBe today
+            it.playback shouldBe null
+        }
+    }
+
+    @Test
+    fun `a new speed right after the hand over plays on on the next date`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        val replay = mapFrames.nightSession(mapOf("AAAAAA" to nightTimeline(-1_800_000L..1_800_000L)), cursor = -30_000)
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 1_800_000))
+        settle()
+        val tomorrow = replay.days.last()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        advanceTimeBy(40)
+        runCurrent()
+        replay.state.value.day shouldBe tomorrow
+
+        mapFrames.setSpeed(replay, 60)
+        runCurrent()
+        replay.state.value.playing shouldBe true
+        replay.state.value.day shouldBe tomorrow
+        val from = replay.state.value.cursor
+        (from in midnight..midnight + 60_000) shouldBe true
+
+        settle(1_000)
+
+        replay.state.value.day shouldBe tomorrow
+        replay.state.value.playing shouldBe true
+        // About a second at 60 times
+        (replay.state.value.cursor - from in 55_000..61_000) shouldBe true
+    }
+
+    @Test
+    fun `an ongoing Stats flight extended past midnight during playback plays on into the next date`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        val replay = mapFrames.nightSession(mapOf("AAAAAA" to nightTimeline(-1_800_000L..600_000L)), cursor = -600_000)
+        // The flight list's leg ends at 23:55
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, -300_000))
+        settle()
+        val (today, tomorrow) = replay.days
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        settle(100)
+        replay.state.value.day shouldBe today
+
+        // Newer positions of the ongoing flight move its end to 00:10
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 600_000))
+        settle(1_000)
+
+        replay.state.value.day shouldBe tomorrow
+        replay.state.value.cursor shouldBe midnight + 600_000
+        replay.state.value.playing shouldBe false
+    }
+
+    @Test
+    fun `after the hand over playback waits for the next date's first hour and plays on once it loads`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-60_000L)),
+            cursor = -600_000,
+            load = ReplayLoad.loaded(night.first, night.last + 1).with(midnight, ReplayLoad.HourState.UNKNOWN),
+        )
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 1_800_000))
+        settle()
+        val tomorrow = replay.days.last()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        val revision = replay.state.value.revision
+
+        settle(1_000)
+
+        replay.state.value.day shouldBe tomorrow
+        replay.state.value.cursor shouldBe midnight
+        replay.state.value.playing shouldBe true
+        replay.state.value.buffering shouldBe true
+        replay.state.value.revision shouldBe revision
+        sent.last().buffering shouldBe true
+        sent.last().sessionDay.date shouldBe tomorrow
+
+        mapFrames.update(replay) { snapshot ->
+            snapshot.copy(
+                tracks = mapOf("AAAAAA" to nightTimeline(-1_800_000L..1_800_000L)),
+                load = snapshot.load.with(midnight, ReplayLoad.HourState.LOADED),
+            )
+        }
+        settle(500)
+
+        replay.state.value.day shouldBe tomorrow
+        replay.state.value.playing shouldBe true
+        replay.state.value.buffering shouldBe false
+        (replay.state.value.cursor > midnight) shouldBe true
+        replay.state.value.revision shouldBe revision
+    }
+
+    @Test
+    fun `F1 Play past the shown day's last position during a Stats flight across midnight hands over to the next date`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        // Positions until 23:45 and again from 00:15
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-900_000L, 900_000L..2_700_000L)),
+            cursor = -1_200_000,
+        )
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 2_700_000))
+        settle()
+        val (today, tomorrow) = replay.days
+        mapFrames.seek(replay, midnight - 600_000)
+        settle()
+        replay.state.value.day shouldBe today
+        replay.state.value.cursor shouldBe midnight - 600_000
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        val afterPlay = replay.state.value
+
+        settle(100)
+
+        val state = replay.state.value
+        withClue("midnight=$midnight, state right after Play: $afterPlay, state 100 ms later: $state") {
+            state.day shouldBe tomorrow
+            (state.cursor >= midnight) shouldBe true
+            state.playing shouldBe true
+        }
+    }
+
+    @Test
+    fun `Play past the shown day's last position without a Stats flight going on starts the day over`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-900_000L, 900_000L..2_700_000L)),
+            cursor = -1_200_000,
+        )
+        settle()
+        val today = replay.days.first()
+        mapFrames.seek(replay, midnight - 600_000)
+        settle()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+
+        val state = replay.state.value
+        state.day shouldBe today
+        state.cursor shouldBe midnight - 1_800_000
+        state.playing shouldBe true
+    }
+
+    @Test
+    fun `a new speed at the shown day's last position during a Stats flight across midnight keeps playing`() = runTest {
+        val mapFrames = frames()
+        backgroundScope.launch { mapFrames.frames.collect { } }
+        // Positions until 23:45 and again from 00:15
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-900_000L, 900_000L..2_700_000L)),
+            cursor = -1_200_000,
+        )
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 2_700_000))
+        settle()
+        val tomorrow = replay.days.last()
+        mapFrames.seek(replay, midnight - 900_000)
+        settle()
+        mapFrames.setPlaying(replay, true)
+
+        mapFrames.setSpeed(replay, 1_800)
+        runCurrent()
+        replay.state.value.playing shouldBe true
+        replay.state.value.speed shouldBe 1_800
+
+        settle(100)
+
+        replay.state.value.day shouldBe tomorrow
+        replay.state.value.playing shouldBe true
+    }
+
+    @Test
+    fun `a seek racing the hand over to the next date wins`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        val replay = mapFrames.nightSession(mapOf("AAAAAA" to nightTimeline(-1_800_000L..1_800_000L)), cursor = -30_000)
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 1_800_000))
+        settle()
+        val today = replay.days.first()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+        val count = sent.size
+
+        // Up to the step that would hand over, which has not run yet
+        advanceTimeBy(33)
+        val revision = replay.state.value.revision
+        mapFrames.seek(replay, midnight - 900_000)
+        settle(1_000)
+
+        val state = replay.state.value
+        state.revision shouldBe revision + 1
+        state.day shouldBe today
+        state.cursor shouldBe midnight - 900_000
+        state.playing shouldBe false
+        val after = sent.drop(count)
+        after.shouldNotBeEmpty()
+        after.forEach { it.sessionDay.date shouldBe today }
+        after.last().cursor shouldBe state.cursor
+        after.last().playback shouldBe null
+    }
+
+    @Test
+    fun `a new speed racing the hand over to the next date plays on at it on the next date`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        val replay = mapFrames.nightSession(mapOf("AAAAAA" to nightTimeline(-1_800_000L..1_800_000L)), cursor = -30_000)
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 1_800_000))
+        settle()
+        val tomorrow = replay.days.last()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+
+        // Up to the step that would hand over, which has not run yet
+        advanceTimeBy(33)
+        val revision = replay.state.value.revision
+        mapFrames.setSpeed(replay, 60)
+        settle(1_000)
+
+        val state = replay.state.value
+        withClue("state $state") {
+            state.revision shouldBe revision + 1
+            state.speed shouldBe 60
+            state.playing shouldBe true
+            state.day shouldBe tomorrow
+            // About a second at 60 times from midnight, neither the day over nor a step at 1,800 times
+            (state.cursor in midnight..midnight + 61_000) shouldBe true
+        }
+        sent.last().sessionDay.date shouldBe state.day
+        sent.last().cursor shouldBe state.cursor
+    }
+
+    @Test
+    fun `after the hand over playback waits at a failed hour, also past where its next positions are, and plays on once it loads`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        // 00:00 failed, positions again from 01:00
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-60_000L, 3_600_000L..5_400_000L)),
+            cursor = -600_000,
+            load = ReplayLoad.loaded(night.first, night.last + 1).with(midnight, ReplayLoad.HourState.FAILED),
+        )
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 5_400_000))
+        settle()
+        val tomorrow = replay.days.last()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        runCurrent()
+
+        // Five seconds at 1,800 times are two and a half hours, past 01:00 if the failed hour were skipped
+        settle(5_000)
+
+        val waiting = replay.state.value
+        withClue("state $waiting") {
+            waiting.day shouldBe tomorrow
+            waiting.cursor shouldBe midnight
+        }
+        sent.last().sessionDay.date shouldBe waiting.day
+        sent.last().cursor shouldBe waiting.cursor
+
+        mapFrames.update(replay) { snapshot ->
+            snapshot.copy(
+                tracks = mapOf("AAAAAA" to nightTimeline(-1_800_000L..5_400_000L)),
+                load = snapshot.load.with(midnight, ReplayLoad.HourState.LOADED),
+            )
+        }
+        settle(500)
+
+        val state = replay.state.value
+        state.day shouldBe tomorrow
+        state.playing shouldBe true
+        (state.cursor > midnight) shouldBe true
+        sent.last().sessionDay.date shouldBe state.day
+        sent.last().cursor shouldBe state.cursor
+    }
+
+    @Test
+    fun `after the hand over an hour that fails while playback waits for it keeps it waiting`() = runTest {
+        val mapFrames = frames()
+        val sent = mutableListOf<MapAircraftProvider.Replay>()
+        backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
+        val replay = mapFrames.nightSession(
+            mapOf("AAAAAA" to nightTimeline(-1_800_000L..-60_000L, 3_600_000L..5_400_000L)),
+            cursor = -600_000,
+            load = ReplayLoad.loaded(night.first, night.last + 1).with(midnight, ReplayLoad.HourState.UNKNOWN),
+        )
+        mapFrames.setStatsTrail(replay, flight(-1_800_000, 5_400_000))
+        settle()
+        val tomorrow = replay.days.last()
+        mapFrames.setSpeed(replay, 1_800)
+        mapFrames.setPlaying(replay, true)
+        settle(1_000)
+        replay.state.value.day shouldBe tomorrow
+        replay.state.value.cursor shouldBe midnight
+        replay.state.value.buffering shouldBe true
+
+        mapFrames.update(replay) { snapshot -> snapshot.copy(load = snapshot.load.with(midnight, ReplayLoad.HourState.FAILED)) }
+        settle(5_000)
+
+        val state = replay.state.value
+        withClue("state $state") {
+            state.day shouldBe tomorrow
+            state.cursor shouldBe midnight
+        }
+        sent.last().sessionDay.date shouldBe state.day
+        sent.last().cursor shouldBe state.cursor
     }
 }

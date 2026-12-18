@@ -629,8 +629,22 @@
     <string name="map_history_stats_graphs">Altitude and speed of this flight</string>
     <!-- Spoken state of the graphs at the replay time: %1$s is the time, %2$s the altitude, %3$s the speed -->
     <string name="map_history_stats_graphs_state_x">%1$s, altitude %2$s, speed %3$s</string>
+    <!-- Spoken state of graphs over more than one date: %1$s is the date ("Tue 17"), %2$s the time, %3$s the altitude, %4$s the speed -->
+    <string name="map_history_stats_graphs_state_date_x">%1$s, %2$s, altitude %3$s, speed %4$s</string>
+    <!-- A spoken time in the hour a clock change repeats: %1$s is the time ("01:30"), %2$s its offset from UTC ("+1", "-3:30") -->
+    <string name="map_history_stats_time_utc_x">%1$s (UTC%2$s)</string>
     <string name="map_history_stats_outside">Outside this flight</string>
     <string name="map_history_stats_no_flight">No flight on this day</string>
+    <!-- Stats can't tell the aircraft's flights yet, or the server doesn't list them -->
+    <string name="map_history_stats_not_ready">Flights aren\'t ready yet</string>
+    <string name="map_history_stats_failed">Couldn\'t load flights</string>
+    <string name="map_history_stats_not_entitled">Flights aren\'t part of your plan</string>
+    <!-- A flight figure the loaded positions don't match, e.g. its distance -->
+    <string name="map_history_stats_not_available">Not available</string>
+    <!-- The take-off of a flight that started before the oldest history the server keeps -->
+    <string name="map_history_stats_not_kept">Earlier history not kept</string>
+    <!-- The landing of a flight that is still going on -->
+    <string name="map_history_stats_in_flight">In flight</string>
     <string name="map_history_buffering">Loading this part of the history</string>
     <string name="map_history_airborne_only">Airborne aircraft only</string>
     <string name="map_history_airborne_only_explanation">A location watch\'s replay leaves out aircraft on the ground.</string>

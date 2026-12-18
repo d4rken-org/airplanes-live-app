@@ -10,7 +10,6 @@ import eu.darken.apl.map.core.AircraftSourceTest.Companion.NOW
 import eu.darken.apl.map.core.AircraftSourceTest.Companion.TODAY
 import eu.darken.apl.map.core.AircraftSourceTest.Companion.WINDOW
 import eu.darken.apl.map.core.FakeTracksServer.Companion.HOUR
-import eu.darken.apl.map.core.HistoryFlights.FlightEnd
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
@@ -465,7 +464,6 @@ class AircraftSourceOpeningTest : BaseTest() {
         timeline.track.points.size shouldBe oldPoints.size + newer.size
         timeline.track.points.count { MapFrames.localDate(it.observedAt, utc) == oldDate } shouldBe oldPoints.size
         timeline.day(oldDate).spans.none { it.kind == HistoryTimeline.SpanKind.OMITTED } shouldBe true
-        timeline.flights.flights.none { it.takeOff == FlightEnd.Capped || it.landing == FlightEnd.Capped } shouldBe true
     }
 
     @Test

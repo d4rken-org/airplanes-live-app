@@ -51,9 +51,9 @@ import eu.darken.apl.common.units.AircraftUnits
 import eu.darken.apl.common.units.DistanceUnit
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.UnitFormatter
+import eu.darken.apl.legs.core.FlightLeg
 import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.HistoryFlights
-import eu.darken.apl.map.core.HistoryFlights.FlightEnd
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.MapFrames
@@ -106,31 +106,25 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
     private val rangeStart = at(9, 55)
     private val rangeEnd = at(10, 35)
 
+    /** [leg] in [timeline], drawn over [rangeStart] to [rangeEnd]. */
     private fun flight(
-        airborneMs: Long? = 30 * 60_000L,
-        distanceMeters: Double? = 420_000.0,
-        landing: FlightEnd = FlightEnd.Seen(at(10, 30)),
-    ) = HistoryFlights.Flight(
-        start = at(10, 0),
-        end = at(10, 30),
-        takeOff = FlightEnd.Seen(at(10, 0)),
-        landing = landing,
-        airborneMs = airborneMs,
-        distanceMeters = distanceMeters,
-        highestFeet = 35_000.0,
-        fastestKnots = 450.0,
-        speeds = listOf(HistoryFlights.SpeedPiece(at(10, 0), at(10, 30), 420.0)),
-    )
+        cursor: Long,
+        timeline: HistoryTimeline = this.timeline,
+        rangeEnd: Long = this.rangeEnd,
+        leg: FlightLeg = testLeg(at(10, 0), at(10, 30), pointCount = 31),
+    ): StatsFlight = testStatsFlight(timeline, leg, day.start, day.end, cursor) {
+        it.withSpeed(leg.firstAt, leg.lastAt, 420.0)
+            .copy(distanceMeters = 420_000.0, highestFeet = 35_000.0, fastestKnots = 450.0, rangeEnd = rangeEnd)
+    }.let { it.copy(cursorInRange = cursor in it.rangeStart until it.rangeEnd) }
 
     private fun view(
         cursor: Long = at(10, 10),
-        flight: HistoryFlights.Flight = flight(),
         timeline: HistoryTimeline = this.timeline,
         rangeEnd: Long = this.rangeEnd,
         takeOff: StatsEnd? = StatsEnd.Seen(at(10, 0)),
         landing: StatsEnd? = StatsEnd.Seen(at(10, 30)),
-        statsFlight: HistoryFlights.FlightAt? =
-            HistoryFlights.FlightAt(flight, rangeStart, rangeEnd, cursorInRange = cursor in rangeStart..rangeEnd),
+        statsFlight: StatsFlight? = flight(cursor, timeline, rangeEnd),
+        graph: StatsGraph? = StatsGraph.Complete,
         statsEmpty: StatsEmpty? = null,
     ) = NativeMapViewModel.HistoryView(
         zone = utc,
@@ -149,6 +143,7 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
         statsFlight = statsFlight,
         statsTakeOff = takeOff,
         statsLanding = landing,
+        statsGraph = graph,
         statsEmpty = statsEmpty,
     )
 
@@ -159,6 +154,8 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
     private fun setSheet(
         view: () -> NativeMapViewModel.HistoryView,
         modifier: Modifier = Modifier,
+        drag: StatsDragState? = null,
+        onSeek: (Long) -> Unit = { seeks += it },
         wrap: @Composable (@Composable () -> Unit) -> Unit = { it() },
     ) = composeRule.setContent {
         PreviewWrapper {
@@ -170,11 +167,12 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
                         view = view(),
                         details = details,
                         progress = { progress },
-                        onSeek = { seeks += it },
+                        onSeek = onSeek,
                         onCollapsedHeight = {},
                         onExpand = {},
                         onCollapse = {},
                         modifier = modifier,
+                        drag = drag ?: rememberStatsDragState(),
                     )
                 }
             }
@@ -244,7 +242,7 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
     }
 
     @Test
-    fun `F13 stats while the day still loads and no flight is found yet shows loading, not no flight`() {
+    fun `F13 stats while the day and the flight list still load shows loading, not no flight`() {
         // On the ground 01:00 to 01:30, the rest of the day still loading
         val ground = HistoryTimeline(
             AircraftHistoryTracks.Track(
@@ -260,6 +258,7 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
             MapFrames.State(day = date, cursor = at(1, 15)),
             ReplaySnapshot(mapOf("3C6444" to ground), load, highlight = "3C6444", version = 0),
             stats = true,
+            legs = StatsLegs.Loading,
         )
         view.stats shouldBe true
         view.statsFlight.shouldBeNull()
@@ -293,11 +292,11 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
             ),
             utc,
         )
-        val subjectSeries = unknown.flights.series(flight(), rangeStart, rangeEnd)
+        val subjectSeries = flight(at(12, 0), timeline = unknown).flight.series
         subjectSeries.maxAltitudeFeet.shouldBeNull()
         subjectSeries.altitude.all { it is HistoryFlights.AltitudePiece.Unknown } shouldBe true
-        unknown.flights.series(flight(), rangeStart, rangeEnd).altitude.shouldNotBeEmpty()
-        control.flights.series(flight(), rangeStart, rangeEnd).maxAltitudeFeet.shouldNotBeNull()
+        subjectSeries.altitude.shouldNotBeEmpty()
+        flight(at(12, 0), timeline = control).flight.series.maxAltitudeFeet.shouldNotBeNull()
 
         progress = 1f
         // Cursor outside the range: no cursor line; no spans, no grid in the unknown-only graph
@@ -344,18 +343,10 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
     }
 
     @Test
-    fun `F15 airborne time and distance show not loaded when an end failed to load`() {
-        setSheet(
-            view = {
-                view(
-                    flight = flight(airborneMs = null, distanceMeters = null),
-                    takeOff = StatsEnd.NotLoaded(retryable = true),
-                )
-            },
-        )
+    fun `F15 the distance shows not loaded when an hour of the flight failed to load`() {
+        setSheet(view = { view(graph = StatsGraph.NotLoaded(retryable = true)) })
 
         val notLoaded = string(R.string.map_history_stats_not_loaded)
-        row(string(R.string.map_history_stats_airborne), notLoaded).assertExists()
         row(string(R.string.map_history_stats_distance), notLoaded).assertExists()
     }
 
@@ -390,6 +381,8 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
             MapFrames.State(day = date, cursor = at(12, 0)),
             ReplaySnapshot(mapOf("3C6444" to callsigned), ReplayLoad.COMPLETE, highlight = "3C6444", version = 0),
             stats = true,
+            // Listed without a callsign
+            legs = readyLegs("3C6444", testLeg(start + 10 * 60_000L, start + 59 * 60_000L, pointCount = 50)),
         )
         view.callsign.shouldBeNull()
         view.statsFlight.shouldNotBeNull().cursorInRange shouldBe false
@@ -412,15 +405,10 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
         withClue("the drag started and seeked") { seeks.shouldNotBeEmpty() }
 
         // Mid-drag the cursor's flight becomes a second one, 11:00 to 11:40, with its own ends
-        val second = flight().copy(
-            start = at(11, 0),
-            end = at(11, 40),
-            takeOff = FlightEnd.Seen(at(11, 0)),
-            landing = FlightEnd.Seen(at(11, 40)),
-        )
+        val second = flight(at(11, 10), leg = testLeg(at(11, 0), at(11, 40), pointCount = 41), rangeEnd = at(11, 45))
         composeRule.runOnIdle {
             current = view(
-                statsFlight = HistoryFlights.FlightAt(second, at(10, 55), at(11, 45), cursorInRange = true),
+                statsFlight = second,
                 takeOff = StatsEnd.Seen(at(11, 0)),
                 landing = StatsEnd.Seen(at(11, 40)),
             )
@@ -442,9 +430,53 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
     }
 
     @Test
+    fun `a list revision without the dragged leg mid-drag keeps the drag on that leg, its flight shows after release`() {
+        progress = 1f
+        val drag = StatsDragState()
+        var current by mutableStateOf(view())
+        val first = current.statsFlight.shouldNotBeNull()
+        // What the screen seeks with: the time and the flight the drag state gives for the current view
+        val graphSeeks = mutableListOf<Pair<Long, StatsFlight?>>()
+        setSheet(view = { current }, drag = drag, onSeek = { graphSeeks += it to drag.flightOf(current) })
+
+        graphs().performTouchInput {
+            down(Offset(width * 0.25f, height / 2f))
+            moveTo(Offset(width * 0.5f, height / 2f))
+        }
+        withClue("the drag started and seeked") { graphSeeks.shouldNotBeEmpty() }
+
+        // Revision r2 lists another flight, 11:00 to 11:40, and not the dragged one
+        val second = flight(at(11, 10), leg = testLeg(at(11, 0), at(11, 40), pointCount = 41), rangeEnd = at(11, 45))
+            .copy(revision = "r2")
+        composeRule.runOnIdle {
+            current = view(statsFlight = second, takeOff = StatsEnd.Seen(at(11, 0)), landing = StatsEnd.Seen(at(11, 40)))
+        }
+        composeRule.waitForIdle()
+        val before = graphSeeks.size
+        graphs().performTouchInput { moveTo(Offset(width * 0.75f, height / 2f)) }
+        composeRule.waitForIdle()
+        val moved = graphSeeks.drop(before)
+        graphs().performTouchInput { up() }
+        composeRule.waitForIdle()
+
+        assertSoftly {
+            withClue("the move after r2 seeked") { moved.shouldNotBeEmpty() }
+            moved.forEach { (time, flight) ->
+                withClue("seek to $time in r1's range") { (time in first.rangeStart until first.rangeEnd) shouldBe true }
+                withClue("seek to $time on r1's leg") {
+                    flight?.leg shouldBe first.leg
+                    flight?.revision shouldBe "r1"
+                }
+            }
+            withClue("after release") { drag.flightOf(current) shouldBe second }
+            withClue("Took off 11:00 after release") { rows(string(R.string.map_history_stats_took_off), "11:00").fetchSemanticsNodes().size shouldBe 1 }
+        }
+    }
+
+    @Test
     fun `F22 an empty Stats sheet offers no expand action`() {
         progress = 0f
-        setSheet(view = { view(statsFlight = null, takeOff = null, landing = null) })
+        setSheet(view = { view(statsFlight = null, takeOff = null, landing = null, graph = null) })
 
         composeRule.onNodeWithText(string(R.string.map_history_stats_no_flight)).assertExists()
         composeRule.onAllNodes(expandable, useUnmergedTree = true).assertCountEquals(0)
@@ -462,13 +494,8 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
     }
 
     @Test
-    fun `F21 during a drag the figures that need both ends keep loading while the drag-start landing loads`() {
-        var current by mutableStateOf(
-            view(
-                flight = flight(airborneMs = null, distanceMeters = null, landing = FlightEnd.Cut(at(11, 0))),
-                landing = StatsEnd.Loading,
-            ),
-        )
+    fun `F21 during a drag the figures keep loading while the drag-start flight's hours load`() {
+        var current by mutableStateOf(view(graph = StatsGraph.Loading))
         composeRule.setContent {
             PreviewWrapper {
                 CompositionLocalProvider(LocalUnitFormatter provides formatter) {
@@ -489,20 +516,18 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
         }
         withClue("the drag started and seeked") { seeks.shouldNotBeEmpty() }
 
-        // Mid-drag the same flight's landing has loaded, and with it the figures that need both ends
+        // Mid-drag the same flight's hours have loaded, and with them its figures
         composeRule.runOnIdle { current = view() }
         composeRule.waitForIdle()
 
         val loading = string(R.string.map_history_stats_loading)
-        val landedLoading = rows(string(R.string.map_history_stats_landed), loading).fetchSemanticsNodes().size
-        val airborneLoading = rows(string(R.string.map_history_stats_airborne), loading).fetchSemanticsNodes().size
         val distanceLoading = rows(string(R.string.map_history_stats_distance), loading).fetchSemanticsNodes().size
+        val highestLoading = rows(string(R.string.map_history_stats_highest), loading).fetchSemanticsNodes().size
         graphs().performTouchInput { up() }
 
         assertSoftly {
-            withClue("Landed: loading (drag-start end) during the drag") { landedLoading shouldBe 1 }
-            withClue("Airborne: loading during the drag, like the drag-start landing") { airborneLoading shouldBe 1 }
-            withClue("Distance flown: loading during the drag, like the drag-start landing") { distanceLoading shouldBe 1 }
+            withClue("Distance flown: loading during the drag, like the drag-start flight") { distanceLoading shouldBe 1 }
+            withClue("Highest: loading during the drag, like the drag-start flight") { highestLoading shouldBe 1 }
         }
     }
 
@@ -593,7 +618,7 @@ class HistoryStatsSheetRegressionTest : BaseComposeTest() {
     fun `F28 an empty Stats sheet's message lies within the peek the screen applies`() {
         var natural by mutableIntStateOf(0)
         var cap by mutableStateOf<Int?>(null)
-        val empty = view(statsFlight = null, takeOff = null, landing = null, statsEmpty = StatsEmpty.NO_FLIGHT)
+        val empty = view(statsFlight = null, takeOff = null, landing = null, graph = null, statsEmpty = StatsEmpty.NO_FLIGHT)
         composeRule.setContent {
             PreviewWrapper {
                 CompositionLocalProvider(LocalUnitFormatter provides formatter) {

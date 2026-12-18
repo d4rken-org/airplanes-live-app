@@ -286,6 +286,7 @@ class NativeMapViewModelFlightReplayTest : BaseTest() {
             predictedPathRepo = mockk(relaxed = true),
             recentFlightsLoaders = mockk(relaxed = true),
             flightLegsRepo = flightLegsRepo,
+            statsLegsLoaders = FakeStatsLegs().factory,
         )
         viewModels += vm
         publishedReplays.getOrPut(mapFramesOf(vm)) { mutableListOf() }

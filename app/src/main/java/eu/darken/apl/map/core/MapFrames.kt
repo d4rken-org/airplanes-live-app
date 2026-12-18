@@ -44,7 +44,8 @@ class MapFrames(
 
     /**
      * Where a history stands. [cursor] is the time shown; every command counts up [revision], and
-     * playback only moves the cursor of the state it started from, so a seek is never overwritten.
+     * playback only moves the cursor of the state it started from, so a seek is never overwritten. Past midnight it
+     * also moves [day] while it plays a Stats flight on, see [continuation].
      * [buffering] while playback waits at [cursor] for an hour to load. [landing] while a [showDay] waits for the hours
      * of this highlighted aircraft to load up to its first position of [day], see [AircraftSource.land]; any command
      * ends the wait.
@@ -58,6 +59,9 @@ class MapFrames(
         val buffering: Boolean = false,
         val landing: AircraftHex? = null,
     )
+
+    /** `[start, end)` of [hex]'s history, see [Replay.statsTrail]. [flightEnd] is the flight's own end, without the padding. */
+    data class StatsTrail(val hex: AircraftHex, val start: Long, val end: Long, val flightEnd: Long)
 
     /** Where leaving a session goes, see [leave]. */
     sealed interface ReturnTarget {
@@ -101,6 +105,18 @@ class MapFrames(
          */
         val drawsWholeDay: Boolean get() = drawsWholeDay(wholeDay.value, snapshot.value)
 
+        private val _statsTrail = MutableStateFlow<StatsTrail?>(null)
+
+        /**
+         * The range Stats shows a flight of, over which that aircraft's trail is drawn instead of the day while it is
+         * highlighted. Kept out of [state] like [wholeDay]; cleared once the replay stops being shown, see [setStatsTrail].
+         */
+        val statsTrail: StateFlow<StatsTrail?> = _statsTrail
+
+        internal fun setStatsTrail(trail: StatsTrail?) {
+            _statsTrail.value = trail
+        }
+
         /** [drawsWholeDay] with [wholeDay] and [snapshot] as given. */
         fun drawsWholeDay(wholeDay: Boolean, snapshot: ReplaySnapshot): Boolean =
             wholeDay || (source as? AircraftSource)?.hexes?.size == 1 || (source == null && snapshot.tracks.size <= 1)
@@ -131,6 +147,15 @@ class MapFrames(
                     HistoryTimeline.Day(day.date, day.start, day.end, emptyList(), emptyList(), emptyList(), emptyList())
                 }
             }
+
+        /** The highlighted aircraft's slice over [trail] while [trail] is of it, else its [highlightedDay]. */
+        internal fun highlightedTrail(snapshot: ReplaySnapshot, day: ReplayDay, trail: StatsTrail?): HistoryTimeline.Day {
+            val timeline = snapshot.highlighted
+            if (trail != null && timeline != null && trail.hex.equals(snapshot.highlight, ignoreCase = true)) {
+                return timeline.slice(trail.start, trail.end)
+            }
+            return highlightedDay(snapshot, day)
+        }
 
         /** The newest frame's history, for commands to start from where it is drawn. */
         @Volatile internal var sent: MapAircraftProvider.Replay? = null
@@ -206,6 +231,7 @@ class MapFrames(
     }
 
     private fun show(replay: Replay?) {
+        _replay.value?.takeIf { it !== replay }?.setStatsTrail(null)
         _replay.value = replay
         if (replay !== openedReplay) openedReplay = null
         if (drawnBy is Replay && drawnBy !== replay) forgetDrawn()
@@ -463,15 +489,29 @@ class MapFrames(
         state.copy(cursor = time.coerceIn(shown.start, shown.end - 1), playing = false)
     }
 
+    /** Like [seek], anywhere in the session: onto the local day [time] falls on, in one command. */
+    fun seekAcrossDays(replay: Replay, time: Long) = replay.command { state ->
+        if (replay.until <= replay.from) return@command null
+        val cursor = time.coerceIn(replay.from, replay.until - 1)
+        state.copy(day = localDate(cursor, replay.zone), cursor = cursor, playing = false)
+    }
+
     fun setPlaying(replay: Replay, playing: Boolean) = replay.command { it.copy(cursor = drawnCursor(replay, it), playing = playing) }
 
     /** For [replay] alone, also after leaving it to another session and coming back, see [Replay.wholeDay]. */
     fun setWholeDay(replay: Replay, on: Boolean) = replay.setWholeDay(on)
 
+    /** See [Replay.statsTrail]; nothing while [replay] is not shown. */
+    fun setStatsTrail(replay: Replay, trail: StatsTrail?) = synchronized(lock) {
+        if (_replay.value === replay) replay.setStatsTrail(trail)
+    }
+
     fun setSpeed(replay: Replay, speed: Int) = replay.command { state ->
         val cursor = drawnCursor(replay, state)
-        // Shown at the end already, playing on from there would start the day over
-        val ended = state.playing && replay.snapshot.value.clock.playFrom(replay.day(state.day), cursor) != cursor
+        val day = replay.day(state.day)
+        val snapshot = replay.snapshot.value
+        // Shown at the end already, playing on from there would start the day over, unless it goes on to the next date
+        val ended = state.playing && continuation(replay, snapshot, day) == null && snapshot.clock.playFrom(day, cursor) != cursor
         state.copy(cursor = cursor, speed = speed, playing = state.playing && !ended)
     }
 
@@ -555,18 +595,22 @@ class MapFrames(
         try {
             // Playback's own cursor steps keep the revision, only commands start this over
             replay.state.distinctUntilChangedBy { it.revision }.collectLatest { commanded ->
-                val day = replay.day(commanded.day)
+                var day = replay.day(commanded.day)
                 if (!commanded.playing) {
                     // What the session learns is drawn in place, the cursor stays
-                    combine(replay.snapshot.distinctUntilChangedBy { it.version to it.highlight }, replay.wholeDay) { snapshot, _ ->
-                        snapshot
-                    }.collect { snapshot ->
-                        send(frame(replay, snapshot, day, commanded.cursor, producer))
+                    combine(
+                        replay.snapshot.distinctUntilChangedBy { it.version to it.highlight },
+                        replay.wholeDay,
+                        replay.statsTrail,
+                    ) { snapshot, _, trail -> snapshot to trail }.collect { (snapshot, trail) ->
+                        send(frame(replay, snapshot, day, commanded.cursor, producer, trail = trail))
                     }
                     return@collectLatest
                 }
                 var snapshot = replay.snapshot.value
-                var state = commanded.copy(cursor = snapshot.clock.playFrom(day, commanded.cursor))
+                // A Stats flight going on past the day plays on into the next date from the cursor, not the day over
+                val from = if (continuation(replay, snapshot, day) != null) commanded.cursor else snapshot.clock.playFrom(day, commanded.cursor)
+                var state = commanded.copy(cursor = from)
                 if (!replay.state.compareAndSet(commanded, state)) return@collectLatest
                 // Real time between steps drives the cursor, so a late step catches up instead of slowing down
                 var last = serverClock.elapsed()
@@ -574,11 +618,21 @@ class MapFrames(
                 var drawn = snapshot
                 fun playback() = MapAircraftProvider.Playback(snapshot, snapshot.clock, state.speed, last, holdUntil, running)
                 var sentWholeDay = false
-                suspend fun sendPlaying(frame: MapAircraftProvider.Frame) {
+                var sentTrail: StatsTrail? = null
+                fun drawnModeChanged() = replay.drawsWholeDay != sentWholeDay || replay.statsTrail.value != sentTrail
+                suspend fun sendPlaying(
+                    cursor: Long,
+                    playback: MapAircraftProvider.Playback?,
+                    buffering: Boolean = false,
+                    holding: Boolean = false,
+                ) {
+                    val trail = replay.statsTrail.value
+                    val frame = frame(replay, snapshot, day, cursor, producer, playback, buffering, holding, trail)
                     sentWholeDay = frame.replay!!.wholeDay
+                    sentTrail = trail
                     send(frame)
                 }
-                sendPlaying(frame(replay, snapshot, day, state.cursor, producer, playback()))
+                sendPlaying(state.cursor, playback())
                 while (true) {
                     delay(REPLAY_TICK)
                     val now = serverClock.elapsed()
@@ -589,10 +643,10 @@ class MapFrames(
                         if (state.buffering) last = now
                     }
                     if (now < holdUntil) {
-                        // Whole day redrawn where the display rests, the hold and its clock stay as they are
-                        if (replay.drawsWholeDay != sentWholeDay) {
+                        // Whole day or the Stats trail redrawn where the display rests, the hold and its clock stay as they are
+                        if (drawnModeChanged()) {
                             drawn = snapshot
-                            sendPlaying(frame(replay, snapshot, day, state.cursor, producer, playback(), state.buffering, holding = true))
+                            sendPlaying(state.cursor, playback(), state.buffering, holding = true)
                         }
                         continue
                     }
@@ -615,26 +669,27 @@ class MapFrames(
                     }
                     last = now
                     if (step.holdMs > 0) holdUntil = now + step.holdMs
-                    val next = if (step.playing) {
-                        state.copy(cursor = step.cursor, buffering = step.buffering)
-                    } else {
-                        state.copy(cursor = step.cursor, playing = false, buffering = false, revision = state.revision + 1)
+                    val nextDay = if (step.playing) null else continuation(replay, snapshot, day)
+                    val next = when {
+                        step.playing -> state.copy(cursor = step.cursor, buffering = step.buffering)
+                        // Not a command: this collector plays on, Play's start of the day over does not apply
+                        nextDay != null -> state.copy(day = nextDay.date, cursor = nextDay.start, buffering = false)
+                        else -> state.copy(cursor = step.cursor, playing = false, buffering = false, revision = state.revision + 1)
                     }
                     // A command in between wins, the collector is already starting over with it
                     if (!replay.state.compareAndSet(state, next)) return@collectLatest
+                    if (nextDay != null) {
+                        day = nextDay
+                        holdUntil = Long.MIN_VALUE
+                    }
                     // Still waiting where the last frame shows, that frame stays right
                     val unchanged = step.buffering && state.buffering && next.cursor == state.cursor && snapshot === drawn &&
-                        replay.drawsWholeDay == sentWholeDay
+                        !drawnModeChanged()
                     state = next
                     if (unchanged) continue
                     drawn = snapshot
-                    sendPlaying(
-                        frame(
-                            replay, snapshot, day, state.cursor, producer, playback().takeIf { step.playing }, state.buffering,
-                            holding = step.holdMs > 0,
-                        )
-                    )
-                    if (!step.playing) return@collectLatest
+                    sendPlaying(state.cursor, playback().takeIf { state.playing }, state.buffering, holding = step.holdMs > 0)
+                    if (!state.playing) return@collectLatest
                 }
             }
         } finally {
@@ -646,6 +701,18 @@ class MapFrames(
         }
     }.flowOn(dispatcherProvider.Default)
 
+    /**
+     * The date after [day] that playback goes on with instead of ending: while the highlighted aircraft's Stats flight
+     * lasts past [day] and the session covers more of it.
+     */
+    private fun continuation(replay: Replay, snapshot: ReplaySnapshot, day: ReplayDay): ReplayDay? {
+        val trail = replay.statsTrail.value ?: return null
+        if (!trail.hex.equals(snapshot.highlight, ignoreCase = true)) return null
+        if (trail.flightEnd < day.end || replay.until <= day.end) return null
+        val next = day.date.plusDays(1)
+        return if (next in replay.days) replay.day(next) else null
+    }
+
     private fun frame(
         replay: Replay,
         snapshot: ReplaySnapshot,
@@ -655,6 +722,7 @@ class MapFrames(
         playback: MapAircraftProvider.Playback? = null,
         buffering: Boolean = false,
         holding: Boolean = false,
+        trail: StatsTrail? = replay.statsTrail.value,
     ): MapAircraftProvider.Frame {
         return MapAircraftProvider.Frame(
             traffic = emptyList(),
@@ -674,7 +742,7 @@ class MapFrames(
             totalMatching = null,
             producer = producer,
             replay = MapAircraftProvider.Replay(
-                day = replay.highlightedDay(snapshot, day),
+                day = replay.highlightedTrail(snapshot, day, trail),
                 cursor = cursor,
                 playback = playback,
                 sessionDay = day,

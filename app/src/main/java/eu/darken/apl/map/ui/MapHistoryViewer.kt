@@ -90,7 +90,6 @@ import androidx.compose.ui.unit.min
 import eu.darken.apl.R
 import eu.darken.apl.common.time.bestDateTimeFormatter
 import eu.darken.apl.common.time.dateTimeFormatterOf
-import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.ReplayTail
 import java.time.Instant
@@ -174,7 +173,7 @@ internal fun HistoryScrubber(
     modifier: Modifier = Modifier,
     onToggleStats: () -> Unit = {},
     onToggleWholeDay: () -> Unit = {},
-    statsFlight: HistoryFlights.FlightAt? = view.statsFlight,
+    statsFlight: StatsFlight? = view.statsFlight,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HistoryControls(
@@ -536,7 +535,7 @@ private fun HistoryMenuItem(
 @Composable
 private fun HistoryDayTimeline(
     view: NativeMapViewModel.HistoryView,
-    statsFlight: HistoryFlights.FlightAt?,
+    statsFlight: StatsFlight?,
     onSeek: (Long) -> Unit,
 ) {
     val formats = rememberHistoryFormats()
@@ -711,6 +710,7 @@ private fun HourLabels(view: NativeMapViewModel.HistoryView, style: TextStyle, f
                 AxisLabel.Kind.DAY_START, AxisLabel.Kind.HOUR -> time.format(formats.hour)
                 AxisLabel.Kind.END_OF_DAY -> formats.endOfDay
                 AxisLabel.Kind.TIME -> time.format(formats.time)
+                AxisLabel.Kind.DATE -> time.format(formats.weekdayDay)
             }
             measurer.measure(text, style = style.copy(color = color))
         }
@@ -749,6 +749,7 @@ internal class HistoryFormats(
     val hour: DateTimeFormatter,
     val endOfDay: String,
     val weekday: DateTimeFormatter,
+    val weekdayDay: DateTimeFormatter,
 )
 
 @Composable
@@ -770,6 +771,7 @@ internal fun rememberHistoryFormats(): HistoryFormats {
                 LocalTime.MIDNIGHT.format(hour)
             },
             weekday = bestDateTimeFormatter(locale, "EEE"),
+            weekdayDay = bestDateTimeFormatter(locale, "EEEd"),
         )
     }
 }

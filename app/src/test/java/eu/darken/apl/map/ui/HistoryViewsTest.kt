@@ -1,11 +1,9 @@
 package eu.darken.apl.map.ui
 
+import eu.darken.apl.legs.core.FlightLeg
+import eu.darken.apl.legs.core.LegEvidence
 import eu.darken.apl.map.core.AircraftHistoryTracks
-import eu.darken.apl.map.core.AircraftHistoryTracks.Bounds
 import eu.darken.apl.map.core.AircraftSource
-import eu.darken.apl.map.core.AircraftHistoryTracks.HistoryPoint
-import eu.darken.apl.map.core.AircraftHistoryTracks.Provenance
-import eu.darken.apl.map.core.AircraftHistoryTracks.Segment
 import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapFrames
@@ -15,8 +13,11 @@ import eu.darken.apl.map.core.ReplaySnapshot
 import eu.darken.apl.map.core.ReplaySource
 import eu.darken.apl.map.core.RequestedHours
 import eu.darken.apl.map.core.WatchAreaSource
+import eu.darken.apl.server.api.HistoryHourStatus
 import eu.darken.apl.server.api.HistoryRunSpan
 import eu.darken.apl.server.api.TrailPoint
+import io.kotest.assertions.assertSoftly
+import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -146,22 +147,6 @@ class HistoryViewsTest : BaseTest() {
     }
 
     @Test
-    fun `Stats pads a flight cut at the session's end only up to that end`() {
-        val until = at(10, 20)
-        val timeline = bounded(climbing(at(10, 0), at(10, 19)), Bounds(at(10, 0), at(12, 0)))
-
-        val view = HistoryViews(listOf(date), utc, day.start, until).of(
-            state = MapFrames.State(day = date, cursor = at(10, 10)),
-            snapshot = ReplaySnapshot(mapOf("AAAAAA" to timeline), ReplayLoad.loaded(day.start, until), "AAAAAA", version = 1),
-            stats = true,
-        )
-
-        val flight = view.statsFlight.shouldNotBeNull()
-        (flight.flight.end + HistoryFlights.PAD_MS > until) shouldBe true
-        flight.rangeEnd shouldBe until
-    }
-
-    @Test
     fun `only an area session notes that it shows airborne aircraft only`() {
         HistoryViews(days, utc, sessionFrom, sessionUntil, airborneOnly = true).of(state, snapshot(null)).airborneOnly shouldBe true
         HistoryViews(days, utc, sessionFrom, sessionUntil).of(state, snapshot(null)).airborneOnly shouldBe false
@@ -257,228 +242,554 @@ class HistoryViewsTest : BaseTest() {
         view.reducedDetail shouldBe true
     }
 
-    // Stats: the flight's ends
+    // Stats
 
     private val hour = ReplayLoad.HOUR_MS
+    private val nextDay = date.plusDays(1)
 
-    /** Airborne from [from] through [until] every [interval], climbing from 1,000 ft by 500 ft a point. */
-    private fun climbing(from: Long, until: Long, interval: Long = 60_000L) =
-        (from..until step interval).mapIndexed { i, time -> TrailPoint(50.0, 8.0, 1_000.0 + i * 500, time, onGround = false) }
+    private fun hoursOver(start: Long, end: Long): List<Long> = (ReplayLoad.hourOf(start) until end step hour).toList()
 
-    /** One segment of [points] owning [bounds]; nothing outside them is loaded for the aircraft. */
-    private fun bounded(points: List<TrailPoint>, bounds: Bounds, omittedUntil: Long? = null) = HistoryTimeline(
+    /** Airborne from [from] through [until] a point a minute, climbing from 1,000 ft by 500 ft a point. */
+    private fun climbing(from: Long, until: Long) =
+        (from..until step 60_000L).mapIndexed { i, time -> TrailPoint(50.0, 8.0, 1_000.0 + i * 500, time, onGround = false) }
+
+    /** The aircraft's [points] over the session, its loaded hours those with points unless [hours] says otherwise. */
+    private fun timelineOf(
+        points: List<TrailPoint>,
+        hours: List<Long> = points.map { ReplayLoad.hourOf(it.observedAt) }.distinct(),
+        final: Boolean = true,
+        omittedUntil: Long? = null,
+    ) = HistoryTimeline(
         AircraftHistoryTracks.Track(
+            points = points,
             maxGapMs = 300_000L,
-            from = day.start - 72 * hour,
-            until = day.end + 72 * hour,
-            segments = listOf(Segment.bounded(points.map { HistoryPoint(it, Provenance.OBSERVED) }, bounds)),
+            from = sessionFrom,
+            until = sessionUntil,
             omittedUntil = omittedUntil,
+            hours = hours.map { HistoryHourStatus(it, HistoryHourStatus.COVERAGE_FULL, isFinal = final) },
         ),
         utc,
     )
 
-    // Takes off before the shown day: cut at the hour before its start, landing not seen
-    private val overMidnight = bounded(climbing(at(0, 0), at(0, 30)), Bounds(at(0, 0), at(2, 0)))
-    private val beforeMidnight = day.start - hour
+    /** The session's load: `[from, until)` loaded, the rest of the session not yet. */
+    private fun loadOf(from: Long = day.start, until: Long = day.end) =
+        ReplayLoad(sessionFrom, sessionUntil, hours = hoursOver(from, until).associateWith { ReplayLoad.HourState.LOADED })
 
-    // The hours either side of the shown day, asked for while Stats is on
-    private val boundary = setOf(beforeMidnight, day.end)
-    private val settled = ReplayLoad.loaded(day.start, day.end)
-    private val unsettled = settled.with(at(12, 0), ReplayLoad.HourState.LOADING)
+    /** [timeline]'s leg from its first to its last point. */
+    private fun legOf(points: List<TrailPoint>) = testLeg(points.first().observedAt, points.last().observedAt, points.size)
 
     private fun statsView(
         timeline: HistoryTimeline,
-        cursor: Long = at(0, 10),
-        load: ReplayLoad = settled,
+        legs: StatsLegs,
+        cursor: Long = at(10, 10),
+        shown: LocalDate = date,
+        load: ReplayLoad = loadOf(),
         requested: RequestedHours? = null,
         problem: ReplaySource.Problem = ReplaySource.Problem.NONE,
+        others: Map<String, HistoryTimeline> = emptyMap(),
+        views: HistoryViews = HistoryViews(days, utc, sessionFrom, sessionUntil),
         stats: Boolean = true,
-    ) = HistoryViews(days, utc, sessionFrom, sessionUntil).of(
-        state = MapFrames.State(day = date, cursor = cursor),
-        snapshot = ReplaySnapshot(mapOf("AAAAAA" to timeline), load, "AAAAAA", version = 1, requested = requested),
+        retained: RetainedLeg? = null,
+    ) = views.of(
+        state = MapFrames.State(day = shown, cursor = cursor),
+        snapshot = ReplaySnapshot(others + ("AAAAAA" to timeline), load, "AAAAAA", version = 1, requested = requested),
         problem = problem,
         stats = stats,
+        legs = legs,
+        retained = retained,
     )
 
-    private fun requested(state: RequestedHours.State, hex: String = "AAAAAA", held: Boolean = false) =
-        RequestedHours(hex, revision = 1, states = mapOf(beforeMidnight to state), held = held)
+    // Airborne 10:00 to 10:30, its leg listed as it loaded
+    private val morning = climbing(at(10, 0), at(10, 30))
+    private val morningLeg = legOf(morning)
 
     @Test
-    fun `with Stats off no flight, end or hour is worked out`() {
-        val view = statsView(overMidnight, stats = false)
+    fun `with Stats off nothing of Stats is worked out`() {
+        val view = statsView(timelineOf(morning), readyLegs("AAAAAA", morningLeg), stats = false)
 
         view.statsFlight.shouldBeNull()
         view.statsTakeOff.shouldBeNull()
-        view.statsLanding.shouldBeNull()
+        view.statsGraph.shouldBeNull()
+        view.statsEmpty.shouldBeNull()
         view.statsHours shouldBe emptySet()
-        view.statsPending shouldBe false
+        view.statsSpans shouldBe emptyList()
     }
 
     @Test
-    fun `a take-off cut before the shown day is asked for and loading while the cursor is at the flight`() {
-        val view = statsView(overMidnight, load = unsettled)
+    fun `a leg whose loaded positions are its points is complete, with both ends seen`() {
+        val view = statsView(timelineOf(morning), readyLegs("AAAAAA", morningLeg))
 
-        view.statsHours shouldBe boundary
-        view.statsTakeOff shouldBe StatsEnd.Loading
-        view.statsLanding shouldBe StatsEnd.NotSeen
-        view.statsPending shouldBe true
+        val flight = view.statsFlight.shouldNotBeNull()
+        flight.leg shouldBe morningLeg
+        flight.revision shouldBe "r1"
+        flight.rangeStart shouldBe at(9, 55)
+        flight.rangeEnd shouldBe at(10, 35)
+        flight.cursorInRange shouldBe true
+        view.statsTakeOff shouldBe StatsEnd.Seen(at(10, 0))
+        view.statsLanding shouldBe StatsEnd.Seen(at(10, 30))
+        view.statsGraph shouldBe StatsGraph.Complete
+        view.statsHours shouldBe emptySet()
+        view.statsSpans.none { it.kind == HistoryTimeline.SpanKind.NOT_LOADED } shouldBe true
         view.showRetry shouldBe false
     }
 
     @Test
-    fun `away from the flight its cut hour is asked for once the whole day loaded, loading until then`() {
-        val waiting = statsView(overMidnight, cursor = at(12, 0), load = unsettled)
-        val flight = waiting.statsFlight.shouldNotBeNull()
-        flight.cursorInRange shouldBe false
-        HistoryViews.statsHours(flight, day, unsettled) shouldBe emptySet()
-        waiting.statsHours shouldBe boundary
-        waiting.statsTakeOff shouldBe StatsEnd.Loading
-        waiting.statsPending shouldBe true
+    fun `the ends show the leg's take-off and landing times, the range and members its first and last points`() {
+        val leg = testLeg(at(10, 0), at(10, 30), pointCount = morning.size, departureAt = at(9, 58), arrivalAt = at(10, 33))
 
-        HistoryViews.statsHours(flight, day, settled) shouldBe setOf(beforeMidnight)
-        statsView(overMidnight, cursor = at(12, 0), load = settled).statsHours shouldBe boundary
+        val view = statsView(timelineOf(morning), readyLegs("AAAAAA", leg))
+
+        view.statsTakeOff shouldBe StatsEnd.Seen(at(9, 58))
+        view.statsLanding shouldBe StatsEnd.Seen(at(10, 33))
+        val flight = view.statsFlight.shouldNotBeNull()
+        flight.rangeStart shouldBe at(9, 55)
+        flight.rangeEnd shouldBe at(10, 35)
+        flight.flight.firstMemberAt shouldBe at(10, 0)
+        flight.flight.lastMemberAt shouldBe at(10, 30)
+        view.statsGraph shouldBe StatsGraph.Complete
     }
 
     @Test
-    fun `the requested hour's state tells the take-off's`() {
-        statsView(overMidnight, requested = requested(RequestedHours.State.LOADING)).statsTakeOff shouldBe StatsEnd.Loading
-
-        val failed = statsView(overMidnight, requested = requested(RequestedHours.State.FAILED))
-        failed.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = true)
-        failed.statsPending shouldBe false
-        failed.showRetry shouldBe true
-
-        // Loaded, and the flight still runs into it: the hour came without the take-off
-        val loaded = statsView(overMidnight, requested = requested(RequestedHours.State.LOADED))
-        loaded.statsTakeOff shouldBe StatsEnd.NotSeen
-        loaded.statsPending shouldBe false
-        loaded.showRetry shouldBe false
+    fun `a leg with other points than those loaded is a mismatch`() {
+        statsView(timelineOf(morning), readyLegs("AAAAAA", morningLeg.copy(pointCount = 32))).statsGraph shouldBe StatsGraph.Mismatch
+        statsView(timelineOf(morning, hours = listOf(at(9, 0), at(10, 0))), readyLegs("AAAAAA", morningLeg.copy(firstAt = at(9, 59)))).statsGraph shouldBe StatsGraph.Mismatch
+        statsView(timelineOf(morning), readyLegs("AAAAAA", morningLeg.copy(lastAt = at(10, 31)))).statsGraph shouldBe StatsGraph.Mismatch
     }
 
     @Test
-    fun `another aircraft's request says nothing of the take-off`() {
-        val view = statsView(overMidnight, requested = requested(RequestedHours.State.FAILED, hex = "BBBBBB"))
+    fun `an hour loaded without a chunk can't be verified, the same hour with its chunk can`() {
+        // 11:00 is covered for the session, but no chunk of it reached the aircraft
+        val points = climbing(at(10, 30), at(12, 30))
+        val leg = legOf(points)
+        val loaded = points.filter { ReplayLoad.hourOf(it.observedAt) != at(11, 0) }
 
-        view.statsTakeOff shouldBe StatsEnd.Loading
-        view.showRetry shouldBe false
+        statsView(timelineOf(loaded), readyLegs("AAAAAA", leg), cursor = at(11, 0)).let {
+            it.statsFlight.shouldNotBeNull().leg shouldBe leg
+            it.statsTakeOff shouldBe StatsEnd.Seen(at(10, 30))
+            it.statsLanding shouldBe StatsEnd.Seen(at(12, 30))
+            it.statsSpans.none { span -> span.kind == HistoryTimeline.SpanKind.NOT_LOADED } shouldBe true
+            it.statsGraph shouldBe StatsGraph.NotVerifiable
+        }
+        statsView(
+            timelineOf(loaded, hours = listOf(at(10, 0), at(11, 0), at(12, 0))),
+            readyLegs("AAAAAA", leg),
+            cursor = at(11, 0),
+        ).statsGraph shouldBe StatsGraph.Mismatch
     }
 
     @Test
-    fun `while a problem holds loading the take-off is not loaded, a failed one can't be retried when the problem is terminal`() {
-        statsView(overMidnight, requested = requested(RequestedHours.State.LOADING, held = true)).statsTakeOff shouldBe
-                StatsEnd.NotLoaded(retryable = false)
-        statsView(overMidnight, problem = ReplaySource.Problem.ALLOWANCE_EXHAUSTED).statsTakeOff shouldBe
-                StatsEnd.NotLoaded(retryable = false)
+    fun `an extra hour the request reports loaded without a chunk can't be verified`() {
+        val points = climbing(at(23, 30), day.end + 30 * 60_000L)
+        val leg = legOf(points)
+        val beforeMidnight = points.filter { it.observedAt < day.end }
+        val requested = RequestedHours("AAAAAA", revision = 1, states = mapOf(day.end to RequestedHours.State.LOADED), held = false)
 
-        val terminal = statsView(
-            overMidnight,
-            requested = requested(RequestedHours.State.FAILED, held = true),
-            problem = ReplaySource.Problem.TIER_RESTRICTED,
-        )
-        terminal.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = true)
-        terminal.showRetry shouldBe false
+        statsView(timelineOf(beforeMidnight), readyLegs("AAAAAA", leg), cursor = at(23, 40), requested = requested).let {
+            it.statsFlight.shouldNotBeNull().leg shouldBe leg
+            it.statsGraph shouldBe StatsGraph.NotVerifiable
+        }
+        statsView(
+            timelineOf(beforeMidnight, hours = listOf(at(23, 0), day.end)),
+            readyLegs("AAAAAA", leg),
+            cursor = at(23, 40),
+            requested = requested,
+        ).statsGraph shouldBe StatsGraph.Mismatch
     }
 
     @Test
-    fun `a take-off cut inside the shown day is left to the day's loading`() {
-        val timeline = bounded(climbing(at(10, 0), at(10, 30)), Bounds(at(10, 0), at(12, 0)))
-
-        val loading = statsView(timeline, cursor = at(10, 10), load = settled.with(at(9, 0), ReplayLoad.HourState.LOADING))
-        loading.statsHours shouldBe boundary
-        loading.statsTakeOff shouldBe StatsEnd.Loading
-
-        val failed = statsView(timeline, cursor = at(10, 10), load = settled.with(at(9, 0), ReplayLoad.HourState.FAILED))
-        failed.statsHours shouldBe boundary
-        failed.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = true)
-        failed.showRetry shouldBe true
-    }
-
-    @Test
-    fun `a take-off cut more than a day before the shown day is not loaded and not asked for`() {
-        val start = day.start - 25 * hour
-        val timeline = bounded(climbing(start, at(0, 10), interval = 300_000L), Bounds(start, at(2, 0)))
-
-        val view = statsView(timeline, cursor = at(0, 5))
-
-        view.statsFlight.shouldNotBeNull().flight.cutHours shouldBe listOf(day.start - 26 * hour)
-        view.statsHours shouldBe boundary
-        view.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = false)
-        view.showRetry shouldBe false
-    }
-
-    @Test
-    fun `a take-off the point cap dropped is not loaded and not asked for`() {
-        val timeline = bounded(climbing(at(0, 0), at(0, 30)), Bounds(at(0, 0), at(2, 0)), omittedUntil = at(0, 0))
-
-        val view = statsView(timeline)
-
-        view.statsHours shouldBe boundary
-        view.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = false)
-        view.statsPending shouldBe false
-        view.showRetry shouldBe false
-    }
-
-    @Test
-    fun `without a flight Stats still asks for the hours either side of the shown day`() {
-        val view = statsView(bounded(emptyList(), Bounds(day.start, day.end)), cursor = at(10, 0))
+    fun `a flight list of another aircraft than the highlighted one shows no flight, as loading`() {
+        val view = statsView(timelineOf(morning), readyLegs("BBBBBB", morningLeg))
 
         view.statsFlight.shouldBeNull()
-        view.statsEmpty shouldBe StatsEmpty.NO_FLIGHT
-        view.statsHours shouldBe boundary
+        view.statsGraph.shouldBeNull()
+        view.statsEmpty shouldBe StatsEmpty.LOADING
+        view.statsListRetryable shouldBe false
+        view.showRetry shouldBe false
+        view.statsHours shouldBe emptySet()
+        // The same aircraft, whatever the case of its hex
+        statsView(timelineOf(morning), readyLegs("aaaaaa", morningLeg)).statsFlight.shouldNotBeNull()
     }
 
     @Test
-    fun `without a flight the hour before the shown day failing offers Retry, and once it loaded there is no flight`() {
-        val empty = bounded(emptyList(), Bounds(day.start, day.end))
+    fun `a leg that may still change or reaches beyond what is kept can't be verified`() {
+        fun graph(
+            leg: FlightLeg = morningLeg,
+            timeline: HistoryTimeline = timelineOf(morning),
+            from: Long = sessionFrom,
+            until: Long = sessionUntil,
+        ) = statsView(timeline, readyLegs("AAAAAA", leg), views = HistoryViews(days, utc, from, until)).statsGraph
 
-        val failed = statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.FAILED))
-        failed.statsFlight.shouldBeNull()
-        failed.statsEmpty shouldBe StatsEmpty.NOT_LOADED
-        failed.showRetry shouldBe true
-
-        val loaded = statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.LOADED))
-        loaded.statsFlight.shouldBeNull()
-        loaded.statsEmpty shouldBe StatsEmpty.NO_FLIGHT
-        loaded.showRetry shouldBe false
-    }
-
-    @Test
-    fun `without a flight an hour beside the shown day still to load keeps Stats loading`() {
-        val empty = bounded(emptyList(), Bounds(day.start, day.end))
-        // The session's load has the hour after the day unknown, and nothing was asked for yet
-        val unloadedAfter = ReplayLoad.loaded(day.start, day.end + hour).with(day.end, ReplayLoad.HourState.UNKNOWN)
-
-        statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.LOADING)).statsEmpty shouldBe
-            StatsEmpty.LOADING
-        statsView(empty, cursor = at(10, 0), load = unloadedAfter).statsEmpty shouldBe StatsEmpty.LOADING
-        statsView(empty, cursor = at(10, 0), requested = requested(RequestedHours.State.LOADING, held = true)).let {
-            it.statsEmpty shouldBe StatsEmpty.NOT_LOADED
-            it.showRetry shouldBe false
+        assertSoftly {
+            withClue("verified") { graph() shouldBe StatsGraph.Complete }
+            withClue("provisional") { graph(leg = morningLeg.copy(provisional = true)) shouldBe StatsGraph.NotVerifiable }
+            withClue("last point at the session's end") { graph(until = at(10, 30)) shouldBe StatsGraph.NotVerifiable }
+            withClue("first point before the session") { graph(from = at(10, 15)) shouldBe StatsGraph.NotVerifiable }
+            withClue("capped track") {
+                graph(timeline = timelineOf(morning, omittedUntil = at(10, 0))) shouldBe StatsGraph.NotVerifiable
+            }
+            withClue("an hour not final") { graph(timeline = timelineOf(morning, final = false)) shouldBe StatsGraph.NotVerifiable }
         }
     }
 
     @Test
-    fun `Stats asks for no hour outside the session, and for none without a highlight`() {
-        val firstDay = ReplayDay.of(days.first(), utc)
-        val lastDay = ReplayDay.of(days.last(), utc)
+    fun `an ongoing leg is drawn to its newest point and lands in flight, unverified`() {
+        val points = climbing(at(10, 0), at(10, 40))
+        val leg = testLeg(at(10, 0), at(10, 30), pointCount = 31, ongoing = true)
 
-        HistoryViews.boundaryHours(firstDay, sessionFrom, sessionUntil) shouldBe setOf(firstDay.end)
-        HistoryViews.boundaryHours(lastDay, sessionFrom, sessionUntil) shouldBe setOf(lastDay.start - hour)
-        // A session ending within the day has no hour after it
-        HistoryViews.boundaryHours(day, day.start - 30 * 60_000L, day.end - 1) shouldBe setOf(beforeMidnight)
+        val view = statsView(timelineOf(points), readyLegs("AAAAAA", leg), cursor = at(10, 38))
 
-        HistoryViews(days, utc, sessionFrom, sessionUntil).of(state, snapshot(highlight = null), stats = true).statsHours shouldBe emptySet()
+        val flight = view.statsFlight.shouldNotBeNull()
+        flight.flight.drawnEnd shouldBe at(10, 40)
+        flight.rangeEnd shouldBe at(10, 45)
+        flight.cursorInRange shouldBe true
+        view.statsLanding shouldBe StatsEnd.InFlight
+        view.statsGraph shouldBe StatsGraph.NotVerifiable
     }
 
     @Test
-    fun `in a zone half an hour off UTC the hours either side are those just outside the day's hours`() {
-        val kolkata = ZoneId.of("Asia/Kolkata")
-        val local = ReplayDay.of(date, kolkata)
-        // 00:00 local is 18:30 UTC the day before: the day's first hour starts at 18:00 UTC
-        val firstHour = ReplayLoad.hourOf(local.start)
-        val lastHour = ReplayLoad.hourOf(local.end - 1)
+    fun `a take-off seen airborne is not seen, one before the kept history isn't kept`() {
+        val timeline = timelineOf(morning)
 
-        HistoryViews.boundaryHours(local, local.start - 72 * hour, local.end + 72 * hour) shouldBe
-            setOf(firstHour - hour, lastHour + hour)
+        statsView(timeline, readyLegs("AAAAAA", morningLeg.copy(departure = morningLeg.departure.copy(evidence = LegEvidence.INFERRED))))
+            .statsTakeOff shouldBe StatsEnd.NotSeen
+        statsView(timeline, readyLegs("AAAAAA", morningLeg.copy(departure = morningLeg.departure.copy(evidence = LegEvidence.UNOBSERVED))))
+            .statsTakeOff shouldBe StatsEnd.NotSeen
+        // Wins over an observed departure
+        statsView(timeline, readyLegs("AAAAAA", morningLeg.copy(censoredStart = true))).statsTakeOff shouldBe StatsEnd.NotKept
+        statsView(timeline, readyLegs("AAAAAA", morningLeg.copy(arrival = morningLeg.arrival?.copy(evidence = LegEvidence.INFERRED))))
+            .statsLanding shouldBe StatsEnd.NotSeen
+    }
+
+    @Test
+    fun `a leg across midnight has the same range from both days, each asking for the other day's hours`() {
+        val points = climbing(at(23, 30), day.end + 60 * 60_000L)
+        val leg = legOf(points)
+        val timeline = timelineOf(points)
+        val load = loadOf(day.start, day.end + 24 * hour)
+
+        val evening = statsView(timeline, readyLegs("AAAAAA", leg), cursor = at(23, 40), load = load)
+        val night = statsView(timeline, readyLegs("AAAAAA", leg), cursor = day.end + 30 * 60_000L, shown = nextDay, load = load)
+
+        val flight = evening.statsFlight.shouldNotBeNull()
+        flight.rangeStart shouldBe at(23, 25)
+        flight.rangeEnd shouldBe day.end + 65 * 60_000L
+        night.statsFlight.shouldNotBeNull().flight shouldBe flight.flight
+        evening.statsHours shouldBe setOf(day.end, day.end + hour)
+        night.statsHours shouldBe setOf(day.end - hour)
+        evening.statsGraph shouldBe StatsGraph.Complete
+        night.statsGraph shouldBe StatsGraph.Complete
+    }
+
+    @Test
+    fun `a missing middle hour leaves the ends seen and the graph loading, shaded not loaded`() {
+        val points = climbing(at(10, 30), at(13, 30))
+        val leg = legOf(points)
+        val loaded = points.filter { ReplayLoad.hourOf(it.observedAt) != at(12, 0) }
+        val load = loadOf().with(at(12, 0), ReplayLoad.HourState.LOADING)
+
+        val view = statsView(timelineOf(loaded), readyLegs("AAAAAA", leg), cursor = at(11, 0), load = load)
+
+        view.statsTakeOff shouldBe StatsEnd.Seen(at(10, 30))
+        view.statsLanding shouldBe StatsEnd.Seen(at(13, 30))
+        view.statsGraph shouldBe StatsGraph.Loading
+        view.statsSpans.filter { it.kind == HistoryTimeline.SpanKind.NOT_LOADED }.map { it.start to it.end } shouldBe
+            listOf(at(12, 0) to at(13, 0))
+        view.showRetry shouldBe false
+    }
+
+    @Test
+    fun `an extra hour that failed is not loaded and Retry is offered, one held by a problem is not`() {
+        val points = climbing(at(23, 30), day.end + 30 * 60_000L)
+        val leg = legOf(points)
+        // Loaded up to midnight
+        val timeline = timelineOf(points.filter { it.observedAt < day.end })
+        fun requested(state: RequestedHours.State, held: Boolean = false) =
+            RequestedHours("AAAAAA", revision = 1, states = mapOf(day.end to state), held = held)
+
+        statsView(timeline, readyLegs("AAAAAA", leg), cursor = at(23, 40), requested = requested(RequestedHours.State.LOADING)).let {
+            it.statsGraph shouldBe StatsGraph.Loading
+            it.statsHours shouldBe setOf(day.end)
+        }
+
+        statsView(timeline, readyLegs("AAAAAA", leg), cursor = at(23, 40), requested = requested(RequestedHours.State.FAILED)).let {
+            it.statsGraph shouldBe StatsGraph.NotLoaded(retryable = true)
+            it.showRetry shouldBe true
+            it.hoursRetryable shouldBe true
+            it.statsListRetryable shouldBe false
+        }
+
+        statsView(timeline, readyLegs("AAAAAA", leg), cursor = at(23, 40), requested = requested(RequestedHours.State.LOADING, held = true)).let {
+            it.statsGraph shouldBe StatsGraph.NotLoaded(retryable = false)
+            it.showRetry shouldBe false
+        }
+
+        // Another aircraft's request says nothing of this one's hours
+        statsView(
+            timeline,
+            readyLegs("AAAAAA", leg),
+            cursor = at(23, 40),
+            requested = RequestedHours("BBBBBB", revision = 1, states = mapOf(day.end to RequestedHours.State.FAILED), held = false),
+        ).statsGraph shouldBe StatsGraph.Loading
+    }
+
+    @Test
+    fun `hours of a leg further than a day from the shown one are not loaded and not asked for`() {
+        val wide = (-3L..2L).map { date.plusDays(it) }
+        val from = ReplayDay.of(wide.first(), utc).start
+        val until = ReplayDay.of(wide.last(), utc).end
+        val points = climbing(day.start - 26 * hour, day.start + 60 * 60_000L)
+        val leg = legOf(points)
+        val timeline = timelineOf(points.filter { it.observedAt >= day.start })
+
+        val view = statsView(
+            timeline,
+            readyLegs("AAAAAA", leg),
+            cursor = at(0, 30),
+            load = ReplayLoad(from, until, hours = hoursOver(day.start, day.end).associateWith { ReplayLoad.HourState.LOADED }),
+            views = HistoryViews(wide, utc, from, until),
+        )
+
+        view.statsGraph shouldBe StatsGraph.NotLoaded(retryable = false)
+        view.showRetry shouldBe false
+        view.statsHours shouldBe hoursOver(day.start - 24 * hour, day.start).toSet()
+    }
+
+    @Test
+    fun `only the highlighted aircraft's own hours count as loaded for it`() {
+        val points = climbing(at(23, 30), day.end + 30 * 60_000L)
+        val other = timelineOf(climbing(at(10, 0), at(10, 30)))
+
+        // The session's load has the next day only once every aircraft has it
+        val view = statsView(timelineOf(points), readyLegs("AAAAAA", legOf(points)), cursor = at(23, 40), others = mapOf("BBBBBB" to other))
+
+        view.statsSpans.none { it.kind == HistoryTimeline.SpanKind.NOT_LOADED } shouldBe true
+        view.statsGraph shouldBe StatsGraph.Complete
+    }
+
+    @Test
+    fun `of the legs on the shown day the one nearest the cursor is shown, the earlier of two as near`() {
+        val first = climbing(at(8, 0), at(8, 30))
+        val second = climbing(at(11, 0), at(11, 30))
+        val timeline = timelineOf(first + second)
+        val legs = readyLegs("AAAAAA", legOf(first), legOf(second))
+
+        statsView(timeline, legs, cursor = at(8, 10)).statsFlight.shouldNotBeNull().leg.firstAt shouldBe at(8, 0)
+        statsView(timeline, legs, cursor = at(10, 50)).statsFlight.shouldNotBeNull().let {
+            it.leg.firstAt shouldBe at(11, 0)
+            it.cursorInRange shouldBe false
+        }
+        // 09:45 is 75 min from either
+        statsView(timeline, legs, cursor = at(9, 45)).statsFlight.shouldNotBeNull().leg.firstAt shouldBe at(8, 0)
+    }
+
+    @Test
+    fun `a day without a leg has no flight, a leg landing before midnight is the day before's`() {
+        val evening = climbing(at(23, 0), at(23, 58))
+        val view = statsView(timelineOf(evening), readyLegs("AAAAAA", legOf(evening)), cursor = day.end + 60 * 60_000L, shown = nextDay)
+
+        view.statsFlight.shouldBeNull()
+        view.statsEmpty shouldBe StatsEmpty.NO_FLIGHT
+        view.showRetry shouldBe false
+        statsView(timelineOf(evening), readyLegs("AAAAAA")).statsEmpty shouldBe StatsEmpty.NO_FLIGHT
+    }
+
+    @Test
+    fun `a newer revision of the list replaces the leg`() {
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
+        val timeline = timelineOf(morning)
+
+        statsView(timeline, readyLegs("AAAAAA", morningLeg.copy(pointCount = 40)), views = views).let {
+            it.statsFlight.shouldNotBeNull().revision shouldBe "r1"
+            it.statsGraph shouldBe StatsGraph.Mismatch
+        }
+        statsView(timeline, readyLegs("AAAAAA", morningLeg, revision = "r2"), views = views).let {
+            it.statsFlight.shouldNotBeNull().revision shouldBe "r2"
+            it.statsFlight.shouldNotBeNull().leg shouldBe morningLeg
+            it.statsGraph shouldBe StatsGraph.Complete
+        }
+    }
+
+    @Test
+    fun `the hours asked for stay while the cursor moves along the leg`() {
+        val points = climbing(at(22, 0), day.end + 30 * 60_000L)
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
+        val timeline = timelineOf(points.filter { it.observedAt < day.end })
+        val legs = readyLegs("AAAAAA", legOf(points))
+
+        val hours = listOf(at(20, 0), at(22, 10), at(23, 0), at(23, 59)).map { cursor ->
+            statsView(timeline, legs, cursor = cursor, views = views).statsHours
+        }
+
+        hours.forEach { it shouldBe setOf(day.end) }
+    }
+
+    @Test
+    fun `without the flight list Stats says why, and offers Retry where asking again may help`() {
+        fun view(legs: StatsLegs) = statsView(timelineOf(morning), legs)
+
+        assertSoftly {
+            listOf(
+                StatsLegs.Off to (StatsEmpty.LOADING to false),
+                StatsLegs.Loading to (StatsEmpty.LOADING to false),
+                StatsLegs.NotListed to (StatsEmpty.NOT_READY to true),
+                StatsLegs.NotReady to (StatsEmpty.NOT_READY to true),
+                StatsLegs.Failed(retryable = true) to (StatsEmpty.FAILED to true),
+                StatsLegs.Failed(retryable = false) to (StatsEmpty.FAILED to false),
+                StatsLegs.AllowanceExhausted to (StatsEmpty.ALLOWANCE to true),
+                StatsLegs.NotEntitled to (StatsEmpty.NOT_ENTITLED to true),
+            ).forEach { (legs, expected) ->
+                withClue(legs) {
+                    val view = view(legs)
+                    view.statsFlight.shouldBeNull()
+                    view.statsEmpty shouldBe expected.first
+                    view.statsListRetryable shouldBe expected.second
+                    view.showRetry shouldBe expected.second
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `F5 a list not entitled offers Retry`() {
+        val view = statsView(timelineOf(morning), StatsLegs.NotEntitled)
+
+        view.statsEmpty shouldBe StatsEmpty.NOT_ENTITLED
+        view.statsListRetryable shouldBe true
+    }
+
+    @Test
+    fun `F4 a failed padding hour on the next day offers Retry`() {
+        // Lands 23:58, its range padded to 00:03; the shown day and its member hour loaded
+        val evening = climbing(at(23, 0), at(23, 58))
+        val leg = legOf(evening)
+        val requested = RequestedHours("AAAAAA", revision = 1, states = mapOf(day.end to RequestedHours.State.FAILED), held = false)
+
+        val view = statsView(timelineOf(evening), readyLegs("AAAAAA", leg), cursor = at(23, 30), requested = requested)
+
+        view.statsFlight.shouldNotBeNull().rangeEnd shouldBe day.end + 3 * 60_000L
+        view.statsHours shouldBe setOf(day.end)
+        withClue("statsGraph=${view.statsGraph}, coverage.failed=${view.coverage.failed}") { view.showRetry shouldBe true }
+    }
+
+    @Test
+    fun `Stats pads a leg at the session's end only up to that end`() {
+        val until = at(10, 20)
+        val points = climbing(at(10, 0), at(10, 19))
+
+        val view = statsView(timelineOf(points), readyLegs("AAAAAA", legOf(points)), views = HistoryViews(listOf(date), utc, day.start, until))
+
+        val flight = view.statsFlight.shouldNotBeNull()
+        (flight.leg.lastAt + HistoryFlights.PAD_MS > until) shouldBe true
+        flight.rangeEnd shouldBe until
+    }
+
+    // Stats: the leg a graph seek was made on
+
+    private fun retain(leg: FlightLeg, hex: String = "AAAAAA") = RetainedLeg(hex, leg.firstAt, leg.lastAt)
+
+    @Test
+    fun `after a landing at 23_58 the next day shows its own flight at midnight, the retained leg inside its padding`() {
+        val evening = climbing(at(23, 0), at(23, 58))
+        // Ground reports go on past midnight
+        val parked = (day.end - 60_000L..day.end + 10 * 60_000L step 60_000L).map { TrailPoint(50.0, 8.0, null, it, onGround = true) }
+        val eveningLeg = legOf(evening)
+        val load = loadOf(day.start, day.end + 24 * hour)
+
+        statsView(timelineOf(evening + parked), readyLegs("AAAAAA", eveningLeg), cursor = day.end, shown = nextDay, load = load).let {
+            it.statsFlight.shouldBeNull()
+            it.statsEmpty shouldBe StatsEmpty.NO_FLIGHT
+        }
+        // 00:01, within the 5 minutes after its landing
+        statsView(
+            timelineOf(evening + parked),
+            readyLegs("AAAAAA", eveningLeg),
+            cursor = day.end + 60_000L,
+            shown = nextDay,
+            load = load,
+            retained = retain(eveningLeg),
+        ).let {
+            val flight = it.statsFlight.shouldNotBeNull()
+            flight.leg shouldBe eveningLeg
+            flight.cursorInRange shouldBe true
+        }
+
+        // With a flight later that day
+        val morningAfter = climbing(day.end + 6 * hour, day.end + 7 * hour)
+        val nextLeg = legOf(morningAfter)
+        val timeline = timelineOf(evening + parked + morningAfter)
+        val legs = readyLegs("AAAAAA", eveningLeg, nextLeg)
+
+        statsView(timeline, legs, cursor = day.end, shown = nextDay, load = load).statsFlight.shouldNotBeNull().leg shouldBe nextLeg
+        statsView(timeline, legs, cursor = day.end + 60_000L, shown = nextDay, load = load, retained = retain(eveningLeg))
+            .statsFlight.shouldNotBeNull().leg shouldBe eveningLeg
+        // 00:04, past its range
+        statsView(timeline, legs, cursor = day.end + 4 * 60_000L, shown = nextDay, load = load, retained = retain(eveningLeg))
+            .statsFlight.shouldNotBeNull().leg shouldBe nextLeg
+    }
+
+    // 10:00 to 10:30 and 10:36 to 11:00: their padded ranges share 10:31 to 10:35
+    private val earlyHop = climbing(at(10, 0), at(10, 30))
+    private val lateHop = climbing(at(10, 36), at(11, 0))
+    private val earlyLeg = legOf(earlyHop)
+    private val lateLeg = legOf(lateHop)
+
+    @Test
+    fun `of two legs under 10 minutes apart the retained one wins where their ranges overlap`() {
+        val timeline = timelineOf(earlyHop + lateHop)
+        val legs = readyLegs("AAAAAA", earlyLeg, lateLeg)
+
+        // Nearer to the later one
+        statsView(timeline, legs, cursor = at(10, 34)).statsFlight.shouldNotBeNull().leg shouldBe lateLeg
+        statsView(timeline, legs, cursor = at(10, 34), retained = retain(earlyLeg)).statsFlight.shouldNotBeNull().leg shouldBe earlyLeg
+        // Nearer to the earlier one
+        statsView(timeline, legs, cursor = at(10, 32)).statsFlight.shouldNotBeNull().leg shouldBe earlyLeg
+        statsView(timeline, legs, cursor = at(10, 32), retained = retain(lateLeg)).statsFlight.shouldNotBeNull().leg shouldBe lateLeg
+        // Another aircraft's leg of the same times
+        statsView(timeline, legs, cursor = at(10, 34), retained = retain(earlyLeg, hex = "BBBBBB"))
+            .statsFlight.shouldNotBeNull().leg shouldBe lateLeg
+    }
+
+    @Test
+    fun `a retained leg a newer list lacks has no effect, also once a later list has it again`() {
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
+        val timeline = timelineOf(earlyHop + lateHop)
+        val retained = retain(earlyLeg)
+        fun shown(legs: StatsLegs, retained: RetainedLeg) =
+            statsView(timeline, legs, cursor = at(10, 34), views = views, retained = retained).statsFlight.shouldNotBeNull().leg
+
+        shown(readyLegs("AAAAAA", earlyLeg, lateLeg), retained) shouldBe earlyLeg
+        // The earlier leg now ends a minute sooner
+        shown(readyLegs("AAAAAA", earlyLeg.copy(lastAt = at(10, 29)), lateLeg, revision = "r2"), retained) shouldBe lateLeg
+        shown(readyLegs("AAAAAA", earlyLeg, lateLeg, revision = "r3"), retained) shouldBe lateLeg
+        // Another seek on it
+        shown(readyLegs("AAAAAA", earlyLeg, lateLeg, revision = "r3"), retain(earlyLeg)) shouldBe earlyLeg
+    }
+
+    @Test
+    fun `F9 the cursor at the range's exclusive end is outside it, also for a retained leg`() {
+        assertSoftly {
+            val flight = statsView(timelineOf(morning), readyLegs("AAAAAA", morningLeg), cursor = at(10, 35)).statsFlight.shouldNotBeNull()
+            flight.rangeEnd shouldBe at(10, 35)
+            withClue("cursorInRange at rangeEnd") { flight.cursorInRange shouldBe false }
+
+            val timeline = timelineOf(earlyHop + lateHop)
+            val legs = readyLegs("AAAAAA", earlyLeg, lateLeg)
+            withClue("retained earlyLeg at its rangeEnd 10:35") {
+                statsView(timeline, legs, cursor = at(10, 35), retained = retain(earlyLeg)).statsFlight.shouldNotBeNull().leg shouldBe lateLeg
+            }
+        }
+    }
+
+    @Test
+    fun `a retained leg a newer list lacks entirely isn't revived by a later list that has it`() {
+        val views = HistoryViews(days, utc, sessionFrom, sessionUntil)
+        val timeline = timelineOf(earlyHop + lateHop)
+        val retained = retain(earlyLeg)
+        fun shown(legs: StatsLegs) =
+            statsView(timeline, legs, cursor = at(10, 34), views = views, retained = retained).statsFlight.shouldNotBeNull().leg
+
+        shown(readyLegs("AAAAAA", earlyLeg, lateLeg)) shouldBe earlyLeg
+        shown(readyLegs("AAAAAA", lateLeg, revision = "r2")) shouldBe lateLeg
+        shown(readyLegs("AAAAAA", earlyLeg, lateLeg, revision = "r3")) shouldBe lateLeg
     }
 }

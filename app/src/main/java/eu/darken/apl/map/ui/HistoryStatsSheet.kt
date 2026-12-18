@@ -74,6 +74,9 @@ import eu.darken.apl.common.units.AircraftUnits
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.common.units.text
+import eu.darken.apl.legs.core.FlightLeg
+import eu.darken.apl.legs.core.LegEnd
+import eu.darken.apl.legs.core.LegEvidence
 import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryFlights.AltitudePiece
@@ -89,12 +92,11 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
+import java.time.ZoneOffset
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 private val ALTITUDE_COMPACT = 56.dp
 private val ALTITUDE_FULL = 130.dp
@@ -104,11 +106,13 @@ private val GRAPH_GAP = 6.dp
 private val AXIS_GAP = 2.dp
 private val PLOT_INSET = 2.dp
 
-/** What a drag on the Stats graphs started on: the flight, its range and its ends. */
+/** What a drag on the Stats graphs started on: the flight, its range, its ends and how far its positions loaded. */
 internal data class StatsDragStart(
-    val at: HistoryFlights.FlightAt,
+    val at: StatsFlight,
     val takeOff: StatsEnd?,
     val landing: StatsEnd?,
+    val graph: StatsGraph?,
+    val spans: List<HistoryTimeline.Span>,
 )
 
 /**
@@ -120,7 +124,7 @@ internal class StatsDragState {
     var start: StatsDragStart? by mutableStateOf(null)
 
     /** The flight to show for [view]: the drag's while one runs. */
-    fun flightOf(view: NativeMapViewModel.HistoryView): HistoryFlights.FlightAt? = start?.at ?: view.statsFlight
+    fun flightOf(view: NativeMapViewModel.HistoryView): StatsFlight? = start?.at ?: view.statsFlight
 }
 
 @Composable
@@ -155,12 +159,12 @@ internal fun HistoryStatsSheetContent(
     val at = dragStart?.at ?: view.statsFlight
     val takeOff = if (dragStart != null) dragStart.takeOff else view.statsTakeOff
     val landing = if (dragStart != null) dragStart.landing else view.statsLanding
+    val graph = if (dragStart != null) dragStart.graph else view.statsGraph
+    val spans = dragStart?.spans ?: view.statsSpans
     val timeline = view.timeline
-    val series = remember(timeline, at?.flight, at?.rangeStart, at?.rangeEnd) {
-        if (timeline != null && at != null) timeline.flights.series(at) else null
-    }
-    val callsign = remember(timeline, at?.flight) {
-        at?.flight?.let { timeline?.callsignOver(it.start, it.end) }
+    val series = at?.flight?.series
+    val callsign = remember(timeline, at?.leg) {
+        at?.leg?.let { leg -> leg.callsign ?: timeline?.callsignOver(leg.firstAt, leg.lastAt) }
     }
     // Recomposes only when the sheet reaches or leaves full expansion, not every frame of a drag
     val expanded by remember { derivedStateOf { currentProgress() >= 1f } }
@@ -208,6 +212,8 @@ internal fun HistoryStatsSheetContent(
                                 view = view,
                                 at = at,
                                 series = series,
+                                spans = spans,
+                                graph = graph,
                                 progress = progress,
                                 axisHeight = axisHeight,
                                 compactPlot = { compactPlot.value },
@@ -216,7 +222,9 @@ internal fun HistoryStatsSheetContent(
                                 onSeek = onSeek,
                                 onDrag = { started ->
                                     // Not dragging yet, the live view's ends are those of the flight the drag starts on
-                                    drag.start = started?.let { StatsDragStart(it, view.statsTakeOff, view.statsLanding) }
+                                    drag.start = started?.let {
+                                        StatsDragStart(it, view.statsTakeOff, view.statsLanding, view.statsGraph, view.statsSpans)
+                                    }
                                 },
                             )
                             FlightFigures(
@@ -224,6 +232,7 @@ internal fun HistoryStatsSheetContent(
                                 flight = at.flight,
                                 takeOff = takeOff,
                                 landing = landing,
+                                graph = graph,
                                 formats = formats,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -249,7 +258,10 @@ internal fun HistoryStatsSheetContent(
                         text = stringResource(
                             when (view.statsEmpty) {
                                 StatsEmpty.LOADING -> R.string.map_history_stats_loading
-                                StatsEmpty.NOT_LOADED -> R.string.map_history_stats_not_loaded
+                                StatsEmpty.NOT_READY -> R.string.map_history_stats_not_ready
+                                StatsEmpty.FAILED -> R.string.map_history_stats_failed
+                                StatsEmpty.ALLOWANCE -> R.string.map_history_limit_reached
+                                StatsEmpty.NOT_ENTITLED -> R.string.map_history_stats_not_entitled
                                 StatsEmpty.NO_FLIGHT, null -> R.string.map_history_stats_no_flight
                             },
                         ),
@@ -463,21 +475,24 @@ private class Plot(private val start: Long, end: Long, private val width: Float,
 }
 
 /**
- * Altitude and speed over [at]'s range with a time axis below, one slider that seeks: a tap or a drag maps its x over
- * the range. [onDrag] gets the [at] a drag starts on and null when it ends; the caller shows that one until then.
+ * Altitude and speed over [at]'s range with a time axis below, [spans] shaded, one slider that seeks: a tap or a drag
+ * maps its x over the range. [onDrag] gets the [at] a drag starts on and null when it ends; the caller shows that one
+ * until then.
  */
 @Composable
 private fun FlightGraphs(
     view: NativeMapViewModel.HistoryView,
-    at: HistoryFlights.FlightAt,
+    at: StatsFlight,
     series: HistoryFlights.FlightSeries,
+    spans: List<HistoryTimeline.Span>,
+    graph: StatsGraph?,
     progress: () -> Float,
     axisHeight: Dp,
     compactPlot: () -> Int?,
     captionHeight: Int,
     formats: HistoryFormats,
     onSeek: (Long) -> Unit,
-    onDrag: (HistoryFlights.FlightAt?) -> Unit,
+    onDrag: (StatsFlight?) -> Unit,
 ) {
     val currentProgress by rememberUpdatedState(progress)
     val currentOnSeek by rememberUpdatedState(onSeek)
@@ -490,7 +505,7 @@ private fun FlightGraphs(
     val start = at.rangeStart
     val end = at.rangeEnd
     // Not at.cursorInRange: during a drag the cursor moves over the range the drag started on
-    val cursor = view.cursor.takeIf { it in start..end }
+    val cursor = view.cursor.takeIf { it in start until end }
 
     val altitudeAxis = remember(series, units.aircraftUnits) { altitudeAxis(series, units.altitudeFactor()) }
     val speedAxis = remember(series, units.aircraftUnits) { speedAxis(series, units.speedFactor()) }
@@ -509,20 +524,48 @@ private fun FlightGraphs(
     val speedTop = speedAxis?.let { units.speed(it.scale.max / it.factor).text() }
 
     val description = stringResource(R.string.map_history_stats_graphs)
+    val acrossDates = remember(start, end, view.zone) {
+        Instant.ofEpochMilli(start).atZone(view.zone).toLocalDate() !=
+            Instant.ofEpochMilli(maxOf(start, end - 1)).atZone(view.zone).toLocalDate()
+    }
     val state = when (cursor) {
         null -> outside
-        else -> stringResource(
-            R.string.map_history_stats_graphs_state_x,
-            Instant.ofEpochMilli(cursor).atZone(view.zone).format(formats.time),
-            altitudeValue,
-            speedValue,
-        )
+        else -> {
+            val local = Instant.ofEpochMilli(cursor).atZone(view.zone)
+            // In the hour a clock change repeats, the time alone names two instants
+            val time = when {
+                view.zone.rules.getValidOffsets(local.toLocalDateTime()).size > 1 -> stringResource(
+                    R.string.map_history_stats_time_utc_x,
+                    local.format(formats.time),
+                    utcOffsetText(local.offset),
+                )
+
+                else -> local.format(formats.time)
+            }
+            when {
+                acrossDates -> stringResource(
+                    R.string.map_history_stats_graphs_state_date_x,
+                    local.format(formats.weekdayDay),
+                    time,
+                    altitudeValue,
+                    speedValue,
+                )
+
+                else -> stringResource(R.string.map_history_stats_graphs_state_x, time, altitudeValue, speedValue)
+            }
+        }
     }
+    val graphNote = when (graph) {
+        StatsGraph.Loading -> stringResource(R.string.map_history_stats_loading)
+        is StatsGraph.NotLoaded -> stringResource(R.string.map_history_stats_not_loaded)
+        StatsGraph.Complete, StatsGraph.NotVerifiable, StatsGraph.Mismatch, null -> null
+    }
+    val stateText = if (graphNote != null) "$state, $graphNote" else state
     val fraction = ((view.cursor - start).toFloat() / (end - start).coerceAtLeast(1)).coerceIn(0f, 1f)
 
     fun seek(x: Float, width: Int, from: Long, to: Long) {
         if (width <= 0) return
-        currentOnSeek(from + ((to - from) * (x / width).coerceIn(0f, 1f).toDouble()).roundToLong())
+        scrubberSeekTime(x / width, from, to)?.let(currentOnSeek)
     }
 
     val groundColor = Color(altitudeColor(GROUND_ALTITUDE))
@@ -546,7 +589,7 @@ private fun FlightGraphs(
                 axis = altitudeAxis,
                 start = start,
                 end = end,
-                spans = view.aircraftSpans,
+                spans = spans,
                 cursor = cursor,
                 lines = altitudeLines,
             )
@@ -557,11 +600,11 @@ private fun FlightGraphs(
                 axis = speedAxis,
                 start = start,
                 end = end,
-                spans = view.aircraftSpans,
+                spans = spans,
                 cursor = cursor,
                 lines = speedLines,
             )
-            RangeAxis(start = start, end = end, zone = view.zone, format = formats.time)
+            RangeAxis(start = start, end = end, zone = view.zone, formats = formats)
         },
         modifier = Modifier
             .pointerInput(Unit) {
@@ -569,7 +612,7 @@ private fun FlightGraphs(
             }
             .pointerInput(Unit) {
                 // The range moves when the cursor crosses into another flight, the drag keeps the one it started on
-                var dragged: HistoryFlights.FlightAt? = null
+                var dragged: StatsFlight? = null
                 detectHorizontalDragGestures(
                     onDragStart = {
                         val started = currentAt
@@ -594,14 +637,12 @@ private fun FlightGraphs(
             }
             .semantics {
                 contentDescription = description
-                stateDescription = state
+                stateDescription = stateText
                 progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                 setProgress { value ->
                     val range = currentAt
-                    currentOnSeek(
-                        range.rangeStart +
-                            ((range.rangeEnd - range.rangeStart) * value.coerceIn(0f, 1f).toDouble()).roundToLong(),
-                    )
+                    val time = scrubberSeekTime(value, range.rangeStart, range.rangeEnd) ?: return@setProgress false
+                    currentOnSeek(time)
                     true
                 }
             },
@@ -657,7 +698,9 @@ private fun MetricGraph(
                     val width = (plot.x(minOf(span.end, end)) - left).coerceAtLeast(1f)
                     val color = span.kind.shade(colors)
                     drawRect(color, topLeft = Offset(left, 0f), size = Size(width, size.height))
-                    if (span.kind == HistoryTimeline.SpanKind.NOT_RECORDED) hatch(left, 0f, width, size.height, color)
+                    if (span.kind == HistoryTimeline.SpanKind.NOT_RECORDED || span.kind == HistoryTimeline.SpanKind.NOT_LOADED) {
+                        hatch(left, 0f, width, size.height, color)
+                    }
                 }
                 val gridColor = colors.outlineVariant
                 axis?.grid?.forEach { shown ->
@@ -687,6 +730,16 @@ private fun MetricGraph(
                 drawText(caption, topLeft = Offset(pad, 0f))
             },
     )
+}
+
+/** [offset] after "UTC": "+2", "-3:30", "" for UTC itself. */
+private fun utcOffsetText(offset: ZoneOffset): String {
+    val seconds = offset.totalSeconds
+    if (seconds == 0) return ""
+    val sign = if (seconds < 0) "-" else "+"
+    val minutes = abs(seconds) / 60
+    val hours = "$sign${minutes / 60}"
+    return if (minutes % 60 == 0) hours else "$hours:${(minutes % 60).toString().padStart(2, '0')}"
 }
 
 /**
@@ -836,9 +889,9 @@ private fun Modifier.speedLines(
     onDrawBehind { drawPath(line, color, style = stroke) }
 }
 
-/** Times over `[start, end]` at the shortest round step whose labels don't touch, e.g. every 30 min or 2 h. */
+/** [rangeAxis] over `[start, end)` at the shortest step whose times don't touch, e.g. every 30 min or 2 h. */
 @Composable
-private fun RangeAxis(start: Long, end: Long, zone: ZoneId, format: DateTimeFormatter) {
+private fun RangeAxis(start: Long, end: Long, zone: ZoneId, formats: HistoryFormats) {
     val measurer = rememberTextMeasurer()
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     val style = MaterialTheme.typography.labelSmall
@@ -846,58 +899,56 @@ private fun RangeAxis(start: Long, end: Long, zone: ZoneId, format: DateTimeForm
         val textStyle = style.copy(color = color)
         val span = (end - start).coerceAtLeast(1)
         val spacing = 8.dp.toPx()
-        val widest = measurer.measure(format.format(LocalTime.of(22, 58)), textStyle).size.width + spacing
-        val stepMinutes = AXIS_STEPS_MINUTES.firstOrNull { it * 60_000f / span * size.width >= widest }
-            ?: AXIS_STEPS_MINUTES.last()
-        var time = Instant.ofEpochMilli(start).atZone(zone).truncatedTo(ChronoUnit.DAYS)
-        var labelsEnd = Float.NEGATIVE_INFINITY
-        while (time.toInstant().toEpochMilli() <= end) {
-            val millis = time.toInstant().toEpochMilli()
-            if (millis >= start) {
-                val text = measurer.measure(time.format(format), textStyle)
-                val x = ((millis - start).toFloat() / span * size.width - text.size.width / 2f)
-                    .coerceIn(0f, (size.width - text.size.width).coerceAtLeast(0f))
-                if (x >= labelsEnd + spacing) {
-                    drawText(text, topLeft = Offset(x, 0f))
-                    labelsEnd = x + text.size.width
-                }
-            }
-            time = time.plusMinutes(stepMinutes)
+        val widest = measurer.measure(formats.time.format(LocalTime.of(22, 58)), textStyle).size.width + spacing
+        val labels = rangeAxis(start, end, zone, rangeAxisStepMinutes(span, size.width, widest))
+        val texts = labels.map { label ->
+            val time = Instant.ofEpochMilli(label.time).atZone(zone)
+            val format = if (label.kind == AxisLabel.Kind.DATE) formats.weekdayDay else formats.time
+            measurer.measure(time.format(format), textStyle)
+        }
+        val slots = labels.mapIndexed { index, label ->
+            AxisSlot((label.time - start).toFloat() / span * size.width, texts[index].size.width.toFloat(), label.kind)
+        }
+        placeRangeAxisLabels(slots, size.width, spacing).forEachIndexed { index, left ->
+            if (left != null) drawText(texts[index], topLeft = Offset(left, 0f))
         }
     }
 }
 
-private val AXIS_STEPS_MINUTES = longArrayOf(5, 10, 15, 30, 60, 120, 180, 360, 720)
-
-/** [flight]'s figures with [takeOff] and [landing], its ends: label and value per row, rows without a value left out. */
+/**
+ * [flight]'s figures with [takeOff] and [landing], its ends: label and value per row, rows without a value left out.
+ * The figures from its positions only where [graph] bears them out.
+ */
 @Composable
 private fun FlightFigures(
     view: NativeMapViewModel.HistoryView,
-    flight: HistoryFlights.Flight,
+    flight: HistoryFlights.LegFlight,
     takeOff: StatsEnd?,
     landing: StatsEnd?,
+    graph: StatsGraph?,
     formats: HistoryFormats,
     modifier: Modifier = Modifier,
 ) {
     val units = LocalUnitFormatter.current
-    // Of the figures that need both ends
-    val loading = stringResource(R.string.map_history_stats_loading)
-    val notLoaded = stringResource(R.string.map_history_stats_not_loaded)
-    // From the ends shown, which a drag holds at those it started with
-    val missing = when {
-        takeOff == StatsEnd.Loading || landing == StatsEnd.Loading -> loading
-        listOf(takeOff, landing).any { it is StatsEnd.NotLoaded } -> notLoaded
-        else -> null
+    // From the state shown, which a drag holds at the one it started with
+    val withheld = when (graph) {
+        StatsGraph.Loading -> stringResource(R.string.map_history_stats_loading)
+        is StatsGraph.NotLoaded -> stringResource(R.string.map_history_stats_not_loaded)
+        StatsGraph.Mismatch -> stringResource(R.string.map_history_stats_not_available)
+        StatsGraph.Complete, StatsGraph.NotVerifiable, null -> null
     }
+    fun figure(value: String?): String? = withheld ?: value
+    val airborneMs = if (takeOff is StatsEnd.Seen && landing is StatsEnd.Seen) landing.time - takeOff.time else null
     val rows = listOfNotNull(
         takeOff?.let { stringResource(R.string.map_history_stats_took_off) to statsEndText(it, view, formats) },
         landing?.let { stringResource(R.string.map_history_stats_landed) to statsEndText(it, view, formats) },
-        (flight.airborneMs?.let { durationTextCompact(it) } ?: missing)
-            ?.let { stringResource(R.string.map_history_stats_airborne) to it },
-        (flight.distanceMeters?.let { units.distance(it).text() } ?: missing)
+        airborneMs?.let { stringResource(R.string.map_history_stats_airborne) to durationTextCompact(it) },
+        figure(flight.distanceMeters?.let { units.distance(it).text() })
             ?.let { stringResource(R.string.map_history_stats_distance) to it },
-        flight.highestFeet?.let { stringResource(R.string.map_history_stats_highest) to units.altitude(it.roundToInt()).text() },
-        flight.fastestKnots?.let { stringResource(R.string.map_history_stats_fastest) to units.speed(it).text() },
+        figure(flight.highestFeet?.let { units.altitude(it.roundToInt()).text() })
+            ?.let { stringResource(R.string.map_history_stats_highest) to it },
+        figure(flight.fastestKnots?.let { units.speed(it).text() })
+            ?.let { stringResource(R.string.map_history_stats_fastest) to it },
     )
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.bodyMedium
@@ -945,9 +996,9 @@ private fun statsEndText(end: StatsEnd, view: NativeMapViewModel.HistoryView, fo
         }
     }
 
-    StatsEnd.Loading -> stringResource(R.string.map_history_stats_loading)
-    is StatsEnd.NotLoaded -> stringResource(R.string.map_history_stats_not_loaded)
     StatsEnd.NotSeen -> stringResource(R.string.map_history_stats_not_seen)
+    StatsEnd.NotKept -> stringResource(R.string.map_history_stats_not_kept)
+    StatsEnd.InFlight -> stringResource(R.string.map_history_stats_in_flight)
 }
 
 private val PREVIEW_ZONE: ZoneId = ZoneId.of("UTC")
@@ -978,10 +1029,24 @@ private fun previewStatsView(cursorMinute: Int = 80): NativeMapViewModel.History
         ),
         PREVIEW_ZONE,
     )
+    val firstAt = start + 10 * 60_000L
+    val lastAt = start + 139 * 60_000L
+    val leg = FlightLeg(
+        firstAt = firstAt,
+        lastAt = lastAt,
+        pointCount = 130,
+        ongoing = false,
+        departure = LegEnd(LegEvidence.OBSERVED, firstAt, airport = null),
+        arrival = LegEnd(LegEvidence.OBSERVED, lastAt, airport = null),
+        censoredStart = false,
+        provisional = false,
+        callsign = "DLH4AB",
+    )
     return HistoryViews(listOf(PREVIEW_DATE), PREVIEW_ZONE, from = day.start, until = day.end).of(
         MapFrames.State(day = PREVIEW_DATE, cursor = start + cursorMinute * 60_000L),
         ReplaySnapshot(mapOf("3C6444" to timeline), ReplayLoad.COMPLETE, highlight = "3C6444", version = 0),
         stats = true,
+        legs = StatsLegs.Ready(hex = "3C6444", revision = "preview", cutoff = day.start, legs = listOf(leg)),
     )
 }
 
@@ -1011,12 +1076,7 @@ private fun HistoryStatsExpandedPreview() = StatsPreview(previewStatsView(), pro
 @Preview2
 @Composable
 private fun HistoryStatsLoadingPreview() = StatsPreview(
-    previewStatsView().let { view ->
-        view.copy(
-            statsLanding = StatsEnd.Loading,
-            statsFlight = view.statsFlight?.let { it.copy(flight = it.flight.copy(airborneMs = null, distanceMeters = null)) },
-        )
-    },
+    previewStatsView().copy(statsGraph = StatsGraph.Loading),
     progress = 1f,
 )
 

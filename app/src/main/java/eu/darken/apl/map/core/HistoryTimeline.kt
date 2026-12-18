@@ -87,9 +87,10 @@ class HistoryTimeline(
         OUTSIDE,
     }
 
+    /** A local [day], or a [slice] of the timeline, whose [date] is the local day it starts on. */
     data class Day(
         val date: LocalDate,
-        /** The whole local day, 23 or 25 hours long on clock changes. */
+        /** The whole local day, 23 or 25 hours long on clock changes; a [slice]'s range. */
         val start: Long,
         val end: Long,
         val edges: List<Edge>,
@@ -242,9 +243,6 @@ class HistoryTimeline(
         this.gaps = gaps
     }
 
-    /** Worked out on first use. */
-    internal val flights: HistoryFlights by lazy { HistoryFlights(this) }
-
     /** Every local day `[from, until)` touches, oldest first. */
     val days: List<LocalDate> = if (until <= from) {
         emptyList()
@@ -257,11 +255,20 @@ class HistoryTimeline(
     private val dayCache = mutableMapOf<LocalDate, Day>()
 
     @Synchronized
-    fun day(date: LocalDate): Day = dayCache.getOrPut(date) { buildDay(date) }
+    fun day(date: LocalDate): Day = dayCache.getOrPut(date) {
+        build(date, date.atStartOfDay(zone).toInstant().toEpochMilli(), date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+    }
 
-    private fun buildDay(date: LocalDate): Day {
-        val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-        val end = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    // By access, the least recently used goes first
+    private val sliceCache = object : LinkedHashMap<Pair<Long, Long>, Day>(SLICE_CACHE_SIZE, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Long, Long>, Day>?): Boolean = size > SLICE_CACHE_SIZE
+    }
+
+    /** `[start, end)` laid out like a [day], also across midnight. The same object again for the same range while kept. */
+    @Synchronized
+    fun slice(start: Long, end: Long): Day = sliceCache.getOrPut(start to end) { build(localDate(start), start, end) }
+
+    private fun build(date: LocalDate, start: Long, end: Long): Day {
         val dayEdges = edges.mapNotNull { edge ->
             val s = maxOf(edge.start, start)
             val e = minOf(edge.end, end)
@@ -277,7 +284,8 @@ class HistoryTimeline(
         return Day(date, start, end, dayEdges, daySightings, dayStretches, spans(start, end), dayGaps)
     }
 
-    private fun spans(start: Long, end: Long): List<Span> = buildList {
+    /** What of `[start, end)` was not recorded, dropped or lies outside the track, in drawing order. */
+    internal fun spans(start: Long, end: Long): List<Span> = buildList {
         fun add(s: Long, e: Long, kind: SpanKind) {
             val cs = maxOf(s, start)
             val ce = minOf(e, end)
@@ -419,6 +427,7 @@ class HistoryTimeline(
         const val ALTITUDE_BAND_FEET = 2_000.0
         const val SIGHTING_SHOW_MS = 60_000L
         const val SIGHTING_HOLD_MS = 1_000L
+        private const val SLICE_CACHE_SIZE = 4
         private const val HOUR_MS = 3_600_000L
         private const val EARTH_RADIUS_NM = 3_440.065
 

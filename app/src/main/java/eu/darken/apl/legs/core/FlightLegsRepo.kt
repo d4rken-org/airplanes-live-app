@@ -124,6 +124,9 @@ class FlightLegsRepo @Inject constructor(
     private var listRateHoldUntil = 0L
     private var countRateHoldUntil = 0L
     private val listNotReadyUntil = mutableMapOf<String, Long>()
+
+    /** Lists a server error came with a Retry-After for, until then. */
+    private val listErrorHoldUntil = mutableMapOf<String, Long>()
     private val countNotReadyUntil = mutableMapOf<String, Long>()
     private val listRejected = LinkedHashSet<String>()
     private val countRejected = LinkedHashSet<String>()
@@ -291,6 +294,7 @@ class FlightLegsRepo @Inject constructor(
         log(TAG) { "legs($key) -> ${result.legs.size} legs, revision $revision" }
         synchronized(lock) {
             listNotReadyUntil.remove(key)
+            listErrorHoldUntil.remove(key)
             val previous = lists.remove(key)
             lists[key] = ListEntry(result, previous?.refreshedRevision?.takeIf { it == revision })
             while (lists.size > MAX_CACHED) lists.remove(lists.keys.first())
@@ -339,7 +343,12 @@ class FlightLegsRepo @Inject constructor(
                 LegsResult.Failed(null)
             }
 
-            else -> LegsResult.Failed(errorRetryAt(e))
+            else -> {
+                val retryAt = errorRetryAt(e)
+                // Also a Retry waits for the time the server named
+                if ((e.retryAfterSeconds ?: 0L) > 0L) synchronized(lock) { listErrorHoldUntil[key] = retryAt }
+                LegsResult.Failed(retryAt)
+            }
         }
     }
 
@@ -370,6 +379,8 @@ class FlightLegsRepo @Inject constructor(
                 }
             }
             if (listRateHoldUntil > now) return LegsResult.Failed(listRateHoldUntil)
+            listErrorHoldUntil.entries.removeAll { it.value <= now }
+            listErrorHoldUntil[key]?.let { return LegsResult.Failed(it) }
             listNotReadyUntil.entries.removeAll { it.value <= now }
             if (key in listNotReadyUntil) return LegsResult.NotReady
             return null

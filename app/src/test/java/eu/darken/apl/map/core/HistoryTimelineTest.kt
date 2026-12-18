@@ -252,6 +252,109 @@ class HistoryTimelineTest : BaseTest() {
         timeline.playFrom(d, end.cursor) shouldBe at(22, 0)
     }
 
+    @Test
+    fun `a slice across midnight takes the edges of both days whole, cut only at its own ends`() {
+        val next = day.plusDays(1)
+        // 23:50 to 00:10, latitude 50.0 up by 0.1 a point
+        val times = listOf(at(23, 50), at(23, 55), at(23, 58), at(0, 2, next), at(0, 5, next), at(0, 10, next))
+        val timeline = timeline(times.mapIndexed { index, time -> point(time, lat = 50.0 + index * 0.1) })
+
+        val slice = timeline.slice(at(23, 52), at(0, 7, next))
+
+        slice.date shouldBe day
+        slice.start shouldBe at(23, 52)
+        slice.end shouldBe at(0, 7, next)
+        slice.edges.map { it.start to it.end } shouldBe listOf(
+            at(23, 52) to at(23, 55),
+            at(23, 55) to at(23, 58),
+            at(23, 58) to at(0, 2, next),
+            at(0, 2, next) to at(0, 5, next),
+            at(0, 5, next) to at(0, 7, next),
+        )
+        // Two of five minutes along the first edge, two of five along the last
+        slice.edges.first().startPoint.latitude shouldBe (50.04 plusOrMinus 1e-9)
+        slice.edges.last().endPoint.latitude shouldBe (50.44 plusOrMinus 1e-9)
+        slice.stretches.map { it.start to it.end } shouldBe listOf(at(23, 52) to at(0, 7, next))
+        slice.sightings shouldBe emptyList()
+        // The day alone stops at midnight
+        timeline.day(day).edges.last().end shouldBe at(0, 0, next)
+    }
+
+    @Test
+    fun `a slice on whole hours cuts edges and spans exactly there`() {
+        val timeline = timeline(
+            (0..34).map { point(at(9, 56) + it * 120_000L) },
+            hours = listOf(
+                HistoryHourStatus(at(9, 0), HistoryHourStatus.COVERAGE_NONE),
+                HistoryHourStatus(at(10, 0), HistoryHourStatus.COVERAGE_PARTIAL),
+                HistoryHourStatus(at(11, 0), HistoryHourStatus.COVERAGE_NONE),
+            ),
+        )
+
+        val slice = timeline.slice(at(10, 0), at(11, 0))
+
+        slice.edges.first().start shouldBe at(10, 0)
+        slice.edges.first().a.observedAt shouldBe at(10, 0)
+        slice.edges.last().end shouldBe at(11, 0)
+        slice.edges.last().b.observedAt shouldBe at(11, 0)
+        slice.edges.size shouldBe 30
+        slice.stretches.map { it.start to it.end } shouldBe listOf(at(10, 0) to at(11, 0))
+        slice.spans.map { Triple(it.kind, it.start, it.end) } shouldBe listOf(
+            Triple(HistoryTimeline.SpanKind.PARTIAL, at(10, 0), at(11, 0)),
+        )
+    }
+
+    @Test
+    fun `a slice includes a sighting at its start and excludes one at its end`() {
+        val timeline = timeline(listOf(point(at(10, 0)), point(at(11, 0))))
+
+        timeline.slice(at(10, 0), at(11, 0)).sightings.map { it.observedAt } shouldBe listOf(at(10, 0))
+        timeline.slice(at(10, 0) + 1, at(11, 0) + 1).sightings.map { it.observedAt } shouldBe listOf(at(11, 0))
+        timeline.slice(at(10, 0) + 1, at(11, 0)).sightings shouldBe emptyList()
+    }
+
+    @Test
+    fun `a slice of one millisecond holds what is there then, an empty one nothing`() {
+        val timeline = timeline(listOf(point(at(10, 0)), point(at(10, 2), lat = 50.2), point(at(10, 30))))
+
+        val onEdge = timeline.slice(at(10, 1), at(10, 1) + 1)
+        onEdge.edges.map { it.start to it.end } shouldBe listOf(at(10, 1) to at(10, 1) + 1)
+        onEdge.edges.single().startPoint.latitude shouldBe (50.1 plusOrMinus 1e-9)
+        onEdge.sightings shouldBe emptyList()
+
+        val onSighting = timeline.slice(at(10, 30), at(10, 30) + 1)
+        onSighting.edges shouldBe emptyList()
+        onSighting.sightings.map { it.observedAt } shouldBe listOf(at(10, 30))
+
+        val empty = timeline.slice(at(10, 1), at(10, 1))
+        empty.edges shouldBe emptyList()
+        empty.sightings shouldBe emptyList()
+        empty.stretches shouldBe emptyList()
+        empty.isEmpty shouldBe true
+    }
+
+    @Test
+    fun `a slice keeps the gaps it meets`() {
+        val timeline = timeline(flying(at(10, 0), 50.0) + flying(at(10, 32), 54.0))
+        timeline.day(day).gaps.size shouldBe 1
+
+        timeline.slice(at(10, 10), at(10, 20)).gaps shouldBe timeline.day(day).gaps
+        timeline.slice(at(10, 40), at(11, 0)).gaps shouldBe emptyList()
+    }
+
+    @Test
+    fun `a slice is the same object again for the same range, another for another`() {
+        val timeline = timeline(listOf(point(at(10, 0)), point(at(10, 2))))
+
+        val slice = timeline.slice(at(10, 0), at(11, 0))
+
+        (timeline.slice(at(10, 0), at(11, 0)) === slice) shouldBe true
+        (timeline.slice(at(10, 0), at(12, 0)) === slice) shouldBe false
+        (timeline.slice(at(9, 0), at(11, 0)) === slice) shouldBe false
+        // Two other ranges later, the first is still kept
+        (timeline.slice(at(10, 0), at(11, 0)) === slice) shouldBe true
+    }
+
     /** Northbound at 450 kt, 0.125 degrees of latitude a minute, one point a minute from [start]. */
     private fun flying(start: Long, lat: Double, count: Int = 3) =
         (0 until count).map { point(start + it * 60_000L, lat = lat + 0.125 * it) }
