@@ -34,8 +34,9 @@ import kotlin.math.roundToInt
 
 /**
  * With [checked] set, the whole row is one switch that calls [onClick] when tapped.
- * With [requiresUpgrade] the row is a plain button that calls [onUpgrade] (or [onClick] without one), except a
- * locked switch that is still on: it stays a switch, so it can be turned off.
+ * With [requiresUpgrade] the row is a plain button that calls [onUpgrade]; a non-switch row falls back to [onClick].
+ * A locked switch that is off never calls [onClick], and without [onUpgrade] it is inert; one that is still on stays a
+ * switch, so it can be turned off.
  * [value] is the current choice, shown below the summary; [showValueArrow] marks it as one a tap picks.
  * [disabledReason] says why the row can't be used and stays readable while the rest is dimmed.
  */

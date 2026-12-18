@@ -68,6 +68,7 @@ class GeneralSettingsViewModel @Inject constructor(
             isUpdateCheckEnabled = isUpdateCheckEnabled,
             isUpdateCheckSupported = isUpdateCheckSupported,
             isUpgraded = upgrade.isSettled && upgrade.isPro,
+            isUpgradeSettled = upgrade.isSettled,
             isDebugBuild = isDebugBuild,
             isFakeUpgradeEnabled = isFakeUpgradeEnabled,
             aircraftUnits = aircraftUnits,
@@ -135,6 +136,8 @@ class GeneralSettingsViewModel @Inject constructor(
         val isUpdateCheckEnabled: Boolean,
         val isUpdateCheckSupported: Boolean,
         val isUpgraded: Boolean,
+        /** Whether [isUpgraded] is known; until then a Pro choice is neither reset nor offered. */
+        val isUpgradeSettled: Boolean = true,
         val isDebugBuild: Boolean,
         val isFakeUpgradeEnabled: Boolean,
         val aircraftUnits: AircraftUnits = AircraftUnits.AVIATION,

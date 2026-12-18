@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
 import eu.darken.apl.airport.core.AirportFlightsRepo
 import eu.darken.apl.common.MonotonicClock
+import eu.darken.apl.common.navigation.NavEvent
 import eu.darken.apl.common.datastore.DataStoreValue
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.map.core.MapLabelField
@@ -16,6 +17,8 @@ import eu.darken.apl.map.core.overlay.OverlayState
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.server.api.OverlayCatalogResponse
+import eu.darken.apl.server.api.OverlayDto
 import eu.darken.apl.server.compat.AppCompatibility
 import eu.darken.apl.server.compat.CompatState
 import eu.darken.apl.server.session.SessionManager
@@ -23,6 +26,8 @@ import eu.darken.apl.server.session.SessionState
 import eu.darken.apl.server.status.ServerStatus
 import eu.darken.apl.server.status.ServerStatusTracker
 import eu.darken.apl.upgrade.UpgradeRepo
+import eu.darken.apl.upgrade.ui.DestinationUpgrade
+import io.kotest.matchers.shouldBe
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -36,6 +41,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -81,12 +87,50 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
 
     private val labelFields = MutableStateFlow(MapLabelFields())
     private val enabledOverlays = MutableStateFlow(emptySet<String>())
+    private val predictedPath = MutableStateFlow(false)
+    private val predictedPathWrites = mutableListOf<Boolean?>()
+
+    /** Radar needs the upgrade. */
+    private val overlayState = MutableStateFlow(
+        OverlayState(
+            offered = true,
+            catalog = OverlayCatalogResponse(
+                generatedAt = 0L,
+                overlays = listOf(
+                    OverlayDto(
+                        id = OverlayDto.ID_RADAR,
+                        kind = OverlayDto.KIND_VECTOR,
+                        category = OverlayDto.CATEGORY_AIRSPACE,
+                        coverage = emptyList(),
+                        title = "Radar",
+                        forecast = false,
+                        attribution = emptyList(),
+                        status = OverlayDto.STATUS_AVAILABLE,
+                        access = OverlayDto.ACCESS_UPGRADE_REQUIRED,
+                        minZoom = 0,
+                        maxZoom = 12,
+                        tileSize = 512,
+                        refreshSeconds = 300,
+                    ),
+                ),
+            ),
+        ),
+    )
 
     private val mapSettings = mockk<MapSettings>(relaxed = true) {
         every { nativeMapStyle } returns setting(NativeMapStyle.AUTO.key)
         every { labelFields } returns this@NativeMapViewModelLockedToggleTest.labelFields
         every { isAllTracksEnabled } returns setting(false)
-        every { isPredictedPathEnabled } returns setting(false)
+        every { isPredictedPathEnabled } returns mockk<DataStoreValue<Boolean>> {
+            every { flow } returns predictedPath
+            coEvery { update(any()) } answers {
+                val old = predictedPath.value
+                val new = firstArg<(Boolean) -> Boolean?>()(old)
+                predictedPathWrites += new
+                predictedPath.value = new ?: false
+                DataStoreValue.Updated(old, predictedPath.value)
+            }
+        }
         every { isMilitaryOnlyEnabled } returns setting(false)
         every { isMilitaryHighlightEnabled } returns setting(true)
         every { isWatchHighlightEnabled } returns setting(true)
@@ -149,7 +193,7 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
                 every { state } returns MutableStateFlow(CompatState.Ok)
             },
             overlayRepo = mockk<OverlayRepo> {
-                every { state } returns MutableStateFlow(OverlayState())
+                every { state } returns overlayState
             },
             serverEndpoint = mockk(relaxed = true),
             airportFlightsRepo = mockk<AirportFlightsRepo> { every { pass } returns MutableStateFlow(null) },
@@ -167,6 +211,12 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
         ).also { viewModels.add(it) }
     }
 
+    private fun TestScope.navigationOf(viewModel: NativeMapViewModel): List<NavEvent> {
+        val events = mutableListOf<NavEvent>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.navEvents.collect { events += it } }
+        return events
+    }
+
     @Test
     fun `a Pro label field the server doesn't allow can still be turned off`() = vmTest {
         labelFields.value = MapLabelFields(flag = true)
@@ -179,23 +229,54 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
     }
 
     @Test
-    fun `a Pro label field the server doesn't allow is not turned on`() = vmTest {
+    fun `a Pro label field the server doesn't allow is not turned on, the upgrade opens`() = vmTest {
         val viewModel = createViewModel()
+        val navigation = navigationOf(viewModel)
 
         viewModel.toggleLabelField(MapLabelField.FLAG)
         runCurrent()
 
         coVerify(exactly = 0) { mapSettings.setLabelField(any(), any()) }
+        navigation shouldBe listOf(NavEvent.GoTo(DestinationUpgrade))
     }
 
     @Test
-    fun `an overlay that is on turns off without the upgrade`() = vmTest {
-        enabledOverlays.value = setOf("radar")
+    fun `a locked overlay that is still on turns off`() = vmTest {
+        enabledOverlays.value = setOf(OverlayDto.ID_RADAR)
         val viewModel = createViewModel()
+        val navigation = navigationOf(viewModel)
 
-        viewModel.toggleOverlay("radar")
+        viewModel.toggleOverlay(OverlayDto.ID_RADAR)
         runCurrent()
 
-        coVerify(exactly = 1) { mapSettings.setOverlayEnabled("radar", false) }
+        coVerify(exactly = 1) { mapSettings.setOverlayEnabled(OverlayDto.ID_RADAR, false) }
+        navigation shouldBe emptyList()
+    }
+
+    @Test
+    fun `a locked overlay that is off is not turned on, the upgrade opens`() = vmTest {
+        val viewModel = createViewModel()
+        val navigation = navigationOf(viewModel)
+
+        viewModel.toggleOverlay(OverlayDto.ID_RADAR)
+        runCurrent()
+
+        coVerify(exactly = 0) { mapSettings.setOverlayEnabled(any(), any()) }
+        navigation shouldBe listOf(NavEvent.GoTo(DestinationUpgrade))
+    }
+
+    @Test
+    fun `a predicted path still on without Pro turns off, and a second tap doesn't turn it back on`() = vmTest {
+        predictedPath.value = true
+        val viewModel = createViewModel()
+        val navigation = navigationOf(viewModel)
+
+        viewModel.togglePredictedPath()
+        viewModel.togglePredictedPath()
+        runCurrent()
+
+        predictedPathWrites shouldBe listOf(false)
+        predictedPath.value shouldBe false
+        navigation shouldBe listOf(NavEvent.GoTo(DestinationUpgrade))
     }
 }

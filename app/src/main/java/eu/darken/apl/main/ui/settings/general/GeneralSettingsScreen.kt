@@ -154,6 +154,7 @@ fun GeneralSettingsScreen(
                     onValueChange = onThemeModeChange,
                     lockedAction = lockedAction(
                         isUpgraded = state.isUpgraded,
+                        isSettled = state.isUpgradeSettled,
                         isProChoice = state.themeMode != ThemeMode.SYSTEM,
                         reset = { onThemeModeChange(ThemeMode.SYSTEM) },
                         onUpgrade = onUpgrade,
@@ -171,6 +172,7 @@ fun GeneralSettingsScreen(
                     onValueChange = onThemeStyleChange,
                     lockedAction = lockedAction(
                         isUpgraded = state.isUpgraded,
+                        isSettled = state.isUpgradeSettled,
                         isProChoice = state.themeStyle != ThemeStyle.DEFAULT,
                         reset = { onThemeStyleChange(ThemeStyle.DEFAULT) },
                         onUpgrade = onUpgrade,
@@ -198,6 +200,7 @@ fun GeneralSettingsScreen(
                     enabled = !isMaterialYouActive,
                     lockedAction = lockedAction(
                         isUpgraded = state.isUpgraded,
+                        isSettled = state.isUpgradeSettled,
                         isProChoice = state.themeColor != ThemeColor.BLUE,
                         reset = { onThemeColorChange(ThemeColor.BLUE, 0L) },
                         onUpgrade = onUpgrade,
@@ -481,7 +484,7 @@ private fun ValueItem(
     lockedAction: (() -> Unit)? = null,
     anchored: @Composable () -> Unit = {},
 ) {
-    // A disabled row stays inert: upgrading would not make it usable
+    // A disabled row stays inert, also while locked
     val upgradeAction = lockedAction?.takeIf { enabled }
 
     Box {
@@ -506,16 +509,17 @@ private fun ValueItem(
 }
 
 /**
- * What a row locked without Pro does: open the upgrade, or, while it is still set to a Pro choice (Pro lapsed),
- * go back to the free default, as a locked switch that is still on turns off. Null while upgraded.
+ * What a row locked without Pro does: open the upgrade, or go back to the free default while it is still set to a
+ * Pro choice (Pro lapsed). Null while upgraded. While Pro isn't known yet nothing is reset.
  */
 private fun lockedAction(
     isUpgraded: Boolean,
+    isSettled: Boolean,
     isProChoice: Boolean,
     reset: () -> Unit,
     onUpgrade: () -> Unit,
 ): (() -> Unit)? = when {
     isUpgraded -> null
-    isProChoice -> reset
+    isProChoice && isSettled -> reset
     else -> onUpgrade
 }

@@ -34,6 +34,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
 
     private fun setScreen(
         isUpgraded: Boolean,
+        isUpgradeSettled: Boolean = true,
         themeMode: ThemeMode = ThemeMode.SYSTEM,
         themeStyle: ThemeStyle = ThemeStyle.DEFAULT,
         backgroundSyncLevel: BackgroundSyncLevel = BackgroundSyncLevel.BALANCED,
@@ -49,6 +50,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
                     isUpdateCheckEnabled = false,
                     isUpdateCheckSupported = false,
                     isUpgraded = isUpgraded,
+                    isUpgradeSettled = isUpgradeSettled,
                     isDebugBuild = false,
                     isFakeUpgradeEnabled = false,
                     backgroundSyncLevel = backgroundSyncLevel,
@@ -89,6 +91,16 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
 
         reportedModes shouldBe listOf(ThemeMode.SYSTEM)
         upgradeClicks shouldBe 0
+    }
+
+    @Test
+    fun `while Pro isn't known yet a theme mode on a Pro choice is kept and the row opens the upgrade`() {
+        setScreen(isUpgraded = false, isUpgradeSettled = false, themeMode = ThemeMode.DARK)
+
+        composeRule.onNodeWithText("Theme mode").performClick()
+
+        reportedModes shouldBe emptyList()
+        upgradeClicks shouldBe 1
     }
 
     @Test
