@@ -657,10 +657,10 @@
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
     <!-- Flight history time with its zone: %1$s is the time ("14:05"), %2$s the zone ("UTC+02:00") -->
     <string name="map_history_time_in_zone_x">%1$s %2$s</string>
-    <!-- %1$d shown, %2$d pinned in total; the form follows %2$d -->
-    <plurals name="map_pinned_truncated">
-        <item quantity="one">Showing the first %1$d of %2$d aircraft</item>
-        <item quantity="other">Showing the first %1$d of %2$d aircraft</item>
+    <!-- Opening the map for several aircraft while the pin limit is reached: %1$d of the requested aircraft got pinned, %2$d were requested, %3$d is the most aircraft that can be pinned. The form follows %2$d -->
+    <plurals name="map_pinned_request_limit">
+        <item quantity="one">%1$d of %2$d requested aircraft is pinned. You can pin up to %3$d.</item>
+        <item quantity="other">%1$d of %2$d requested aircraft are pinned. You can pin up to %3$d.</item>
     </plurals>
     <string name="map_open_website_action">Open on airplanes.live</string>
     <!-- Map options row and dialog title, explains what the map's colours and symbols mean -->

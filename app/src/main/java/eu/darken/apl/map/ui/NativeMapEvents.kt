@@ -39,7 +39,8 @@ sealed interface NativeMapEvents {
         val generation: Long = 0,
     ) : NativeMapEvents
 
-    data class PinnedTruncated(val requested: Int, val shown: Int) : NativeMapEvents
+    /** A request named [requested] aircraft, the pin limit left room for only [pinned] of them. */
+    data class PinnedTruncated(val requested: Int, val pinned: Int) : NativeMapEvents
 
     data class ShareAircraft(val text: String) : NativeMapEvents
 

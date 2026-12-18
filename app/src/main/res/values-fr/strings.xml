@@ -638,10 +638,6 @@
         <item quantity="one">%d épinglé</item>
         <item quantity="other">%d épinglés</item>
     </plurals>
-    <plurals name="map_pinned_truncated">
-        <item quantity="one">Affichage des %1$d premiers sur %2$d aéronef</item>
-        <item quantity="other">Affichage des %1$d premiers sur %2$d aéronefs</item>
-    </plurals>
     <string name="map_pinned_clear_action">Effacer les aéronefs épinglés</string>
     <string name="map_reset_action">Réinitialiser la carte</string>
     <string name="map_airport_center_action">Centrer</string>

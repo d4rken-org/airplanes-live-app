@@ -651,6 +651,48 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         history.cursor shouldBe noonOf(earlierDay) + 120_000
     }
 
+    /**
+     * AAAAAA pinned by a long-press and isolated, then [request] for BBBBBB, answered with [answerLive] unless null:
+     * BBBBBB's history opens for it alone, closing it leaves the pin and isolation as they were.
+     */
+    private fun TestScope.shouldReplayAloneKeepingPins(request: MapOptions, answerLive: Boolean?) {
+        offering()
+        fly("BBBBBB")
+        val vm = viewModel()
+        vm.init()
+        vm.onSidebarAircraftLongClicked("AAAAAA")
+        vm.toggleIsolate()
+        vm.current.toggles.isolate shouldBe true
+
+        mapRequests.publish(request)
+        answerLive?.let { answer("BBBBBB", live = it) }
+
+        vm.historyView.value.shouldNotBeNull()
+        sources.single().hexes shouldBe listOf("BBBBBB")
+
+        vm.closeHistory()
+
+        vm.current.pinned shouldBe listOf("AAAAAA")
+        vm.current.selection shouldBe Selected.Aircraft("BBBBBB")
+        vm.current.toggles.isolate shouldBe true
+    }
+
+    @Test
+    fun `an aircraft to replay while others are pinned and isolated replays alone and keeps them`() = historyTest {
+        shouldReplayAloneKeepingPins(
+            MapOptions.focus("BBBBBB").copy(follow = true, replayAt = passedAt),
+            answerLive = false,
+        )
+    }
+
+    @Test
+    fun `a window while others are pinned and isolated replays alone and keeps them`() = historyTest {
+        shouldReplayAloneKeepingPins(
+            MapOptions.focus("BBBBBB").copy(follow = true, replayWindow = earlierWindow),
+            answerLive = null,
+        )
+    }
+
     @Test
     fun `a window whose history fails to load says so`() = historyTest {
         offering()

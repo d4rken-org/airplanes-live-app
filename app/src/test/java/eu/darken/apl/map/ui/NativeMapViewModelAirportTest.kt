@@ -515,7 +515,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
     }
 
     @Test
-    fun `an airport replaces the selection, the pins and isolating them`() = runTest {
+    fun `an airport replaces the selection, keeps the pins and ends isolating them`() = runTest {
         val viewModel = shownViewModel()
         mapRequests.publish(MapOptions.focus(listOf("AAAAAA", "BBBBBB")))
         viewModel.onAircraftTapped("CCCCCC")
@@ -526,10 +526,71 @@ class NativeMapViewModelAirportTest : BaseTest() {
         verifyOrder {
             provider.pin(listOf("AAAAAA", "BBBBBB"))
             provider.select("CCCCCC")
-            provider.pin(emptyList())
             provider.select(null)
         }
+        pinCalls() shouldBe listOf(listOf("AAAAAA", "BBBBBB"))
+        viewModel.state.value.shouldNotBeNull().pinned shouldBe listOf("AAAAAA", "BBBBBB")
+        viewModel.state.value.shouldNotBeNull().toggles.isolate shouldBe false
         lastFilter().isolated shouldBe null
+        viewModel.selection.shouldBeInstanceOf<Selected.Airport>().target shouldBe frankfurt
+    }
+
+    /** With AAAAAA pinned by a long-press and isolated, [request] keeps the pin and ends isolation. */
+    private fun TestScope.shouldKeepPinAndEndIsolation(request: MapOptions): NativeMapViewModel {
+        val viewModel = shownViewModel()
+        viewModel.onSidebarAircraftLongClicked("AAAAAA")
+        viewModel.toggleIsolate()
+        lastFilter().isolated shouldBe setOf("AAAAAA")
+
+        mapRequests.publish(request)
+
+        viewModel.state.value.shouldNotBeNull().pinned shouldBe listOf("AAAAAA")
+        viewModel.state.value.shouldNotBeNull().toggles.isolate shouldBe false
+        pinCalls() shouldBe listOf(listOf("AAAAAA"))
+        lastFilter().isolated shouldBe null
+        return viewModel
+    }
+
+    @Test
+    fun `an airport keeps long-pressed pins and ends isolating them`() = runTest {
+        val viewModel = shouldKeepPinAndEndIsolation(showAirport(frankfurt))
+
+        viewModel.selection.shouldBeInstanceOf<Selected.Airport>().target shouldBe frankfurt
+    }
+
+    @Test
+    fun `a place without an airport keeps long-pressed pins and ends isolating them`() = runTest {
+        val viewModel = shouldKeepPinAndEndIsolation(MapOptions(camera = MapOptions.Camera(lat = 50.0, lon = 8.0, zoom = 9.0)))
+
+        viewModel.selection.shouldBeNull()
+    }
+
+    @Test
+    fun `an airport that also names aircraft to pin neither pins nor fits them`() = runTest {
+        every { aircraftRepo.cache } returns MutableStateFlow(
+            listOf("BBBBBB" to (50.0 to 8.0), "CCCCCC" to (52.0 to 9.0)).associate { (hex, at) ->
+                hex to FakeAircraft(
+                    hex = hex,
+                    location = mockk<Location> {
+                        every { latitude } returns at.first
+                        every { longitude } returns at.second
+                    },
+                )
+            }
+        )
+        val viewModel = shownViewModel()
+        val events = mutableListOf<NativeMapEvents>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.events.toList(events) }
+        viewModel.onSidebarAircraftLongClicked("AAAAAA")
+        val request = showAirport(frankfurt).copy(filter = MapOptions.Filter(filtered = setOf("BBBBBB", "CCCCCC")))
+
+        mapRequests.publish(request)
+
+        viewModel.state.value.shouldNotBeNull().pinned shouldBe listOf("AAAAAA")
+        pinCalls() shouldBe listOf(listOf("AAAAAA"))
+        events.filterIsInstance<NativeMapEvents.FitBounds>() shouldBe emptyList()
+        events.filterIsInstance<NativeMapEvents.MoveCamera>().map { it.camera } shouldBe listOf(request.camera)
+        events.filterIsInstance<NativeMapEvents.PinnedTruncated>() shouldBe emptyList()
         viewModel.selection.shouldBeInstanceOf<Selected.Airport>().target shouldBe frankfurt
     }
 

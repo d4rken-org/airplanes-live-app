@@ -2,6 +2,7 @@ package eu.darken.apl.map.ui
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -120,6 +121,7 @@ import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.ui.update.UpdateRequiredCard
 import eu.darken.apl.main.ui.update.rememberUpdateRequiredNotice
 import eu.darken.apl.map.core.MapAircraftDetails
+import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.NativeMapStyle
 import eu.darken.apl.map.core.overlay.OverlaySpec
 import eu.darken.apl.map.core.overlay.WIND_LEVEL_SURFACE
@@ -378,14 +380,7 @@ fun NativeMapScreenHost(
                     }
 
                     is NativeMapEvents.PinnedTruncated -> scope.launch {
-                        snackbarHostState.showSnackbar(
-                            context.resources.getQuantityString(
-                                R.plurals.map_pinned_truncated,
-                                event.requested,
-                                event.shown,
-                                event.requested,
-                            )
-                        )
+                        snackbarHostState.showSnackbar(pinnedTruncatedText(context.resources, event))
                     }
 
                     is NativeMapEvents.ShareAircraft -> {
@@ -1533,6 +1528,15 @@ internal fun mapCreditTop(
         else -> 16.dp
     }
 }
+
+internal fun pinnedTruncatedText(resources: Resources, event: NativeMapEvents.PinnedTruncated): String =
+    resources.getQuantityString(
+        R.plurals.map_pinned_request_limit,
+        event.requested,
+        event.pinned,
+        event.requested,
+        MapAircraftProvider.MAX_PINNED,
+    )
 
 /**
  * How far snackbars rise above their place at the bottom: above the resting sheet, clear of the floating actions or

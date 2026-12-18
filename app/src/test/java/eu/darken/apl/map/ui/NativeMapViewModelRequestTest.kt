@@ -217,7 +217,7 @@ class NativeMapViewModelRequestTest : BaseTest() {
     }
 
     @Test
-    fun `a request replaces what an earlier one pinned`() = runTest {
+    fun `a request for one aircraft keeps what an earlier one pinned`() = runTest {
         createViewModel().init()
         mapRequests.publish(MapOptions.focus(listOf("AAAAAA", "BBBBBB")))
 
@@ -225,9 +225,9 @@ class NativeMapViewModelRequestTest : BaseTest() {
 
         verifyOrder {
             provider.pin(listOf("AAAAAA", "BBBBBB"))
-            provider.pin(emptyList())
             provider.select("CCCCCC")
         }
+        verify(exactly = 1) { provider.pin(any()) }
     }
 
     @Test
@@ -421,17 +421,20 @@ class NativeMapViewModelRequestTest : BaseTest() {
     private val NativeMapViewModel.following: Boolean
         get() = state.value.shouldNotBeNull().toggles.follow
 
-    private fun cachedAt(hex: String, lat: Double, lon: Double) {
+    private fun cachedAt(hex: String, lat: Double, lon: Double) = cached(hex to (lat to lon))
+
+    /** Each hex at its (latitude, longitude). */
+    private fun cached(vararg positions: Pair<String, Pair<Double, Double>>) {
         every { aircraftRepo.cache } returns MutableStateFlow(
-            mapOf(
+            positions.associate { (hex, at) ->
                 hex to FakeAircraft(
                     hex = hex,
                     location = mockk<Location> {
-                        every { latitude } returns lat
-                        every { longitude } returns lon
+                        every { latitude } returns at.first
+                        every { longitude } returns at.second
                     },
                 )
-            )
+            }
         )
     }
 
@@ -961,5 +964,215 @@ class NativeMapViewModelRequestTest : BaseTest() {
             NavEvent.GoTo(DestinationAircraftFlights(hex = "CCCCCC", label = "DLH4AB")),
             NavEvent.GoTo(DestinationAircraftFlights(hex = "CCCCCC", label = null)),
         )
+    }
+
+    // Requests and the pins
+
+    private val NativeMapViewModel.current: NativeMapViewModel.State
+        get() = state.value.shouldNotBeNull()
+
+    private fun pinCalls(): List<List<String>> {
+        val pins = mutableListOf<List<String>>()
+        verify(atLeast = 0) { provider.pin(capture(pins)) }
+        return pins
+    }
+
+    /** Running, with [pins] pinned by long-presses. */
+    private fun TestScope.pinnedViewModel(pins: List<String>): NativeMapViewModel = followableViewModel().also { vm ->
+        vm.init()
+        pins.forEach { vm.onSidebarAircraftLongClicked(it) }
+        vm.current.pinned shouldBe pins
+    }
+
+    /** [count] distinct hexes from 000000 up. */
+    private fun hexes(count: Int) = (0 until count).map { "%06X".format(it) }
+
+    private fun List<NativeMapEvents>.truncations() = filterIsInstance<NativeMapEvents.PinnedTruncated>()
+
+    private fun List<NativeMapEvents>.fits() = filterIsInstance<NativeMapEvents.FitBounds>()
+
+    /** With AAAAAA pinned and isolated, [request] for BBBBBB. */
+    private fun TestScope.shouldKeepPinAndIsolation(request: MapOptions) {
+        val viewModel = pinnedViewModel(listOf("AAAAAA"))
+        viewModel.toggleIsolate()
+        viewModel.current.toggles.isolate shouldBe true
+
+        mapRequests.publish(request)
+
+        viewModel.current.pinned shouldBe listOf("AAAAAA")
+        viewModel.current.toggles.isolate shouldBe true
+        viewModel.current.selection shouldBe NativeMapViewModel.Selected.Aircraft("BBBBBB")
+        pinCalls() shouldBe listOf(listOf("AAAAAA"))
+        lastFilter().isolated shouldBe setOf("AAAAAA", "BBBBBB")
+    }
+
+    @Test
+    fun `an aircraft asked for keeps the pins and isolation and is selected, not pinned`() = followTest {
+        shouldKeepPinAndIsolation(MapOptions.focus("BBBBBB"))
+    }
+
+    @Test
+    fun `an aircraft to follow keeps the pins and isolation and is selected, not pinned`() = followTest {
+        shouldKeepPinAndIsolation(MapOptions.focus("BBBBBB").copy(follow = true))
+    }
+
+    @Test
+    fun `an aircraft to replay where it passed keeps the pins and isolation and is selected, not pinned`() = followTest {
+        shouldKeepPinAndIsolation(MapOptions.focus("BBBBBB").copy(follow = true, replayAt = passedAt))
+    }
+
+    @Test
+    fun `an aircraft's window without history tracks keeps the pins and isolation and is selected, not pinned`() = followTest {
+        access.value shouldBe null
+        shouldKeepPinAndIsolation(MapOptions.focus("BBBBBB").copy(follow = true, replayWindow = earlierWindow))
+    }
+
+    @Test
+    fun `an aircraft asked for that is pinned already stays pinned once and is selected`() = followTest {
+        val viewModel = pinnedViewModel(listOf("AAAAAA"))
+
+        mapRequests.publish(MapOptions.focus("AAAAAA"))
+
+        viewModel.current.pinned shouldBe listOf("AAAAAA")
+        viewModel.current.selection shouldBe NativeMapViewModel.Selected.Aircraft("AAAAAA")
+        pinCalls() shouldBe listOf(listOf("AAAAAA"))
+    }
+
+    @Test
+    fun `several aircraft asked for join the pins after them and are isolated`() = followTest {
+        val viewModel = pinnedViewModel(listOf("AAAAAA"))
+        val events = eventsOf(viewModel)
+
+        mapRequests.publish(MapOptions.focus(listOf("BBBBBB", "CCCCCC")))
+
+        viewModel.current.pinned shouldBe listOf("AAAAAA", "BBBBBB", "CCCCCC")
+        viewModel.current.toggles.isolate shouldBe true
+        lastFilter().isolated shouldBe setOf("AAAAAA", "BBBBBB", "CCCCCC")
+
+        mapRequests.publish(MapOptions.focus(listOf("bbbbbb", "CCCCCC")))
+
+        viewModel.current.pinned shouldBe listOf("AAAAAA", "BBBBBB", "CCCCCC")
+        pinCalls() shouldBe listOf(listOf("AAAAAA"), listOf("AAAAAA", "BBBBBB", "CCCCCC"))
+        events.truncations().shouldBeEmpty()
+    }
+
+    @Test
+    fun `several aircraft asked for without isolation end it and are pinned`() = followTest {
+        val viewModel = pinnedViewModel(listOf("AAAAAA"))
+        viewModel.toggleIsolate()
+        viewModel.current.toggles.isolate shouldBe true
+
+        mapRequests.publish(
+            MapOptions(filter = MapOptions.Filter(filtered = setOf("BBBBBB", "CCCCCC"), noIsolation = true))
+        )
+
+        viewModel.current.pinned shouldBe listOf("AAAAAA", "BBBBBB", "CCCCCC")
+        viewModel.current.toggles.isolate shouldBe false
+        lastFilter().isolated shouldBe null
+    }
+
+    @Test
+    fun `aircraft asked for beyond the pin limit are left out, the pins stay`() = followTest {
+        cached("B00001" to (50.0 to 8.0), "B00002" to (52.0 to 9.0), "B00003" to (54.0 to 10.0))
+        val before = hexes(MapAircraftProvider.MAX_PINNED - 1)
+        val viewModel = pinnedViewModel(before)
+        val events = eventsOf(viewModel)
+
+        mapRequests.publish(MapOptions.focus(listOf("B00001", "B00002", "B00003")))
+
+        viewModel.current.pinned shouldBe before + "B00001"
+        viewModel.current.toggles.isolate shouldBe true
+        events.truncations() shouldBe listOf(NativeMapEvents.PinnedTruncated(requested = 3, pinned = 1))
+        // The one aircraft pinned for the request, none of the pins from before
+        events.cameras() shouldBe listOf(MapOptions.Camera(lat = 50.0, lon = 8.0, zoom = 9.0))
+        events.fits().shouldBeEmpty()
+    }
+
+    @Test
+    fun `aircraft asked for with the pins full change neither the pins, isolation nor the camera`() = followTest {
+        cached("B00001" to (50.0 to 8.0), "B00002" to (52.0 to 9.0))
+        val before = hexes(MapAircraftProvider.MAX_PINNED)
+        val viewModel = pinnedViewModel(before)
+        val events = eventsOf(viewModel)
+        viewModel.current.toggles.isolate shouldBe false
+
+        mapRequests.publish(MapOptions.focus(listOf("B00001", "B00002")))
+
+        viewModel.current.pinned shouldBe before
+        viewModel.current.toggles.isolate shouldBe false
+        pinCalls().size shouldBe MapAircraftProvider.MAX_PINNED
+        events.truncations() shouldBe listOf(NativeMapEvents.PinnedTruncated(requested = 2, pinned = 0))
+        events.cameras().shouldBeEmpty()
+        events.fits().shouldBeEmpty()
+    }
+
+    @Test
+    fun `an aircraft asked for that is pinned already counts for the request at the pin limit`() = followTest {
+        cached(
+            "000000" to (10.0 to -20.0),
+            "AAAAAA" to (40.0 to 5.0),
+            "BBBBBB" to (50.0 to 8.0),
+            "CCCCCC" to (60.0 to 20.0),
+        )
+        val before = hexes(MapAircraftProvider.MAX_PINNED - 2) + "AAAAAA"
+        val viewModel = pinnedViewModel(before)
+        val events = eventsOf(viewModel)
+
+        mapRequests.publish(MapOptions.focus(listOf("BBBBBB", "CCCCCC", "AAAAAA")))
+
+        viewModel.current.pinned shouldBe before + "BBBBBB"
+        events.truncations() shouldBe listOf(NativeMapEvents.PinnedTruncated(requested = 3, pinned = 2))
+        events.fits() shouldBe listOf(NativeMapEvents.FitBounds(south = 40.0, west = 5.0, north = 50.0, east = 8.0))
+        events.cameras().shouldBeEmpty()
+    }
+
+    @Test
+    fun `more aircraft asked for than can be pinned pin the first ones`() = followTest {
+        val requested = hexes(MapAircraftProvider.MAX_PINNED + 1)
+        val viewModel = pinnedViewModel(emptyList())
+        val events = eventsOf(viewModel)
+
+        mapRequests.publish(MapOptions.focus(requested))
+
+        viewModel.current.pinned shouldBe requested.take(MapAircraftProvider.MAX_PINNED)
+        events.truncations() shouldBe listOf(
+            NativeMapEvents.PinnedTruncated(requested = MapAircraftProvider.MAX_PINNED + 1, pinned = MapAircraftProvider.MAX_PINNED)
+        )
+    }
+
+    @Test
+    fun `several aircraft asked for are fitted without the pins from before`() = followTest {
+        cached("AAAAAA" to (10.0 to -20.0), "BBBBBB" to (50.0 to 8.0), "CCCCCC" to (52.0 to 9.0))
+        val viewModel = pinnedViewModel(listOf("AAAAAA"))
+        val events = eventsOf(viewModel)
+
+        mapRequests.publish(MapOptions.focus(listOf("BBBBBB", "CCCCCC")))
+
+        events.fits() shouldBe listOf(NativeMapEvents.FitBounds(south = 50.0, west = 8.0, north = 52.0, east = 9.0))
+        events.cameras().shouldBeEmpty()
+    }
+
+    @Test
+    fun `several aircraft asked for that are pinned already are still fitted`() = followTest {
+        cached("BBBBBB" to (50.0 to 8.0), "CCCCCC" to (52.0 to 9.0))
+        val viewModel = pinnedViewModel(listOf("BBBBBB", "CCCCCC"))
+        val events = eventsOf(viewModel)
+
+        mapRequests.publish(MapOptions.focus(listOf("BBBBBB", "CCCCCC")))
+
+        pinCalls() shouldBe listOf(listOf("BBBBBB"), listOf("BBBBBB", "CCCCCC"))
+        events.fits() shouldBe listOf(NativeMapEvents.FitBounds(south = 50.0, west = 8.0, north = 52.0, east = 9.0))
+    }
+
+    @Test
+    fun `an aircraft asked for while others are pinned moves the camera to it alone`() = followTest {
+        cached("AAAAAA" to (10.0 to -20.0), "BBBBBB" to (50.0 to 8.0))
+        val viewModel = pinnedViewModel(listOf("AAAAAA"))
+        val events = eventsOf(viewModel)
+
+        mapRequests.publish(MapOptions.focus("BBBBBB"))
+
+        events.cameras() shouldBe listOf(MapOptions.Camera(lat = 50.0, lon = 8.0, zoom = 9.0))
+        events.fits().shouldBeEmpty()
     }
 }

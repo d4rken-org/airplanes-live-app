@@ -930,12 +930,6 @@
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
     <string name="map_history_time_in_zone_x">%1$s %2$s</string>
-    <plurals name="map_pinned_truncated">
-        <item quantity="one">Показаны первые %1$d из %2$d воздушного судна</item>
-        <item quantity="few">Показаны первые %1$d из %2$d воздушных судов</item>
-        <item quantity="many">Показаны первые %1$d из %2$d воздушных судов</item>
-        <item quantity="other">Показаны первые %1$d из %2$d воздушных судов</item>
-    </plurals>
     <string name="map_open_website_action">Открыть на airplanes.live</string>
     <string name="map_legend_title">Легенда карты</string>
     <string name="map_legend_summary">Что означают цвета и символы</string>
