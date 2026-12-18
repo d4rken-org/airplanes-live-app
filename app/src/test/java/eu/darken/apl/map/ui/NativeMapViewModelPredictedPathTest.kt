@@ -18,7 +18,6 @@ import eu.darken.apl.common.flight.PredictedPathResult
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.AircraftHex
-import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapLabelFields
 import eu.darken.apl.map.core.MapPlane
@@ -35,7 +34,6 @@ import eu.darken.apl.server.api.PredictedPathDto
 import eu.darken.apl.server.api.PredictedPathResponse
 import eu.darken.apl.server.api.RouteLookupRequest
 import eu.darken.apl.server.api.ServerEndpoint
-import eu.darken.apl.server.api.TrailPoint
 import eu.darken.apl.server.compat.AppCompatibility
 import eu.darken.apl.server.compat.CompatState
 import eu.darken.apl.server.session.SessionManager
@@ -469,7 +467,7 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
         every { enabledOverlays } returns setting(emptySet())
     }
 
-    private fun TestScope.createViewModel(access: AccessState?): NativeMapViewModel {
+    private fun TestScope.createViewModel(access: AccessState?, history: HistoryTracksFixture? = null): NativeMapViewModel {
         accessState.value = access
         val accessRepo = mockk<AccessRepo>(relaxed = true) {
             every { state } returns accessState
@@ -493,7 +491,7 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
             locationManager2 = mockk(relaxed = true),
             provider = provider,
             accessRepo = accessRepo,
-            serverClock = ServerClock(clock),
+            serverClock = history?.serverClock ?: ServerClock(clock),
             mapRequests = MapRequests(),
             locationWatchCreator = mockk(relaxed = true),
             airportRepo = mockk(relaxed = true),
@@ -511,7 +509,7 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
             serverEndpoint = mockk(relaxed = true),
             airportFlightsRepo = mockk<AirportFlightsRepo> { every { pass } returns MutableStateFlow(null) },
             monotonicClock = clock,
-            aircraftSources = mockk(relaxed = true),
+            aircraftSources = history?.aircraftSources ?: mockk(relaxed = true),
             watchAreaSources = mockk(relaxed = true),
             requestCoordinator = mockk(relaxed = true),
             serverStatusTracker = mockk<ServerStatusTracker> {
@@ -604,8 +602,8 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
 
     private fun offering(history: Boolean = false) = mockk<AccessState>(relaxed = true) {
         every { offersPredictedPath } returns true
-        every { hasAircraftHistory } returns history
-        every { offersAircraftHistory } returns history
+        every { hasHistoryTracks } returns history
+        every { offersHistoryTracks } returns history
     }
 
     private fun foundTo(destination: String) = PredictedPathResponse(
@@ -714,13 +712,10 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
         coEvery { endpoint.predictedPath(any(), requestA) } returns foundTo("BBBB")
         val zone = ZoneId.systemDefault()
         val noon = LocalDate.of(2026, 10, 1).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
-        coEvery { provider.loadHistory(HEX) } returns AircraftHistoryTracks.Track(
-            points = listOf(0L, 60_000, 120_000).map { TrailPoint(48.0, 8.0, 35_000.0, noon + it) },
-            maxGapMs = 300_000,
-            from = noon - 3_600_000,
-            until = noon + 3_600_000,
-        )
-        val viewModel = createViewModel(access = offering(history = true))
+        val accessRepo = mockk<AccessRepo>(relaxed = true) { every { state } returns accessState }
+        val history = HistoryTracksFixture(accessRepo, now = noon + 3_600_000)
+        history.server.fly(HEX, noon, latitude = 48.0)
+        val viewModel = createViewModel(access = offering(history = true), history = history)
         val lines = linesOf(viewModel)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.historyView.collect {} }
         viewModel.onAircraftTapped(HEX)

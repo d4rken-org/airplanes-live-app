@@ -89,7 +89,9 @@ class AircraftSourceOpeningTest : BaseTest() {
     private fun TestScope.session(source: AircraftSource, cursor: Long): Pair<MapFrames, MapFrames.Replay> {
         val frames = MapFrames(mockk(relaxed = true), clock, TestDispatcherProvider(UnconfinedTestDispatcher(testScheduler)))
         val window = source.window
-        val replay = frames.publish(source.zone, window.from, window.until, cursor, source.snapshot(source.highlight))
+        val replay = frames.publish(
+            source.zone, window.from, window.until, cursor, source.snapshot(source.highlight), source = StaticReplaySource(),
+        )
         backgroundScope.launch { source.run(frames, replay) }
         runCurrent()
         return frames to replay
@@ -446,7 +448,7 @@ class AircraftSourceOpeningTest : BaseTest() {
     fun `an older day of an aircraft with more than 20,000 newer positions keeps all of its positions`() = runTest {
         val old = TODAY - 2 * DAY + 5 * HOUR
         val oldPoints = points(old, old + 29 * MINUTE, MINUTE)
-        // A position a second for 6 hours today: more than a single answer keeps
+        // A position a second for 6 hours today: 21,600 positions, more than `AircraftHistoryTracks.MAX_POINTS`
         val newer = points(TODAY + 2 * HOUR, TODAY + 8 * HOUR - 1_000, 1_000)
         tracks["aaaaaa"] = oldPoints + newer
         serveTracks()

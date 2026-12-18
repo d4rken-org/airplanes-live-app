@@ -10,6 +10,7 @@ import eu.darken.apl.map.core.ReplayClock
 import eu.darken.apl.map.core.ReplayDay
 import eu.darken.apl.map.core.ReplayLoad
 import eu.darken.apl.map.core.ReplaySnapshot
+import eu.darken.apl.map.core.StaticReplaySource
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.api.TrailPoint
 import io.kotest.matchers.shouldBe
@@ -185,7 +186,7 @@ class ReplayPlanesTest : BaseTest() {
             override fun elapsed(): Long = testScheduler.currentTime
         })
         val mapFrames = MapFrames(mockk(relaxed = true), clock, TestDispatcherProvider(StandardTestDispatcher(testScheduler)))
-        val replay = mapFrames.publish(utc, from, until, cursor = base, snapshot = snapshot)
+        val replay = mapFrames.publish(utc, from, until, cursor = base, snapshot = snapshot, source = StaticReplaySource())
         mapFrames.setPlaying(replay, true)
         val pacing = ReplayPlanes()
         val sent = mutableListOf<List<MapPlane>>()

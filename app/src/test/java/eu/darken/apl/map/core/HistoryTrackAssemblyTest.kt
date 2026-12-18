@@ -84,8 +84,8 @@ class HistoryTrackAssemblyTest : BaseTest() {
         coverage: (Long) -> String = { FULL },
     ): List<AircraftHourChunk> = (ReplayLoad.hourOf(from) until until step HOUR).map { serverChunk(it, all, runs, coverage(it)) }
 
-    /** The single answer for the whole window, as `/history/aircraft` gives it. */
-    private fun legacy(
+    /** The whole window's track in one piece, what the joined hours have to lay out alike. */
+    private fun wholeWindow(
         all: List<TrailPoint>,
         from: Long,
         until: Long,
@@ -130,7 +130,7 @@ class HistoryTrackAssemblyTest : BaseTest() {
     )
 
     @Test
-    fun `joined hours reproduce the single answer, with a positionless hour and a run across midnight`() {
+    fun `joined hours reproduce the whole-window track, with a positionless hour and a run across midnight`() {
         val from = NIGHT
         val until = NIGHT + 4 * HOUR
         val points = listOf(point(NIGHT + 5 * MINUTE)) +
@@ -148,7 +148,7 @@ class HistoryTrackAssemblyTest : BaseTest() {
 
         assembled.segments shouldHaveSize 1
         assembled.runs shouldBe runs
-        val single = legacy(points, from, until, runs, chunks.map { it.status })
+        val single = wholeWindow(points, from, until, runs, chunks.map { it.status })
         shouldLayOutAlike(assembled, single, ZoneOffset.UTC)
         shouldLayOutAlike(assembled, single, BERLIN)
 
@@ -387,19 +387,19 @@ class HistoryTrackAssemblyTest : BaseTest() {
     }
 
     @Test
-    fun `a 23 hour local day lays out like the single answer`() {
+    fun `a 23 hour local day lays out like the whole-window track`() {
         val date = LocalDate.of(2026, 3, 29)
         localDay(date, BERLIN, expectedHours = 23)
     }
 
     @Test
-    fun `a 25 hour local day lays out like the single answer`() {
+    fun `a 25 hour local day lays out like the whole-window track`() {
         val date = LocalDate.of(2026, 10, 25)
         localDay(date, BERLIN, expectedHours = 25)
     }
 
     @Test
-    fun `a local day starting mid-hour lays out like the single answer`() {
+    fun `a local day starting mid-hour lays out like the whole-window track`() {
         val date = LocalDate.of(2026, 11, 15)
         val kolkata = ZoneId.of("Asia/Kolkata")
         localDay(date, kolkata, expectedHours = 24)
@@ -417,7 +417,7 @@ class HistoryTrackAssemblyTest : BaseTest() {
 
         val track = assemble(from, until, chunks)
 
-        shouldLayOutAlike(track, legacy(points, from, until, runs, chunks.map { it.status }), zone)
+        shouldLayOutAlike(track, wholeWindow(points, from, until, runs, chunks.map { it.status }), zone)
         val timeline = HistoryTimeline(track, zone)
         timeline.days shouldBe listOf(date)
         val day = timeline.day(date)
@@ -435,30 +435,17 @@ class HistoryTrackAssemblyTest : BaseTest() {
     fun `joined hours over the point cap keep the newest points and note where the omitted ones end`() {
         val from = BASE
         val until = BASE + 7 * HOUR
-        // A point a second for 7 hours: 25,200 points, over the legacy single answer's cap
+        // A point a second for 7 hours: 25,200 points, over the point cap
         val all = every(from, until - 1_000, stepMs = 1_000)
         val chunks = serverChunks(from, until, all)
 
         val assembled = assemble(from, until, chunks, maxPoints = AircraftHistoryTracks.MAX_POINTS)
-        val single = AircraftHistoryTracks().prepare(
-            eu.darken.apl.server.api.HistoryAircraftResponse(
-                serverTime = until,
-                aircraftId = HEX.lowercase(),
-                from = from,
-                until = until,
-                maxGapMs = GAP,
-                points = serverPoints(all, from, until),
-                usage = eu.darken.apl.server.api.UsageUpdate(
-                    "principal", "VIEWING", 0L, eu.darken.apl.server.api.Allowance(used = 0, remaining = 1),
-                ),
-            )
-        )
-        single.omittedUntil shouldBe from + (all.size - AircraftHistoryTracks.MAX_POINTS) * 1_000L
 
         withClue("assembled points ${assembled.points.size}") {
             (assembled.points.size <= AircraftHistoryTracks.MAX_POINTS) shouldBe true
         }
-        assembled.omittedUntil shouldBe single.omittedUntil
+        // Where the newest MAX_POINTS of the ascending points start
+        assembled.omittedUntil shouldBe from + (all.size - AircraftHistoryTracks.MAX_POINTS) * 1_000L
         HistoryTimeline(assembled, ZoneOffset.UTC).day(LocalDate.of(2026, 11, 14)).spans
             .any { it.kind == HistoryTimeline.SpanKind.OMITTED } shouldBe true
     }

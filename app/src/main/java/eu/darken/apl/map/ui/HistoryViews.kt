@@ -260,7 +260,7 @@ internal class HistoryViews(
          * Whether a session over [source] offers Whole day: an area replay, or several aircraft. Fixed for the session,
          * whatever has loaded or is highlighted.
          */
-        internal fun wholeDayOffered(source: ReplaySource?): Boolean =
+        internal fun wholeDayOffered(source: ReplaySource): Boolean =
             source is WatchAreaSource || ((source as? AircraftSource)?.hexes?.size ?: 0) > 1
 
         private fun inDay(hour: Long, day: ReplayDay) = hour + ReplayLoad.HOUR_MS > day.start && hour < day.end

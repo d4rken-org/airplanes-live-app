@@ -286,8 +286,6 @@ class WatchDetailsViewModelReplayAllTest {
     private fun accessState(lists: Boolean, hasArea: Boolean, offersArea: Boolean) = mockk<AccessState> {
         every { offersWatchHourAircraft } returns lists
         every { maxLocationWatchRadiusKm } returns 25
-        every { hasAircraftHistory } returns false
-        every { offersAircraftHistory } returns false
         every { hasHistoryTracks } returns false
         every { offersHistoryTracks } returns false
         every { hasHistoryAreaTracks } returns hasArea

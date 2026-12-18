@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlin.math.cos
@@ -196,7 +195,6 @@ class MapAircraftProvider @Inject constructor(
     private val lock = Any()
     private val traffic = MapTraffic()
     private val trail = SelectedTrail()
-    private val history = AircraftHistoryTracks()
     private val recentTracks = RecentTracks()
     private var latest: MapSnapshot? = null
     private var latestShownCount = 0
@@ -231,24 +229,6 @@ class MapAircraftProvider @Inject constructor(
 
     fun setFilter(value: Filter) {
         filter.value = value
-    }
-
-    /** Loads [hex]'s history since [historyRetentionStart]. Null while an earlier load is still out, a failed one throws. */
-    suspend fun loadHistory(hex: AircraftHex): AircraftHistoryTracks.Track? {
-        val key = hex.uppercase()
-        val request = synchronized(lock) { history.begin(key) } ?: return null
-        try {
-            val now = serverClock.now()
-            val from = Instant.ofEpochMilli(historyRetentionStart(now.toEpochMilli()))
-            val response = aircraftRepo.historyAircraft(key, from, now)
-            val track = history.prepare(response)
-            log(TAG) { "History of $key: ${response.points.size} points, ${track.points.size} kept" }
-            synchronized(lock) { history.complete(key, request) }
-            return track
-        } catch (e: Throwable) {
-            synchronized(lock) { history.fail(key, request) }
-            throw e
-        }
     }
 
     /**

@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Whether the server monitors the feeders, or the app still polls them itself. */
+/** Whether the server monitors the feeders. */
 @Singleton
 class FeederServerMode @Inject constructor(
     private val accessRepo: AccessRepo,

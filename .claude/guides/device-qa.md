@@ -77,7 +77,7 @@
 
 ## History replay
 
-- History replay depends on the access policy (`AccessState.offersAircraftHistory`), so a fresh install
+- History replay depends on the access policy (`AccessState.offersHistoryTracks`), so a fresh install
   usually can't open it.
 
 ## Text truncation

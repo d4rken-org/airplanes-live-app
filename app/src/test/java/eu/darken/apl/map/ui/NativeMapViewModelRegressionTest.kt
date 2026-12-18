@@ -207,13 +207,11 @@ class NativeMapViewModelRegressionTest : BaseTest() {
         unmockkStatic(SystemClock::class)
     }
 
-    /** The area replay, offered or [areaOffered] not; history tracks, aircraft history with [tracks] or without. */
+    /** The area replay, offered or [areaOffered] not; history tracks with [tracks] or without. */
     private fun offering(areaOffered: Boolean = true, tracks: Boolean = true) {
         access.value = mockk<AccessState>(relaxed = true) {
             every { hasHistoryAreaTracks } returns true
             every { offersHistoryAreaTracks } returns areaOffered
-            every { hasAircraftHistory } returns true
-            every { offersAircraftHistory } returns true
             every { hasHistoryTracks } returns tracks
             every { offersHistoryTracks } returns tracks
         }

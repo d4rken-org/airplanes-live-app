@@ -87,7 +87,7 @@ class WatchAreaSourceTest : BaseTest() {
             currentIdentity = currentIdentity,
         )
         val frames = MapFrames(mockk(relaxed = true), clock, TestDispatcherProvider(UnconfinedTestDispatcher(testScheduler)))
-        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, cursor, source.snapshot(null))
+        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, cursor, source.snapshot(null), source = StaticReplaySource())
         backgroundScope.launch { source.run(frames, replay) }
         runCurrent()
         return Triple(source, frames, replay)

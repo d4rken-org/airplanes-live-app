@@ -159,8 +159,6 @@ class HistoryViewsTest : BaseTest() {
         HistoryViews.wholeDayOffered(mockk<WatchAreaSource>()) shouldBe true
         HistoryViews.wholeDayOffered(aircraft("AAAAAA", "BBBBBB")) shouldBe true
         HistoryViews.wholeDayOffered(aircraft("AAAAAA")) shouldBe false
-        // The legacy single replay, handed everything
-        HistoryViews.wholeDayOffered(null) shouldBe false
     }
 
     @Test

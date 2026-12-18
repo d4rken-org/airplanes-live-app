@@ -85,7 +85,9 @@ class AircraftSourceRegressionTest : BaseTest() {
     private fun TestScope.session(source: AircraftSource, cursor: Long): Pair<MapFrames, MapFrames.Replay> {
         val frames = MapFrames(mockk(relaxed = true), clock, TestDispatcherProvider(UnconfinedTestDispatcher(testScheduler)))
         val window = source.window
-        val replay = frames.publish(source.zone, window.from, window.until, cursor, source.snapshot(source.highlight))
+        val replay = frames.publish(
+            source.zone, window.from, window.until, cursor, source.snapshot(source.highlight), source = StaticReplaySource(),
+        )
         backgroundScope.launch { source.run(frames, replay) }
         runCurrent()
         return frames to replay

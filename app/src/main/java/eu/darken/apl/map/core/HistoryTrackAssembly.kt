@@ -23,12 +23,11 @@ object HistoryTrackAssembly {
      *
      * By aircraft, consecutive loaded hours are one segment, bounded by the time they own: its edges reach a
      * loaded hour's edge, its neighbours beyond are never sightings, and [HistoryTimeline] breaks it at gaps over
-     * [maxGapMs] as it does a single answer. In an area a segment continues into the next hour's first segment when
+     * [maxGapMs]. In an area a segment continues into the next hour's first segment when
      * it ends at or past its hour's end and that one starts before its hour; it is bounded by its own first and
      * last point, within the hours it spans.
      *
-     * Like a single answer, it keeps the newest [maxPoints] points and notes where the dropped ones end; null keeps
-     * every point.
+     * It keeps the newest [maxPoints] points and notes where the dropped ones end; null keeps every point.
      */
     fun track(
         from: Long,
@@ -139,8 +138,7 @@ object HistoryTrackAssembly {
 
     /**
      * Each hour's runs, a run ending at its hour's last ms joined with the next hour's run of the same kind and
-     * value starting at that hour's first. Clipped into `[from, until)` and ordered by kind, start, value and end,
-     * as a single answer's.
+     * value starting at that hour's first. Clipped into `[from, until)` and ordered by kind, start, value and end.
      */
     private fun joinRuns(stretches: List<List<Owned>>, from: Long, until: Long): List<HistoryRunSpan> {
         val runs = mutableListOf<HistoryRunSpan>()

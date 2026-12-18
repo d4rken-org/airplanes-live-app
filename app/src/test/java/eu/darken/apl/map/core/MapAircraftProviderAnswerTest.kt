@@ -8,19 +8,14 @@ import eu.darken.apl.main.core.query.QuerySnapshot
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.api.AircraftPosition
 import eu.darken.apl.server.api.Allowance
-import eu.darken.apl.server.api.HistoryAircraftResponse
-import eu.darken.apl.server.api.HistoryRunSpan
 import eu.darken.apl.server.api.MapAircraft
 import eu.darken.apl.server.api.SelectedLastSeen
 import eu.darken.apl.server.api.TrailPoint
 import eu.darken.apl.server.api.UsageUpdate
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeSameInstanceAs
-import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Job
@@ -36,7 +31,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
-import java.io.IOException
 import java.time.Instant
 
 /** The provider's ticker, the clock and the answers all run on the test scheduler's virtual time. */
@@ -1287,48 +1281,6 @@ class MapAircraftProviderAnswerTest : BaseTest() {
 
         latest!!.selected?.hex shouldBe "3C65A3"
         latest!!.trafficHexes() shouldBe listOf("4CA123")
-    }
-
-    private fun history(points: List<TrailPoint>) = HistoryAircraftResponse(
-        serverTime = SERVER_TIME,
-        aircraftId = "3c65a3",
-        from = 0,
-        until = SERVER_TIME,
-        maxGapMs = 300_000,
-        points = points,
-        runs = listOf(HistoryRunSpan("callsign", "DLH453", 0, SERVER_TIME)),
-        registration = "D-AIZZ",
-        usage = UsageUpdate("principal", "VIEWING", 0, Allowance(1, 0, 0, 1)),
-    )
-
-    @Test
-    fun `a loaded history carries the answer's range and names, a failed one throws`() = runTest {
-        val provider = provider()
-        val at = SERVER_TIME - 600_000
-        coEvery { aircraftRepo.historyAircraft("3C65A3", any(), any()) } returns
-                history(listOf(TrailPoint(50.0, 9.0, null, at), TrailPoint(50.1, 9.1, null, at + 60_000)))
-        // Off the hour, so the request's start differs from exactly 7 days back
-        advanceTimeBy(37 * 60_000L + 12_345)
-        val now = serverClock.now()
-
-        val track = provider.loadHistory("3c65a3")!!
-        coVerify(exactly = 1) {
-            aircraftRepo.historyAircraft(
-                "3C65A3",
-                Instant.ofEpochMilli(MapAircraftProvider.historyRetentionStart(now.toEpochMilli())),
-                now,
-            )
-        }
-        track.until shouldBe SERVER_TIME
-        track.points.size shouldBe 2
-        track.registration shouldBe "D-AIZZ"
-        track.runs.single().value shouldBe "DLH453"
-
-        coEvery { aircraftRepo.historyAircraft(any(), any(), any()) } throws IOException("offline")
-        shouldThrow<IOException> { provider.loadHistory("3C65A3") }
-        // A failed load is no longer out, the next one goes ahead
-        coEvery { aircraftRepo.historyAircraft(any(), any(), any()) } returns history(emptyList())
-        provider.loadHistory("3C65A3")!!.points shouldBe emptyList()
     }
 
     @Test

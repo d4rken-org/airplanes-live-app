@@ -79,8 +79,8 @@ class MapFrames(
         snapshot: ReplaySnapshot,
         initial: State,
         val returnTo: ReturnTarget = ReturnTarget.Live,
-        /** Loads what the session shows while its frames are collected, null when it was handed everything. */
-        val source: ReplaySource? = null,
+        /** Loads what the session shows while its frames are collected. */
+        val source: ReplaySource,
     ) {
         val state = MutableStateFlow(initial)
 
@@ -99,11 +99,8 @@ class MapFrames(
             _wholeDay.value = on
         }
 
-        /**
-         * [wholeDay], or a replay of one aircraft (single, Full flight, one pin), which has no others to keep apart. A
-         * replay without a [source] was handed its aircraft by [open].
-         */
-        val drawsWholeDay: Boolean get() = drawsWholeDay(wholeDay.value, snapshot.value)
+        /** [wholeDay], or a replay of one aircraft (single, Full flight, one pin), which has no others to keep apart. */
+        val drawsWholeDay: Boolean get() = drawsWholeDay(wholeDay.value)
 
         private val _statsTrail = MutableStateFlow<StatsTrail?>(null)
 
@@ -117,9 +114,9 @@ class MapFrames(
             _statsTrail.value = trail
         }
 
-        /** [drawsWholeDay] with [wholeDay] and [snapshot] as given. */
-        fun drawsWholeDay(wholeDay: Boolean, snapshot: ReplaySnapshot): Boolean =
-            wholeDay || (source as? AircraftSource)?.hexes?.size == 1 || (source == null && snapshot.tracks.size <= 1)
+        /** [drawsWholeDay] with [wholeDay] as given. */
+        fun drawsWholeDay(wholeDay: Boolean): Boolean =
+            wholeDay || (source as? AircraftSource)?.hexes?.size == 1
 
         /** Every local day of the window, oldest first. */
         val days: List<LocalDate> = if (until <= from) {
@@ -214,9 +211,8 @@ class MapFrames(
     val opening: StateFlow<Boolean> = _opening
 
     private val producers = AtomicLong()
-    // Opening and closing come from different threads, numbering and publishing go together
+    // Opening and closing come from different threads
     private val lock = Any()
-    private var openings = 0L
     // Under lock: the session an opening's hold published last, see [backFromOpening]
     private var openedReplay: Replay? = null
     @Volatile private var resume = false
@@ -302,7 +298,6 @@ class MapFrames(
             }
 
             shown != null && shown === openedReplay -> {
-                openings++
                 swapHold(null, null)
                 OpeningBack.CLOSED
             }
@@ -313,69 +308,7 @@ class MapFrames(
 
     /** Ends the session shown behind a [hold], which keeps the map; releasing it then goes live. */
     fun closeBehindHold() = synchronized(lock) {
-        openings++
         show(null)
-    }
-
-    /** Drops a load of [open] that is still out, what is shown stays. */
-    fun dropOpening() = synchronized(lock) {
-        openings++
-    }
-
-    sealed interface Opening {
-        data class Opened(val replay: Replay) : Opening
-
-        /** Nothing was seen in the days the history keeps. */
-        data object Empty : Opening
-
-        /** A load for the aircraft was already out. */
-        data object Busy : Opening
-
-        /** Closed or opened again while loading, the answer was dropped, also a failed one. */
-        data object Superseded : Opening
-    }
-
-    /** Loads [hex]'s history and opens it at the start of its newest positions; [leave] goes back to [returnTo]. */
-    suspend fun open(hex: AircraftHex, zone: ZoneId, returnTo: ReturnTarget = ReturnTarget.Live): Opening {
-        val opening = synchronized(lock) { ++openings }
-        val track = try {
-            provider.loadHistory(hex)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (synchronized(lock) { openings != opening }) return Opening.Superseded
-            throw e
-        } ?: return Opening.Busy
-        // Thousands of points, laid out before taking the lock
-        val replay = build(hex, track, zone, returnTo)
-        return synchronized(lock) {
-            when {
-                openings != opening -> Opening.Superseded
-                replay == null -> Opening.Empty
-                else -> Opening.Opened(replay).also { show(replay) }
-            }
-        }
-    }
-
-    internal fun open(hex: AircraftHex, track: AircraftHistoryTracks.Track, zone: ZoneId): Replay? =
-        build(hex, track, zone)?.also { replay ->
-            synchronized(lock) {
-                openings++
-                show(replay)
-            }
-        }
-
-    private fun build(
-        hex: AircraftHex,
-        track: AircraftHistoryTracks.Track,
-        zone: ZoneId,
-        returnTo: ReturnTarget = ReturnTarget.Live,
-    ): Replay? {
-        val timeline = HistoryTimeline(track, zone)
-        val start = timeline.latestStart() ?: return null
-        val key = hex.uppercase()
-        val snapshot = ReplaySnapshot(mapOf(key to timeline), ReplayLoad.loaded(track.from, track.until), key, version = 0)
-        return Replay(zone, track.from, track.until, snapshot, State(day = timeline.localDate(start), cursor = start), returnTo)
     }
 
     /**
@@ -390,7 +323,7 @@ class MapFrames(
         cursor: Long,
         snapshot: ReplaySnapshot,
         returnTo: ReturnTarget = ReturnTarget.Live,
-        source: ReplaySource? = null,
+        source: ReplaySource,
         beforePublish: () -> Unit = {},
     ): Replay? = synchronized(lock) {
         if (this.hold !== hold) return@synchronized null
@@ -401,8 +334,8 @@ class MapFrames(
 
     /**
      * Shows a session at once, also before anything of it is loaded: the live frames stop right away.
-     * Paused at [cursor]; [leave] goes back to [returnTo]. Drops a load of [open] that is still out and ends a
-     * [hold]. [source] runs while the session's frames are collected and stops with them.
+     * Paused at [cursor]; [leave] goes back to [returnTo]. Ends a [hold]. [source] runs while the session's frames
+     * are collected and stops with them.
      */
     fun publish(
         zone: ZoneId,
@@ -411,11 +344,10 @@ class MapFrames(
         cursor: Long,
         snapshot: ReplaySnapshot = ReplaySnapshot(emptyMap(), ReplayLoad(from, until), highlight = null, version = 0),
         returnTo: ReturnTarget = ReturnTarget.Live,
-        source: ReplaySource? = null,
+        source: ReplaySource,
     ): Replay {
         val replay = Replay(zone, from, until, snapshot, State(day = localDate(cursor, zone), cursor = cursor), returnTo, source)
         synchronized(lock) {
-            openings++
             swapHold(null, replay)
         }
         return replay
@@ -430,16 +362,14 @@ class MapFrames(
         replay.state.update { if (it.landing != null && it.landing != key) it.copy(landing = null) else it }
     }
 
-    /** Also drops a load that is still out and ends a [hold]. */
+    /** Also ends a [hold]. */
     fun close() = synchronized(lock) {
-        openings++
         swapHold(null, null)
     }
 
     /** From [replay] to where it returns to, without the live map in between. Nothing while it is not shown. */
     fun leave(replay: Replay) = synchronized(lock) {
         if (_replay.value !== replay) return@synchronized
-        openings++
         show(
             when (val target = replay.returnTo) {
                 ReturnTarget.Live -> null
@@ -591,7 +521,7 @@ class MapFrames(
         val running = AtomicBoolean(true)
         // A child of the collection: leaving the session or the screen cancels its loads. Started before the first
         // frame, so what the source holds back until it runs again is not drawn
-        replay.source?.let { source -> launch(start = CoroutineStart.UNDISPATCHED) { source.run(this@MapFrames, replay) } }
+        launch(start = CoroutineStart.UNDISPATCHED) { replay.source.run(this@MapFrames, replay) }
         try {
             // Playback's own cursor steps keep the revision, only commands start this over
             replay.state.distinctUntilChangedBy { it.revision }.collectLatest { commanded ->

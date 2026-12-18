@@ -33,6 +33,7 @@ import eu.darken.apl.map.ui.NativeMapViewModel.Selected
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.server.access.replayPolicy
 import eu.darken.apl.server.api.HistoryHourStatus
 import eu.darken.apl.server.api.HistoryTrackAircraft
 import eu.darken.apl.server.api.HistoryTrackSegment
@@ -209,15 +210,13 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         unmockkStatic(SystemClock::class)
     }
 
-    /** The area replay, offered or [areaOffered] not; history tracks, aircraft history with [tracks] or without. */
-    private fun offering(areaOffered: Boolean = true, tracks: Boolean = true) {
+    /** The area replay, offered or [areaOffered] not, and history tracks. */
+    private fun offering(areaOffered: Boolean = true) {
         access.value = mockk<AccessState>(relaxed = true) {
             every { hasHistoryAreaTracks } returns true
             every { offersHistoryAreaTracks } returns areaOffered
-            every { hasAircraftHistory } returns true
-            every { offersAircraftHistory } returns true
-            every { hasHistoryTracks } returns tracks
-            every { offersHistoryTracks } returns tracks
+            every { hasHistoryTracks } returns true
+            every { offersHistoryTracks } returns true
         }
     }
 
@@ -899,39 +898,6 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
     }
 
     @Test
-    fun `without history tracks Full flight is one legacy request that returns to the area replay`() = historyTest {
-        offering(tracks = false)
-        coEvery { provider.loadHistory("AAAAAA") } returns AircraftHistoryTracks.Track(
-            points = listOf(TrailPoint(48.0, 8.0, 35_000.0, noonOf(earlierDay))) +
-                    (0..2).map { TrailPoint(52.1, 8.0, 35_000.0, flownAt + it * MINUTE) },
-            maxGapMs = 300_000,
-            from = now - 7 * 24 * HOUR,
-            until = now,
-        )
-        val vm = highlightedArea()
-        val events = eventsOf(vm)
-        val collections = liveCollections
-
-        vm.openFullFlight(camera)
-        runCurrent()
-
-        val flight = vm.historyView.value.shouldNotBeNull()
-        flight.airborneOnly shouldBe false
-        flight.hex shouldBe "AAAAAA"
-        flight.cursor shouldBe flownAt + MINUTE
-        sources.shouldBeEmpty()
-        coVerify(exactly = 1) { provider.loadHistory("AAAAAA") }
-
-        vm.historyBack()
-        runCurrent()
-
-        vm.shouldShowArea(cursor = flownAt + MINUTE)
-        events.lastCamera() shouldBe camera
-        liveCollections shouldBe collections
-        liveActive shouldBe 0
-    }
-
-    @Test
     fun `Back from the area replay itself goes to the live map`() = historyTest {
         offering()
         val vm = highlightedArea()
@@ -942,15 +908,6 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         liveActive shouldBe 1
         vm.current.selection shouldBe Selected.Aircraft("CCCCCC")
     }
-
-    /** AAAAAA's history as the legacy single request answers it, also seen on [earlierDay]. */
-    private fun legacyTrack() = AircraftHistoryTracks.Track(
-        points = listOf(TrailPoint(48.0, 8.0, 35_000.0, noonOf(earlierDay))) +
-                (0..2).map { TrailPoint(52.1, 8.0, 35_000.0, flownAt + it * MINUTE) },
-        maxGapMs = 300_000,
-        from = now - 7 * 24 * HOUR,
-        until = now,
-    )
 
     @Test
     fun `seeking the area while a Full flight loads, Back still returns to the area as it was left`() = historyTest {
@@ -1036,22 +993,6 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
     }
 
     @Test
-    fun `with only the area replay offered Full flight opens through the single legacy request`() = historyTest {
-        access.value = mockk<AccessState>(relaxed = true) {
-            every { hasHistoryAreaTracks } returns true
-            every { offersHistoryAreaTracks } returns true
-        }
-        coEvery { provider.loadHistory("AAAAAA") } returns legacyTrack()
-        val vm = highlightedArea()
-
-        vm.openFullFlight(camera)
-        runCurrent()
-
-        vm.historyView.value.shouldNotBeNull().airborneOnly shouldBe false
-        coVerify(exactly = 1) { provider.loadHistory("AAAAAA") }
-    }
-
-    @Test
     fun `a loaded area hour without coverage says not recorded for the highlighted aircraft`() = historyTest {
         offering()
         val unrecorded = picked - HOUR
@@ -1071,27 +1012,6 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         server.areaRequests.any { it.hour == unrecorded } shouldBe true
         vm.historyView.value.shouldNotBeNull().hex shouldBe "AAAAAA"
         vm.current.historyNote shouldBe NativeMapViewModel.HistoryNote.NOT_RECORDED
-    }
-
-    @Test
-    fun `Back after the legacy Full flight answered but before it shows stays in the area replay`() = historyTest {
-        offering(tracks = false)
-        lateinit var vm: NativeMapViewModel
-        val answered = CompletableDeferred<Unit>()
-        coEvery { provider.loadHistory("AAAAAA") } coAnswers {
-            answered.await()
-            // Back lands once the response is in, while the opening still lays it out
-            vm.historyBack()
-            legacyTrack()
-        }
-        vm = highlightedArea()
-
-        vm.openFullFlight(camera)
-        runCurrent()
-        answered.complete(Unit)
-        runCurrent()
-
-        vm.shouldShowArea(cursor = flownAt + MINUTE)
     }
 
     @Test
@@ -1124,8 +1044,6 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         access.value = mockk<AccessState>(relaxed = true) {
             every { hasHistoryAreaTracks } returns false
             every { offersHistoryAreaTracks } returns false
-            every { hasAircraftHistory } returns true
-            every { offersAircraftHistory } returns true
             every { hasHistoryTracks } returns true
             every { offersHistoryTracks } returns true
         }
@@ -1137,6 +1055,29 @@ class NativeMapViewModelAreaHistoryTest : BaseTest() {
         navEvents shouldBe emptyList()
         vm.historyView.value.shouldNotBeNull().airborneOnly shouldBe true
         vm.historyView.value.shouldNotBeNull().fullFlightOffered shouldBe false
+    }
+
+    @Test
+    fun `Full flight is listed only with the area replay and history tracks`() {
+        replayPolicy(AccessState.OPERATION_HISTORY_AREA_TRACKS, AccessState.OPERATION_HISTORY_TRACKS).listsFullFlight shouldBe true
+        replayPolicy(AccessState.OPERATION_HISTORY_AREA_TRACKS, "history_aircraft").listsFullFlight shouldBe false
+    }
+
+    @Test
+    fun `an area replay under a policy without history tracks offers no Full flight, and opening it does nothing`() = historyTest {
+        access.value = replayPolicy("map", "history_aircraft", AccessState.OPERATION_HISTORY_AREA_TRACKS)
+        val vm = highlightedArea()
+        val events = eventsOf(vm)
+        val navEvents = navEventsOf(vm)
+        vm.historyView.value.shouldNotBeNull().fullFlightOffered shouldBe false
+
+        vm.openFullFlight(camera)
+        runCurrent()
+
+        vm.shouldShowArea(cursor = flownAt + MINUTE)
+        verify(exactly = 0) { aircraftSources.create(any(), any(), any(), any(), any()) }
+        navEvents shouldBe emptyList()
+        events.historyNotes() shouldBe emptyList()
     }
 
     @Test

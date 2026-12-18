@@ -14,6 +14,7 @@ import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapFrames
 import eu.darken.apl.map.core.ReplaySource
 import eu.darken.apl.map.core.ReplayWindow
+import eu.darken.apl.map.core.StaticReplaySource
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
@@ -242,7 +243,7 @@ class AircraftHistorySessionsTest : BaseTest() {
         server.fly("AAAAAA", TODAY + 10 * MINUTE)
         val published = mutableListOf<Pair<MapFrames.Replay, Long>>()
         val frames = collectedFrames(published)
-        val earlier = frames.publish(utc, WINDOW.from, WINDOW.until, cursor = TODAY + 5 * HOUR)
+        val earlier = frames.publish(utc, WINDOW.from, WINDOW.until, cursor = TODAY + 5 * HOUR, source = StaticReplaySource())
         runCurrent()
         liveActive shouldBe 0
 

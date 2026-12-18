@@ -3,7 +3,6 @@ package eu.darken.apl.map.core
 import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.api.TrailPoint
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -12,7 +11,6 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.kotest.matchers.types.shouldBeSameInstanceAs
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -35,7 +33,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
-import java.io.IOException
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -93,8 +90,26 @@ class MapFramesTest : BaseTest() {
         runCurrent()
     }
 
+    /** [hex] alone over [history]'s window, shown at the start of its newest positions. */
+    private fun MapFrames.replayOf(
+        history: AircraftHistoryTracks.Track,
+        hex: String = "3C65A3",
+        returnTo: MapFrames.ReturnTarget = MapFrames.ReturnTarget.Live,
+        source: ReplaySource = StaticReplaySource(),
+    ): MapFrames.Replay {
+        val timeline = HistoryTimeline(history, zone)
+        val key = hex.uppercase()
+        val snapshot = ReplaySnapshot(mapOf(key to timeline), ReplayLoad.loaded(history.from, history.until), key, version = 0)
+        return publish(zone, history.from, history.until, timeline.latestStart()!!, snapshot, returnTo, source)
+    }
+
+    /** A session of [hex] alone, see [MapFrames.Replay.drawsWholeDay]. */
+    private fun aircraftSource(hex: String = "3C65A3") = mockk<AircraftSource>(relaxed = true) {
+        every { hexes } returns listOf(hex)
+    }
+
     /** [track]'s replay with a second aircraft on the same times, so it draws a tail unless Whole day is on. */
-    private fun MapFrames.openWithAnother(): MapFrames.Replay = open("3C65A3", track, zone)!!.also { replay ->
+    private fun MapFrames.replayWithAnother(): MapFrames.Replay = replayOf(track).also { replay ->
         update(replay) { it.copy(tracks = it.tracks + ("BBBBBB" to HistoryTimeline(track, zone))) }
     }
 
@@ -109,7 +124,7 @@ class MapFramesTest : BaseTest() {
         liveCollections shouldBe 1
         val liveProducer = latest!!.producer
 
-        val replay = mapFrames.open("3c65a3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         settle()
         liveActive shouldBe 0
         latest!!.replay!!.cursor shouldBe base + 3_600_000
@@ -137,7 +152,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a paused history draws at once when watched again, and leaving pauses playback without catching up`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         mapFrames.seek(replay, base)
         var latest: MapAircraftProvider.Frame? = null
         val watching = backgroundScope.launch { mapFrames.frames.collect { latest = it } }
@@ -170,7 +185,7 @@ class MapFramesTest : BaseTest() {
             until = base + 90_000_000,
         )
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", twoDays, zone)!!
+        val replay = mapFrames.replayOf(twoDays)
         var latest: MapAircraftProvider.Frame? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it } }
         mapFrames.showDay(replay, replay.days.first())
@@ -199,7 +214,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a new speed counts from when it was set, without a jump`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         backgroundScope.launch { mapFrames.frames.collect { } }
         mapFrames.seek(replay, base)
         settle()
@@ -225,7 +240,7 @@ class MapFramesTest : BaseTest() {
             until = track.until,
         )
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", withSighting, zone)!!
+        val replay = mapFrames.replayOf(withSighting)
         val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
         backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
         mapFrames.seek(replay, base)
@@ -250,7 +265,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `pausing or a new speed between steps starts from where the display has got to`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         var latest: MapAircraftProvider.Replay? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it.replay } }
         mapFrames.seek(replay, base)
@@ -280,7 +295,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `Whole day turned on between steps keeps the drawn cursor and playback going`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.openWithAnother()
+        val replay = mapFrames.replayWithAnother()
         val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
         backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
         mapFrames.seek(replay, base)
@@ -316,7 +331,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `Whole day turned on when the display already shows the day's end lets playback stop there`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.openWithAnother()
+        val replay = mapFrames.replayWithAnother()
         val sent = mutableListOf<MapAircraftProvider.Replay>()
         backgroundScope.launch { mapFrames.frames.collect { sent.add(it.replay!!) } }
         val end = base + 3_660_000
@@ -355,7 +370,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a playing frame kept from before the frames stopped does not move on`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         var latest: MapAircraftProvider.Replay? = null
         val watching = backgroundScope.launch { mapFrames.frames.collect { latest = it.replay } }
         mapFrames.seek(replay, base)
@@ -375,7 +390,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `pausing or a new speed when the display already shows the day's end stops there`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         backgroundScope.launch { mapFrames.frames.collect { } }
         suspend fun playIntoTheEnd() {
             // Half a second of track before the day's last position, 8 ms at 60 times
@@ -404,7 +419,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `playback ends where the day's positions end`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         backgroundScope.launch { mapFrames.frames.collect { } }
         settle()
         mapFrames.setSpeed(replay, 1_800)
@@ -416,45 +431,12 @@ class MapFramesTest : BaseTest() {
     }
 
     @Test
-    fun `an answer or failure for an opening that was closed meanwhile is dropped`() = runTest {
-        val mapFrames = frames()
-        val answer = CompletableDeferred<AircraftHistoryTracks.Track>()
-        coEvery { provider.loadHistory("3C65A3") } coAnswers { answer.await() }
-
-        val opening = async { mapFrames.open("3C65A3", zone) }
-        runCurrent()
-        mapFrames.close()
-        answer.complete(track)
-        opening.await() shouldBe MapFrames.Opening.Superseded
-        mapFrames.replay.value shouldBe null
-
-        val failing = CompletableDeferred<AircraftHistoryTracks.Track>()
-        coEvery { provider.loadHistory("3C65A3") } coAnswers { failing.await() }
-        val second = async { mapFrames.open("3C65A3", zone) }
-        runCurrent()
-        mapFrames.close()
-        failing.completeExceptionally(IOException("offline"))
-        second.await() shouldBe MapFrames.Opening.Superseded
-
-        // Without anything in between the failure is the caller's to tell
-        coEvery { provider.loadHistory("3C65A3") } throws IOException("offline")
-        shouldThrow<IOException> { mapFrames.open("3C65A3", zone) }
-        coEvery { provider.loadHistory("3C65A3") } returns track
-        mapFrames.open("3C65A3", zone).shouldBeInstanceOf<MapFrames.Opening.Opened>()
-        coEvery { provider.loadHistory("3C65A3") } returns
-                AircraftHistoryTracks.Track(points = emptyList(), maxGapMs = track.maxGapMs, from = track.from, until = track.until)
-        mapFrames.open("3C65A3", zone) shouldBe MapFrames.Opening.Empty
-        coEvery { provider.loadHistory("3C65A3") } returns null
-        mapFrames.open("3C65A3", zone) shouldBe MapFrames.Opening.Busy
-    }
-
-    @Test
     fun `a seek beyond a partly covered day stays within the session`() = runTest {
         val mapFrames = frames()
         // 09:00 to 12:00 of one day
         val from = base - 3_600_000
         val until = base + 7_200_000
-        val replay = mapFrames.publish(zone = zone, from = from, until = until, cursor = base)
+        val replay = mapFrames.publish(zone = zone, from = from, until = until, cursor = base, source = StaticReplaySource())
 
         mapFrames.seek(replay, from - 5 * 3_600_000)
         replay.state.value.cursor shouldBe from
@@ -467,7 +449,13 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a seek on a day the session covers none of changes nothing`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.publish(zone = zone, from = base - 3_600_000, until = base + 7_200_000, cursor = base)
+        val replay = mapFrames.publish(
+            zone = zone,
+            from = base - 3_600_000,
+            until = base + 7_200_000,
+            cursor = base,
+            source = StaticReplaySource(),
+        )
         val outside = ReplayDay.of(MapFrames.localDate(base, zone).plusDays(3), zone)
         mapFrames.restore(replay, outside.date, outside.start)
         val before = replay.state.value
@@ -498,7 +486,13 @@ class MapFramesTest : BaseTest() {
     fun `a seek across days moves the day and the cursor in one command, both ways across midnight`() = runTest {
         val mapFrames = frames()
         // 09:00 of one day to 12:00 of the next
-        val replay = mapFrames.publish(zone = zone, from = base - 3_600_000, until = midnight + 12 * 3_600_000, cursor = base)
+        val replay = mapFrames.publish(
+            zone = zone,
+            from = base - 3_600_000,
+            until = midnight + 12 * 3_600_000,
+            cursor = base,
+            source = StaticReplaySource(),
+        )
         val (first, second) = replay.days
 
         mapFrames.shouldSeekAcross(replay, midnight + 1_800_000, second, midnight + 1_800_000)
@@ -513,7 +507,13 @@ class MapFramesTest : BaseTest() {
         val mapFrames = frames()
         val from = base - 3_600_000
         val until = midnight + 12 * 3_600_000
-        val replay = mapFrames.publish(zone = zone, from = from, until = until, cursor = midnight + 3_600_000)
+        val replay = mapFrames.publish(
+            zone = zone,
+            from = from,
+            until = until,
+            cursor = midnight + 3_600_000,
+            source = StaticReplaySource(),
+        )
         val (first, second) = replay.days
 
         mapFrames.shouldSeekAcross(replay, from - 5 * 3_600_000, first, from)
@@ -533,6 +533,7 @@ class MapFramesTest : BaseTest() {
             from = dayStart - 12 * 3_600_000,
             until = dayEnd + 12 * 3_600_000,
             cursor = dayStart - 3_600_000,
+            source = StaticReplaySource(),
         )
         replay.days shouldBe listOf(longDay.minusDays(1), longDay, longDay.plusDays(1))
 
@@ -552,7 +553,7 @@ class MapFramesTest : BaseTest() {
             until = base + 90_000_000,
         )
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", twoDays, zone)!!
+        val replay = mapFrames.replayOf(twoDays)
         var latest: MapAircraftProvider.Frame? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it } }
         mapFrames.showDay(replay, replay.days.first())
@@ -598,6 +599,7 @@ class MapFramesTest : BaseTest() {
         until = window.last + 1,
         cursor = cursor,
         snapshot = ReplaySnapshot(tracks, load, highlight, version = 0),
+        source = StaticReplaySource(),
     )
 
     @Test
@@ -698,11 +700,9 @@ class MapFramesTest : BaseTest() {
         mapFrames.setWholeDay(area, true)
         settle()
         latest!!.replay!!.wholeDay shouldBe true
-        coEvery { provider.loadHistory("3C65A3") } returns track
 
-        val single = mapFrames.open("3C65A3", zone, returnTo = MapFrames.ReturnTarget.Session(area))
-            .shouldBeInstanceOf<MapFrames.Opening.Opened>().replay
-        // A replay of one aircraft draws its whole day anyway
+        val single = mapFrames.replayOf(track, returnTo = MapFrames.ReturnTarget.Session(area))
+        // With another aircraft along only Whole day decides how it draws
         mapFrames.update(single) { it.copy(tracks = it.tracks + ("BBBBBB" to HistoryTimeline(track, zone))) }
         settle()
         single.wholeDay.value shouldBe false
@@ -719,7 +719,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a single replay draws its whole day without Whole day`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track, source = aircraftSource())
         val sent = mutableListOf<MapAircraftProvider.Frame>()
         backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
         mapFrames.seek(replay, base)
@@ -815,7 +815,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a playing frame keeps the snapshot it was sent with`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         var latest: MapAircraftProvider.Replay? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it.replay } }
         mapFrames.seek(replay, base + 60_000)
@@ -842,7 +842,7 @@ class MapFramesTest : BaseTest() {
         val mapFrames = frames()
         val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
         backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         // Ten seconds before the first stretch ends; nothing fills the hour after it, playback skips it
         mapFrames.seek(replay, base + 110_000)
         settle()
@@ -875,7 +875,7 @@ class MapFramesTest : BaseTest() {
         settle()
         liveActive shouldBe 1
 
-        val replay = mapFrames.publish(zone, window.first, window.last + 1, cursor = base)
+        val replay = mapFrames.publish(zone, window.first, window.last + 1, cursor = base, source = StaticReplaySource())
         settle()
 
         liveActive shouldBe 0
@@ -891,7 +891,7 @@ class MapFramesTest : BaseTest() {
         var latest: MapAircraftProvider.Frame? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it } }
         settle()
-        val earlier = mapFrames.open("3C65A3", track, zone)!!
+        val earlier = mapFrames.replayOf(track)
         mapFrames.seek(earlier, base)
         settle()
         mapFrames.setSpeed(earlier, 60)
@@ -902,6 +902,7 @@ class MapFramesTest : BaseTest() {
         val session = mapFrames.publish(
             zone, window.first, window.last + 1, cursor = base + 3_600_000,
             returnTo = MapFrames.ReturnTarget.Session(earlier),
+            source = StaticReplaySource(),
         )
         settle()
         earlier.state.value.playing shouldBe false
@@ -927,14 +928,12 @@ class MapFramesTest : BaseTest() {
         var latest: MapAircraftProvider.Frame? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it } }
         settle()
-        val area = mapFrames.publish(zone, window.first, window.last + 1, cursor = base + 60_000)
+        val area = mapFrames.publish(zone, window.first, window.last + 1, cursor = base + 60_000, source = StaticReplaySource())
         settle()
         val collections = liveCollections
-        coEvery { provider.loadHistory("3C65A3") } returns track
 
-        val opening = mapFrames.open("3C65A3", zone, returnTo = MapFrames.ReturnTarget.Session(area))
+        val single = mapFrames.replayOf(track, returnTo = MapFrames.ReturnTarget.Session(area))
 
-        val single = opening.shouldBeInstanceOf<MapFrames.Opening.Opened>().replay
         single.returnTo shouldBe MapFrames.ReturnTarget.Session(area)
         settle()
         mapFrames.replay.value shouldBe single
@@ -981,7 +980,7 @@ class MapFramesTest : BaseTest() {
         val hold = mapFrames.hold()
         settle()
 
-        val session = mapFrames.publish(zone, window.first, window.last + 1, cursor = base)
+        val session = mapFrames.publish(zone, window.first, window.last + 1, cursor = base, source = StaticReplaySource())
         settle()
         // Ended by the publish, a late release changes nothing
         mapFrames.release(hold)
@@ -1029,7 +1028,7 @@ class MapFramesTest : BaseTest() {
         var latest: MapAircraftProvider.Frame? = null
         backgroundScope.launch { mapFrames.frames.collect { latest = it } }
         settle()
-        val area = mapFrames.publish(zone, window.first, window.last + 1, cursor = base + 60_000)
+        val area = mapFrames.publish(zone, window.first, window.last + 1, cursor = base + 60_000, source = StaticReplaySource())
         settle()
         val collections = liveCollections
 
@@ -1117,7 +1116,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a view made again during a hold taken right after a history closed gets nothing of that history`() = runTest {
         val mapFrames = frames()
-        mapFrames.open("3C65A3", track, zone)!!
+        mapFrames.replayOf(track)
         val view = backgroundScope.launch { mapFrames.frames.collect { } }
         settle()
 
@@ -1270,7 +1269,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a Stats trail set or cleared while paused draws the highlighted aircraft's slice or its day in place`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         val sent = mutableListOf<MapAircraftProvider.Frame>()
         backgroundScope.launch { mapFrames.frames.collect { sent.add(it) } }
         mapFrames.seek(replay, base + 30_000)
@@ -1341,7 +1340,7 @@ class MapFramesTest : BaseTest() {
     @Test
     fun `a Stats trail set during playback is drawn from the next step on, one slice for every step`() = runTest {
         val mapFrames = frames()
-        val replay = mapFrames.open("3C65A3", track, zone)!!
+        val replay = mapFrames.replayOf(track)
         val sent = mutableListOf<Pair<Long, MapAircraftProvider.Replay>>()
         backgroundScope.launch { mapFrames.frames.collect { sent.add(testScheduler.currentTime to it.replay!!) } }
         mapFrames.seek(replay, base)
@@ -1478,6 +1477,7 @@ class MapFramesTest : BaseTest() {
         until = until,
         cursor = midnight + cursor,
         snapshot = ReplaySnapshot(tracks, load, "AAAAAA", version = 0),
+        source = StaticReplaySource(),
     )
 
     /** A flight from [start] to [flightEnd] after [midnight], its range padded by five minutes like Stats does. */
