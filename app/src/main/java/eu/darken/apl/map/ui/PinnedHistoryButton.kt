@@ -49,6 +49,8 @@ internal fun PinnedHistoryButton(
             Text(
                 text = pluralStringResource(R.plurals.map_history_pinned_action, count, count),
                 style = MaterialTheme.typography.labelLarge,
+                // Long labels wrap rather than push the Pro chip out of the button
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (action == NativeMapViewModel.HistoryAction.LOCKED) UpgradeChip()
         }
