@@ -842,7 +842,7 @@ class NativeMapViewModel @Inject constructor(
                 if (requested.camera == null) _initialCamera.value = currentHex?.let { cachedCamera(it) } ?: DEFAULT_CAMERA
             } else {
                 undecided?.let { mapFrames.release(it) }
-                val (focus, pins) = show(requested?.filter, requested?.airport)
+                val (focus, pinsToFit) = show(requested?.filter, requested?.airport)
                 val camera = requested?.camera
                     ?: focus?.let { cachedCamera(it) }
                     ?: savedCamera().takeIf { requested == null }
@@ -850,13 +850,13 @@ class NativeMapViewModel @Inject constructor(
                 _initialCamera.value = camera
 
                 // Search results carry positions in the cache, fitting them beats guessing a zoom
-                if (requested?.camera == null && pins.isNotEmpty()) fitToCached(pins)
+                if (requested?.camera == null && pinsToFit.isNotEmpty()) fitToCached(pinsToFit)
                 if (requested?.follow == true && focus != null) {
                     followSelected(focus, requested.replayAt, requested.replayWindow)
                 }
             }
 
-            // Asked for while the map was already open, it replaces what the map showed
+            // Asked for while the map was already open, it replaces the selection; the pins stay, see show()
             mapRequests.consumeEach { options ->
                 // Launched, the request loop doesn't wait for the leg's positions to load
                 options.replayLeg?.let { target ->
@@ -871,7 +871,7 @@ class NativeMapViewModel @Inject constructor(
                 }
                 // Also a request that keeps the selection replaces a flight row's replay still opening
                 cancelFlightReplay()
-                // An area replay keeps the selection and the pins, show() would replace them
+                // An area replay keeps the selection, show() would replace it
                 options.areaReplay?.let {
                     openAreaReplay(it)
                     return@consumeEach
@@ -881,7 +881,7 @@ class NativeMapViewModel @Inject constructor(
                 autoReplayJob?.cancel()
                 follow.value = false
                 // On Main with the editor's state, so an editor about to open can't come up over the request
-                val (focus, pins) = withContext(dispatcherProvider.Main) {
+                val (focus, pinsToFit) = withContext(dispatcherProvider.Main) {
                     dropAreaDraft()
                     show(options.filter, options.airport)
                 }
@@ -889,7 +889,7 @@ class NativeMapViewModel @Inject constructor(
                 // Following finds the aircraft itself, the cache can be older than what the server answers
                 val camera = options.camera ?: focus?.takeIf { followed == null }?.let { cachedCamera(it) }
                 if (camera != null) moveCamera(camera)
-                if (options.camera == null && pins.isNotEmpty()) fitToCached(pins)
+                if (options.camera == null && pinsToFit.isNotEmpty()) fitToCached(pinsToFit)
                 if (followed != null) followSelected(followed, options.replayAt, options.replayWindow)
             }
         }
@@ -923,8 +923,12 @@ class NativeMapViewModel @Inject constructor(
     }
 
     /**
-     * Pins what [filter] names and selects [airport], or else the aircraft [filter] names, instead of what was pinned
-     * and selected, returns the focus and pins.
+     * Selects [airport], or else the aircraft [filter] selects, instead of what was selected. Without an airport the
+     * aircraft [filter] pins join the pins already there, as many as the limit leaves room for. Returns the focus and
+     * the request's pinned aircraft, the ones to fit the camera to.
+     *
+     * Pins are never dropped, and isolation stays for a request of one aircraft. A request for a place or for nothing
+     * ends it, isolation would hide that place's traffic.
      */
     private suspend fun show(
         filter: MapOptions.Filter?,
@@ -933,18 +937,26 @@ class NativeMapViewModel @Inject constructor(
     ): Pair<AircraftHex?, List<AircraftHex>> {
         val filter = filter ?: MapOptions.Filter()
         val focus = filter.selected.firstOrNull()?.uppercase()?.takeIf { airport == null }
-        val requestedPins = filter.filtered.map { it.uppercase() }.distinct()
-        val pins = requestedPins.take(MapAircraftProvider.MAX_PINNED)
+        val requested = filter.filtered.map { it.uppercase() }.distinct()
         // The list's filters could hide what was asked for, or the traffic around an airport
-        if (focus != null || requestedPins.isNotEmpty() || airport != null) clearListFilters()
+        if (focus != null || requested.isNotEmpty() || airport != null) clearListFilters()
 
-        if (pins != pinned.value) {
-            pinned.value = pins
-            provider.pin(pins)
-        }
-        isolate.value = pins.isNotEmpty() && filter.noIsolation != true
-        if (requestedPins.size > pins.size) {
-            events.emit(NativeMapEvents.PinnedTruncated(requestedPins.size, pins.size))
+        val pinsToFit = if (airport == null && requested.isNotEmpty()) {
+            val merged = (pinned.value + requested).distinct().take(MapAircraftProvider.MAX_PINNED)
+            if (merged != pinned.value) {
+                pinned.value = merged
+                provider.pin(merged)
+            }
+            val pinnedForRequest = requested.filter { it in merged }
+            // With none of them pinned, isolating would show only the pins from before
+            if (pinnedForRequest.isNotEmpty()) isolate.value = filter.noIsolation != true
+            if (pinnedForRequest.size < requested.size) {
+                events.emit(NativeMapEvents.PinnedTruncated(requested.size, pinnedForRequest.size))
+            }
+            pinnedForRequest
+        } else {
+            if (focus == null) isolate.value = false
+            emptyList()
         }
         // Selecting also ends a history that is open and applies the filter
         when {
@@ -956,7 +968,7 @@ class NativeMapViewModel @Inject constructor(
                 applyFilter()
             }
         }
-        return focus to pins
+        return focus to pinsToFit
     }
 
     /** A map view created before the move runs, e.g. while the map's tab is not shown, starts there instead. */

@@ -861,10 +861,6 @@
     <string name="map_history_zone_utc">UTC</string>
     <string name="map_history_zone_utc_offset_x">UTC%1$s</string>
     <string name="map_history_time_in_zone_x">%1$s %2$s</string>
-    <plurals name="map_pinned_truncated">
-        <item quantity="one">Die ersten %1$d von %2$d Flugzeug werden angezeigt</item>
-        <item quantity="other">Die ersten %1$d von %2$d Flugzeugen werden angezeigt</item>
-    </plurals>
     <string name="map_open_website_action">Auf airplanes.live öffnen</string>
     <string name="map_legend_title">Kartenlegende</string>
     <string name="map_legend_summary">Was die Farben und Symbole bedeuten</string>
