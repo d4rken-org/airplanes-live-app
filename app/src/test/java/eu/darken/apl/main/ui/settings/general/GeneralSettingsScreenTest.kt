@@ -6,7 +6,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -31,16 +30,18 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
 
     private var upgradeClicks = 0
     private val reportedLevels = mutableListOf<BackgroundSyncLevel>()
+    private val reportedModes = mutableListOf<ThemeMode>()
 
     private fun setScreen(
         isUpgraded: Boolean,
+        themeMode: ThemeMode = ThemeMode.SYSTEM,
         themeStyle: ThemeStyle = ThemeStyle.DEFAULT,
         backgroundSyncLevel: BackgroundSyncLevel = BackgroundSyncLevel.BALANCED,
     ) = composeRule.setContent {
         PreviewWrapper {
             GeneralSettingsScreen(
                 state = GeneralSettingsViewModel.State(
-                    themeMode = ThemeMode.SYSTEM,
+                    themeMode = themeMode,
                     themeStyle = themeStyle,
                     themeColor = ThemeColor.BLUE,
                     customSeed = null,
@@ -53,7 +54,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
                     backgroundSyncLevel = backgroundSyncLevel,
                 ),
                 onBack = {},
-                onThemeModeChange = {},
+                onThemeModeChange = { reportedModes += it },
                 onThemeStyleChange = {},
                 onThemeColorChange = { _, _ -> },
                 onCustomThemeApply = { _, _, _ -> },
@@ -78,6 +79,16 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
         composeRule.onNodeWithText("AMOLED").assertDoesNotExist()
 
         upgradeClicks shouldBe 3
+    }
+
+    @Test
+    fun `without Pro a theme mode left on a Pro choice goes back to the default instead of the upgrade`() {
+        setScreen(isUpgraded = false, themeMode = ThemeMode.DARK)
+
+        composeRule.onNodeWithText("Theme mode").performClick()
+
+        reportedModes shouldBe listOf(ThemeMode.SYSTEM)
+        upgradeClicks shouldBe 0
     }
 
     @Test
@@ -109,7 +120,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
         return composeRule.onNodeWithText("Background sync")
     }
 
-    private val proChip = hasContentDescription("Requires upgrade, PRO")
+    private val proChip = hasText("Requires upgrade, PRO")
 
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 

@@ -68,7 +68,7 @@ class MapSettingsScreenTest : BaseComposeTest() {
 
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
-    private val proChip = hasContentDescription("Requires upgrade, PRO")
+    private val proChip = hasText("Requires upgrade, PRO")
 
     private fun chipsInDialog() = composeRule.onAllNodes(proChip and hasAnyAncestor(isDialog()), useUnmergedTree = true)
 

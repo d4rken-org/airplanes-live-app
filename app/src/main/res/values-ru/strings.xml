@@ -1133,7 +1133,7 @@
     <string name="feeder_access_free_title">Уже передаёшь данные?</string>
     <string name="feeder_access_free_msg">Привязка приёмника делает эту установку Pro.</string>
     <string name="upgrade_title">Статус тарифа</string>
-    <string name="upgrade_required_label">Требуется переход на Pro</string>
+    <string name="upgrade_required_label">Требуется улучшение тарифа</string>
     <string name="upgrade_tier_chip_free">БЕСПЛАТНО</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Тариф Pro</string>

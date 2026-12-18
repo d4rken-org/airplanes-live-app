@@ -63,7 +63,7 @@ class WatchListUpgradeTest : BaseComposeTest() {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Requires upgrade, PRO", useUnmergedTree = true).performClick()
+        composeRule.onNodeWithText("Requires upgrade, PRO", useUnmergedTree = true).performClick()
 
         upgrades shouldBe 1
     }

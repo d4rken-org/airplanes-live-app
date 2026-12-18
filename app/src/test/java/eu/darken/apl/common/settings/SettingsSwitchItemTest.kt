@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onNodeWithText
@@ -31,9 +30,14 @@ class SettingsSwitchItemTest : BaseComposeTest() {
 
     private val switchRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
     private val buttonRole = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
-    private val proChip = hasContentDescription("Requires upgrade, PRO")
+    private val proChip = hasText("Requires upgrade, PRO")
 
-    private fun setContent(checked: Boolean, enabled: Boolean = true, requiresUpgrade: Boolean = false) {
+    private fun setContent(
+        checked: Boolean,
+        enabled: Boolean = true,
+        requiresUpgrade: Boolean = false,
+        withUpgrade: Boolean = true,
+    ) {
         composeRule.setContent {
             PreviewWrapper {
                 SettingsSwitchItem(
@@ -43,7 +47,7 @@ class SettingsSwitchItemTest : BaseComposeTest() {
                     icon = Icons.TwoTone.Notifications,
                     enabled = enabled,
                     requiresUpgrade = requiresUpgrade,
-                    onUpgrade = { upgradeClicks++ },
+                    onUpgrade = if (withUpgrade) ({ upgradeClicks++ }) else null,
                     onCheckedChange = { changes += it },
                 )
             }
@@ -99,8 +103,8 @@ class SettingsSwitchItemTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a locked row is a plain button that opens the upgrade`() {
-        setContent(checked = true, requiresUpgrade = true)
+    fun `a locked row that is off is a plain button that opens the upgrade`() {
+        setContent(checked = false, requiresUpgrade = true)
 
         composeRule.onAllNodes(isToggleable()).assertCountEquals(0)
         composeRule.onNode(buttonRole and hasText("Problem alerts") and hasText("Notify when a receiver stops feeding"))
@@ -127,5 +131,35 @@ class SettingsSwitchItemTest : BaseComposeTest() {
             upgradeClicks shouldBe 1
             changes.shouldBeEmpty()
         }
+    }
+
+    @Test
+    fun `a locked row that is off never turns on, also without an upgrade to open`() {
+        setContent(checked = false, requiresUpgrade = true, withUpgrade = false)
+
+        composeRule.onAllNodes(isToggleable()).assertCountEquals(0)
+        composeRule.onNodeWithText("Problem alerts", useUnmergedTree = true).performClick()
+
+        composeRule.runOnIdle { changes.shouldBeEmpty() }
+    }
+
+    @Test
+    fun `a locked row that is still on stays a switch and turns off`() {
+        setContent(checked = true, requiresUpgrade = true)
+
+        composeRule.onNode(isToggleable() and switchRole and proChip).assertIsOn().performClick()
+
+        composeRule.runOnIdle {
+            changes shouldBe listOf(false)
+            upgradeClicks shouldBe 0
+        }
+    }
+
+    @Test
+    fun `a locked row reads its title, then the upgrade note, then its description`() {
+        setContent(checked = false, requiresUpgrade = true)
+
+        val texts = composeRule.onNode(buttonRole).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+        texts shouldBe listOf("Problem alerts", "Requires upgrade, PRO", "Notify when a receiver stops feeding")
     }
 }

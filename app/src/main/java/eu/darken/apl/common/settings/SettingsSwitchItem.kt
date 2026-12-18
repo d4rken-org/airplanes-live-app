@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** A locked row ([requiresUpgrade]) is not a switch: tapping it calls [onUpgrade], and its switch is drawn off. */
+/**
+ * A locked row ([requiresUpgrade]) shows its stored state with a disabled switch. While off it is not a switch:
+ * tapping it calls [onUpgrade]. While on, tapping turns it off.
+ */
 @Composable
 fun SettingsSwitchItem(
     title: String,
@@ -13,6 +16,7 @@ fun SettingsSwitchItem(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    disabledReason: String? = null,
     requiresUpgrade: Boolean = false,
     onUpgrade: (() -> Unit)? = null,
     onCheckedChange: (Boolean) -> Unit,
@@ -24,12 +28,13 @@ fun SettingsSwitchItem(
         icon = icon,
         checked = checked,
         enabled = enabled,
+        disabledReason = disabledReason,
         requiresUpgrade = requiresUpgrade,
         onUpgrade = onUpgrade,
         onClick = { onCheckedChange(!checked) },
         trailing = {
             CompactSwitch(
-                checked = checked && !requiresUpgrade,
+                checked = checked,
                 onCheckedChange = null,
                 enabled = enabled && !requiresUpgrade,
             )

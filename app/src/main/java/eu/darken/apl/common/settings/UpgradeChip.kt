@@ -17,7 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import eu.darken.apl.R
@@ -33,7 +34,8 @@ fun UpgradeChip(modifier: Modifier = Modifier) {
     val label = stringResource(R.string.upgrade_chip_label)
     val description = upgradeChipDescription()
     val density = LocalDensity.current
-    val announced = Modifier.clearAndSetSemantics { contentDescription = description }
+    // As text, so it is read in place: after the title, before the description
+    val announced = Modifier.clearAndSetSemantics { text = AnnotatedString(description) }
 
     if (density.fontScale >= STAR_ONLY_FONT_SCALE) {
         Icon(

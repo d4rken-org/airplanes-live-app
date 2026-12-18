@@ -6,7 +6,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.Flag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
@@ -18,6 +17,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.floats.shouldBeLessThanOrEqual
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import kotlin.math.absoluteValue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -74,15 +74,19 @@ class SettingsSwitchItemFitTest : BaseComposeTest() {
         composeRule.waitForIdle()
 
         val rootRight = composeRule.onRoot().fetchSemanticsNode().size.width.toFloat()
-        val chips = composeRule.onAllNodes(hasContentDescription("${context.getString(R.string.upgrade_required_label)}, ${context.getString(R.string.upgrade_chip_label)}"), useUnmergedTree = true)
-            .fetchSemanticsNodes()
+        val description = "${context.getString(R.string.upgrade_required_label)}, ${context.getString(R.string.upgrade_chip_label)}"
+        val chips = composeRule.onAllNodes(hasText(description), useUnmergedTree = true).fetchSemanticsNodes()
         chips shouldHaveSize titles.size
         titles.forEachIndexed { index, title ->
             withClue(title) {
-                composeRule.onAllNodes(hasText(title), useUnmergedTree = true).fetchSemanticsNodes().single()
-                    .assertWhole(title)
+                val titleNode = composeRule.onAllNodes(hasText(title), useUnmergedTree = true).fetchSemanticsNodes().single()
+                titleNode.assertWhole(title)
                 val chip = chips[index]
                 (chip.positionInRoot.x + chip.size.width) shouldBeLessThanOrEqual rootRight
+                // Centered on the title's first line, also when the title wraps
+                val firstLine = titleNode.textLayout()
+                val firstLineCenter = titleNode.positionInRoot.y + (firstLine.getLineTop(0) + firstLine.getLineBottom(0)) / 2
+                (chip.positionInRoot.y + chip.size.height / 2f - firstLineCenter).absoluteValue shouldBeLessThanOrEqual 1.5f
                 // The pill is wider than tall, the lone star square
                 if (starOnly) chip.size.width shouldBe chip.size.height else chip.size.width shouldBeGreaterThan chip.size.height
             }

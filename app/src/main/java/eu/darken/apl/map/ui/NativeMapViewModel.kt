@@ -1303,15 +1303,16 @@ class NativeMapViewModel @Inject constructor(
         airportSheetFlights.sync()
     }
 
+    /** A field the server doesn't allow can still be turned off, but turning it on opens the upgrade. */
     fun toggleLabelField(field: MapLabelField) = launch {
-        if (field.isPro) {
+        val current = mapSettings.labelFields.first().isEnabled(field)
+        if (field.isPro && !current) {
             val access = labelFieldAccess.first() ?: return@launch
             if (field !in access) {
                 goUpgrade()
                 return@launch
             }
         }
-        val current = mapSettings.labelFields.first().isEnabled(field)
         mapSettings.setLabelField(field, !current)
     }
 
@@ -1343,12 +1344,14 @@ class NativeMapViewModel @Inject constructor(
         mapSettings.isWatchHighlightEnabled.valueBlocking = !mapSettings.isWatchHighlightEnabled.valueBlocking
     }
 
+    /** A locked overlay can still be turned off, but turning it on opens the upgrade. */
     fun toggleOverlay(id: String) = launch {
-        if (state.value?.overlays?.firstOrNull { it.id == id }?.locked == true) {
+        val enabled = id in mapSettings.enabledOverlays.value()
+        if (!enabled && state.value?.overlays?.firstOrNull { it.id == id }?.locked == true) {
             goUpgrade()
             return@launch
         }
-        mapSettings.setOverlayEnabled(id, id !in mapSettings.enabledOverlays.value())
+        mapSettings.setOverlayEnabled(id, !enabled)
     }
 
     /** Flips with every request, so it is kept out of [State]. */

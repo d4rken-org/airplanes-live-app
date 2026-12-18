@@ -152,7 +152,12 @@ fun GeneralSettingsScreen(
                     currentValue = state.themeMode,
                     values = ThemeMode.entries,
                     onValueChange = onThemeModeChange,
-                    onUpgrade = onUpgrade.takeUnless { state.isUpgraded },
+                    lockedAction = lockedAction(
+                        isUpgraded = state.isUpgraded,
+                        isProChoice = state.themeMode != ThemeMode.SYSTEM,
+                        reset = { onThemeModeChange(ThemeMode.SYSTEM) },
+                        onUpgrade = onUpgrade,
+                    ),
                 )
             }
 
@@ -164,7 +169,12 @@ fun GeneralSettingsScreen(
                     currentValue = state.themeStyle,
                     values = ThemeStyle.entries,
                     onValueChange = onThemeStyleChange,
-                    onUpgrade = onUpgrade.takeUnless { state.isUpgraded },
+                    lockedAction = lockedAction(
+                        isUpgraded = state.isUpgraded,
+                        isProChoice = state.themeStyle != ThemeStyle.DEFAULT,
+                        reset = { onThemeStyleChange(ThemeStyle.DEFAULT) },
+                        onUpgrade = onUpgrade,
+                    ),
                 )
             }
 
@@ -173,10 +183,11 @@ fun GeneralSettingsScreen(
                 ValueItem(
                     title = stringResource(R.string.ui_theme_color_setting_label),
                     icon = Icons.TwoTone.ColorLens,
-                    summary = if (isMaterialYouActive) {
+                    summary = if (isMaterialYouActive) null else stringResource(R.string.ui_theme_color_setting_explanation),
+                    disabledReason = if (isMaterialYouActive) {
                         stringResource(R.string.ui_theme_color_setting_disabled_materialyou)
                     } else {
-                        stringResource(R.string.ui_theme_color_setting_explanation)
+                        null
                     },
                     value = if (isMaterialYouActive) {
                         stringResource(R.string.ui_theme_color_value_system)
@@ -185,7 +196,12 @@ fun GeneralSettingsScreen(
                     },
                     onClick = { showThemeColorDialog = true },
                     enabled = !isMaterialYouActive,
-                    onUpgrade = onUpgrade.takeUnless { state.isUpgraded },
+                    lockedAction = lockedAction(
+                        isUpgraded = state.isUpgraded,
+                        isProChoice = state.themeColor != ThemeColor.BLUE,
+                        reset = { onThemeColorChange(ThemeColor.BLUE, 0L) },
+                        onUpgrade = onUpgrade,
+                    ),
                 )
             }
 
@@ -424,7 +440,7 @@ private fun <T> EnumDropdownItem(
     values: List<T>,
     onValueChange: (T) -> Unit,
     icon: ImageVector? = null,
-    onUpgrade: (() -> Unit)? = null,
+    lockedAction: (() -> Unit)? = null,
 ) where T : Enum<T>, T : eu.darken.apl.common.preferences.EnumPreference<T> {
     var expanded by remember { mutableStateOf(false) }
 
@@ -434,7 +450,7 @@ private fun <T> EnumDropdownItem(
         value = stringResource(currentValue.labelRes),
         onClick = { expanded = true },
         icon = icon,
-        onUpgrade = onUpgrade,
+        lockedAction = lockedAction,
     ) {
         DropdownMenu(
             expanded = expanded,
@@ -456,16 +472,17 @@ private fun <T> EnumDropdownItem(
 @Composable
 private fun ValueItem(
     title: String,
-    summary: String,
+    summary: String?,
     value: String,
     onClick: () -> Unit,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    onUpgrade: (() -> Unit)? = null,
+    disabledReason: String? = null,
+    lockedAction: (() -> Unit)? = null,
     anchored: @Composable () -> Unit = {},
 ) {
     // A disabled row stays inert: upgrading would not make it usable
-    val upgradeAction = onUpgrade?.takeIf { enabled }
+    val upgradeAction = lockedAction?.takeIf { enabled }
 
     Box {
         SettingsBaseItem(
@@ -474,6 +491,7 @@ private fun ValueItem(
             icon = icon,
             value = value,
             enabled = enabled,
+            disabledReason = disabledReason,
             requiresUpgrade = upgradeAction != null,
             onUpgrade = upgradeAction,
             onClick = upgradeAction ?: onClick,
@@ -485,4 +503,19 @@ private fun ValueItem(
                 .padding(16.dp),
         ) { anchored() }
     }
+}
+
+/**
+ * What a row locked without Pro does: open the upgrade, or, while it is still set to a Pro choice (Pro lapsed),
+ * go back to the free default, as a locked switch that is still on turns off. Null while upgraded.
+ */
+private fun lockedAction(
+    isUpgraded: Boolean,
+    isProChoice: Boolean,
+    reset: () -> Unit,
+    onUpgrade: () -> Unit,
+): (() -> Unit)? = when {
+    isUpgraded -> null
+    isProChoice -> reset
+    else -> onUpgrade
 }

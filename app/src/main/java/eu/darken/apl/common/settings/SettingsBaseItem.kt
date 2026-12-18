@@ -3,6 +3,7 @@ package eu.darken.apl.common.settings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -28,11 +30,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * With [checked] set, the whole row is one switch that calls [onClick] when tapped.
- * With [requiresUpgrade] the row is a plain button that calls [onUpgrade] (or [onClick] without one).
+ * With [requiresUpgrade] the row is a plain button that calls [onUpgrade] (or [onClick] without one), except a
+ * locked switch that is still on: it stays a switch, so it can be turned off.
  * [value] is the current choice, shown below the summary; [showValueArrow] marks it as one a tap picks.
+ * [disabledReason] says why the row can't be used and stays readable while the rest is dimmed.
  */
 @Composable
 fun SettingsBaseItem(
@@ -45,6 +50,7 @@ fun SettingsBaseItem(
     showValueArrow: Boolean = true,
     checked: Boolean? = null,
     enabled: Boolean = true,
+    disabledReason: String? = null,
     requiresUpgrade: Boolean = false,
     onUpgrade: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
@@ -55,17 +61,24 @@ fun SettingsBaseItem(
         .padding(end = 16.dp)
         .size(24.dp)
     val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
-    val rowAction = if (requiresUpgrade) onUpgrade ?: onClick else onClick
+    val lockedOff = requiresUpgrade && checked == false
+    val rowAction = when {
+        !requiresUpgrade -> onClick
+        checked == true -> onClick
+        // Never switches a locked feature on, also without an upgrade to open
+        lockedOff -> onUpgrade
+        else -> onUpgrade ?: onClick
+    }
     val interaction = when {
         rowAction == null -> Modifier
-        requiresUpgrade -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = rowAction)
-        checked != null -> Modifier.toggleable(
+        checked != null && !lockedOff -> Modifier.toggleable(
             value = checked,
             enabled = enabled,
             role = Role.Switch,
             onValueChange = { rowAction() },
         )
 
+        requiresUpgrade -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = rowAction)
         else -> Modifier.clickable(enabled = enabled, onClick = rowAction)
     }
     Column(
@@ -74,40 +87,47 @@ fun SettingsBaseItem(
             .then(interaction)
             .padding(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Written by the title's layout and read when the rows align their children in the same pass, so not state.
+        // Icon, chip and trailing center on the title's first line, also when the title wraps.
+        val firstLineCenter = remember { IntArray(1) }
+        val chipCenter = remember { IntArray(1) }
+        if (!requiresUpgrade) chipCenter[0] = 0
+        Row {
             if (painter != null) {
                 Image(
                     painter = painter,
                     contentDescription = null,
-                    modifier = iconModifier,
+                    modifier = iconModifier.alignBy { it.measuredHeight / 2 },
                     colorFilter = ColorFilter.tint(iconTint),
                 )
             } else if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = iconModifier,
+                    modifier = iconModifier.alignBy { it.measuredHeight / 2 },
                     tint = iconTint,
                 )
             }
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(Modifier.weight(1f).alignBy { maxOf(firstLineCenter[0], chipCenter[0]) }) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.Auto),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .alignBy { firstLineCenter[0] },
+                    onTextLayout = { firstLineCenter[0] = ((it.getLineTop(0) + it.getLineBottom(0)) / 2).roundToInt() },
                 )
                 if (requiresUpgrade) {
                     Spacer(Modifier.width(6.dp))
-                    UpgradeChip()
+                    Box(Modifier.alignBy { (it.measuredHeight / 2).also { half -> chipCenter[0] = half } }) {
+                        UpgradeChip()
+                    }
                 }
             }
             if (trailing != null) {
                 Spacer(Modifier.width(16.dp))
-                trailing()
+                Box(Modifier.alignBy { it.measuredHeight / 2 }) { trailing() }
             }
         }
         if (summary != null) {
@@ -115,6 +135,14 @@ fun SettingsBaseItem(
                 text = summary,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        if (disabledReason != null) {
+            Text(
+                text = disabledReason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }

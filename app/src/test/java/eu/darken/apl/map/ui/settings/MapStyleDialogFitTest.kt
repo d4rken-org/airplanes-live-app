@@ -3,7 +3,7 @@ package eu.darken.apl.map.ui.settings
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithText
@@ -68,7 +68,7 @@ class MapStyleDialogFitTest : BaseComposeTest() {
         val inDialog = hasAnyAncestor(isDialog())
         val dialogNode = composeRule.onNode(isDialog()).fetchSemanticsNode()
         val rows = composeRule.onAllNodes(isSelectable() and inDialog).fetchSemanticsNodes()
-        val chipNodes = composeRule.onAllNodes(hasContentDescription(chip) and inDialog, useUnmergedTree = true)
+        val chipNodes = composeRule.onAllNodes(hasText(chip) and inDialog, useUnmergedTree = true)
             .fetchSemanticsNodes()
 
         rows shouldHaveSize NativeMapStyle.entries.size
