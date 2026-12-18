@@ -253,8 +253,6 @@ class CheckedOpeningNavigationRegressionTest : BaseTest() {
         access.value = mockk<AccessState>(relaxed = true) {
             every { hasHistoryAreaTracks } returns true
             every { offersHistoryAreaTracks } returns true
-            every { hasAircraftHistory } returns true
-            every { offersAircraftHistory } returns true
             every { hasHistoryTracks } returns true
             every { offersHistoryTracks } returns true
         }

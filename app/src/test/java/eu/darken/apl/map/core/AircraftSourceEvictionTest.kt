@@ -95,7 +95,7 @@ class AircraftSourceEvictionTest : BaseTest() {
     /** Published paused at [cursor], the source running as it does while the frames are collected. */
     private fun TestScope.session(source: AircraftSource, cursor: Long): Pair<MapFrames, MapFrames.Replay> {
         val frames = MapFrames(mockk(relaxed = true), clock, TestDispatcherProvider(UnconfinedTestDispatcher(testScheduler)))
-        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, cursor, source.snapshot(source.highlight))
+        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, cursor, source.snapshot(source.highlight), source = StaticReplaySource())
         backgroundScope.launch { source.run(frames, replay) }
         runCurrent()
         return frames to replay

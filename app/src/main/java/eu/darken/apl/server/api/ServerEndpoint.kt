@@ -259,10 +259,6 @@ class ServerEndpoint @Inject constructor(
         api.checkWatches(bearer(token), request)
     }
 
-    suspend fun historyAircraft(token: String, request: HistoryAircraftRequest): HistoryAircraftResponse = call {
-        api.historyAircraft(bearer(token), request)
-    }
-
     suspend fun historyTracks(token: String, request: HistoryTracksRequest): HistoryTracksResponse = call {
         api.historyTracks(bearer(token), request)
     }

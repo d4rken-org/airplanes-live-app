@@ -26,7 +26,6 @@ import eu.darken.apl.common.flight.FlightRepo
 import eu.darken.apl.common.flight.FlightRoute
 import eu.darken.apl.common.navigation.NavEvent
 import eu.darken.apl.main.core.AircraftRepo
-import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.AircraftKind
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapLabelFields
@@ -39,14 +38,12 @@ import eu.darken.apl.map.core.Sighting
 import eu.darken.apl.map.core.overlay.OverlayRepo
 import eu.darken.apl.map.core.overlay.OverlayState
 import eu.darken.apl.map.ui.NativeMapViewModel.Selected
-import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.api.AirportFlightsRequest
 import eu.darken.apl.server.api.AirportSearchResultDto
 import eu.darken.apl.server.api.AirportSearchResultDto.Companion.STATUS_ANSWERED
 import eu.darken.apl.server.api.AirportSummaryDto
-import eu.darken.apl.server.api.TrailPoint
 import eu.darken.apl.server.compat.AppCompatibility
 import eu.darken.apl.server.compat.CompatState
 import eu.darken.apl.server.session.SessionManager
@@ -225,9 +222,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
         locationManager2 = mockk(relaxed = true),
         provider = provider,
         accessRepo = accessRepo,
-        serverClock = ServerClock(object : MonotonicClock {
-            override fun elapsed(): Long = 0L
-        }),
+        serverClock = history.serverClock,
         mapRequests = requests,
         locationWatchCreator = creator,
         airportRepo = airportRepo,
@@ -247,7 +242,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
         monotonicClock = object : MonotonicClock {
             override fun elapsed(): Long = 0L
         },
-        aircraftSources = mockk(relaxed = true),
+        aircraftSources = history.aircraftSources,
         watchAreaSources = mockk(relaxed = true),
         requestCoordinator = mockk(relaxed = true),
         predictedPathRepo = mockk(relaxed = true),
@@ -388,18 +383,18 @@ class NativeMapViewModelAirportTest : BaseTest() {
         return pins
     }
 
-    private fun TestScope.withHistory(hex: String) {
-        access.value = mockk<AccessState>(relaxed = true) {
-            every { hasAircraftHistory } returns true
-            every { offersAircraftHistory } returns true
-        }
-        val base = 1_791_972_000_000L
-        coEvery { provider.loadHistory(hex) } returns AircraftHistoryTracks.Track(
-            points = listOf(0L, 60_000, 120_000, 3_600_000, 3_660_000).map { TrailPoint(50.0, 8.0, 35_000.0, base + it) },
-            maxGapMs = 300_000,
-            from = base - 3_600_000,
-            until = base + 7_200_000,
-        )
+    private val history = HistoryTracksFixture(accessRepo, now = System.currentTimeMillis())
+
+    private fun withHistory(hex: String) {
+        access.value = history.offering()
+        history.server.fly(hex, history.now - 2 * 3_600_000)
+    }
+
+    /** With the screen collecting its state, which runs a history's opening, and the history shown. */
+    private fun TestScope.historyViewModel(): NativeMapViewModel = createViewModel().also { vm ->
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.historyView.collect {} }
+        vm.init()
     }
 
     // Requests
@@ -541,8 +536,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
     @Test
     fun `an airport ends an open history`() = runTest {
         withHistory("3C65A3")
-        val viewModel = createViewModel().apply { init() }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.historyView.collect {} }
+        val viewModel = historyViewModel()
         viewModel.onAircraftTapped("3C65A3")
         viewModel.openHistory()
         viewModel.historyView.value.shouldNotBeNull()
@@ -729,8 +723,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
     @Test
     fun `tapping an airport during a history does nothing`() = runTest {
         withHistory("3C65A3")
-        val viewModel = createViewModel().apply { init() }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.historyView.collect {} }
+        val viewModel = historyViewModel()
         viewModel.onAircraftTapped("3C65A3")
         viewModel.openHistory()
         viewModel.historyView.value.shouldNotBeNull()
@@ -781,8 +774,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
     @Test
     fun `tapping a watch zone during a history does nothing`() = runTest {
         withHistory("3C65A3")
-        val viewModel = createViewModel().apply { init() }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.historyView.collect {} }
+        val viewModel = historyViewModel()
         val events = navEventsOf(viewModel)
         viewModel.onAircraftTapped("3C65A3")
         viewModel.openHistory()
@@ -809,8 +801,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
         every { flightRepo.getByHex("3C65A3") } returns flowOf(
             FlightRoute(callsign = "DLH2AB", origin = hamburgRoute, destination = munichRoute, seenAt = Instant.now())
         )
-        val viewModel = createViewModel().apply { init() }
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.historyView.collect {} }
+        val viewModel = historyViewModel()
         val shown = mutableListOf<NativeMapViewModel.RouteDisplay?>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.routeDisplay.toList(shown) }
         viewModel.onAircraftTapped("3C65A3")

@@ -83,7 +83,7 @@ class AircraftSourceTest : BaseTest() {
     /** Published paused at [cursor], the source running as it does while the frames are collected. */
     private fun TestScope.session(source: AircraftSource, cursor: Long): Pair<MapFrames, MapFrames.Replay> {
         val frames = MapFrames(mockk(relaxed = true), clock, TestDispatcherProvider(UnconfinedTestDispatcher(testScheduler)))
-        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, cursor, source.snapshot(source.highlight))
+        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, cursor, source.snapshot(source.highlight), source = StaticReplaySource())
         backgroundScope.launch { source.run(frames, replay) }
         runCurrent()
         return frames to replay
@@ -1086,7 +1086,7 @@ class AircraftSourceTest : BaseTest() {
         val owner = Any()
         val source = source(listOf("AAAAAA"))
         val frames = MapFrames(mockk(relaxed = true), clock, TestDispatcherProvider(UnconfinedTestDispatcher(testScheduler)))
-        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, h5 + 10 * MINUTE, source.snapshot(null))
+        val replay = frames.publish(zone, WINDOW.from, WINDOW.until, h5 + 10 * MINUTE, source.snapshot(null), source = StaticReplaySource())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             // Published by the step that found nothing to send, before the source waits for a change
             replay.snapshot.first { it.tracks.isNotEmpty() }

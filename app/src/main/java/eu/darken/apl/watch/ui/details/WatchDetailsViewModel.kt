@@ -44,8 +44,6 @@ import eu.darken.apl.search.ui.actions.DestinationSearchAction
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.access.AccessRepo
-import eu.darken.apl.server.access.hasHistory
-import eu.darken.apl.server.access.offersHistory
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.LocationAltitudeException
 import eu.darken.apl.watch.core.LocationRadiusException
@@ -323,7 +321,7 @@ class WatchDetailsViewModel @Inject constructor(
     /** Seen hours of an aircraft watch open on the map where there is aircraft history, also as an upsell. */
     private val hourReplay: Flow<Boolean> = combine(
         status.map { it is AircraftWatch.Status }.distinctUntilChanged(),
-        accessRepo.state.map { it.hasHistory }.distinctUntilChanged(),
+        accessRepo.state.map { it?.hasHistoryTracks == true }.distinctUntilChanged(),
     ) { isAircraft, hasHistory -> isAircraft && hasHistory }
         .distinctUntilChanged()
 
@@ -561,8 +559,8 @@ class WatchDetailsViewModel @Inject constructor(
         log(tag) { "replayHourSlot(${slot.state}, ${slot.hours})" }
         val watchStatus = status.first() as? AircraftWatch.Status ?: return@launch
         if (slot.state != WatchActivityGrid.State.ACTIVE || slot.hours.isEmpty()) return@launch
-        val access = accessRepo.state.value?.takeIf { it.hasHistory } ?: return@launch
-        if (!access.offersHistory) {
+        val access = accessRepo.state.value?.takeIf { it.hasHistoryTracks } ?: return@launch
+        if (!access.offersHistoryTracks) {
             events.emit(WatchDetailsEvents.HistoryUpsell)
             return@launch
         }

@@ -34,7 +34,7 @@ class MapFramesOpenedReplayTest : BaseTest() {
     fun `back after a second opening ended without publishing leaves the first opening's session shown`() = runTest {
         val frames = frames()
         val first = frames.hold { Unit }
-        val earlier = frames.publish(first, zone, from, until, base, snapshot())
+        val earlier = frames.publish(first, zone, from, until, base, snapshot(), source = StaticReplaySource())
         frames.replay.value shouldBe earlier
 
         val second = frames.hold { Unit }
@@ -50,12 +50,12 @@ class MapFramesOpenedReplayTest : BaseTest() {
     fun `back after a second opening published closes the session it published`() = runTest {
         val frames = frames()
         val first = frames.hold { Unit }
-        val earlier = frames.publish(first, zone, from, until, base, snapshot())
+        val earlier = frames.publish(first, zone, from, until, base, snapshot(), source = StaticReplaySource())
         frames.replay.value shouldBe earlier
 
         val second = frames.hold { Unit }
         frames.opening.value shouldBe true
-        val later = frames.publish(second, zone, from, until, base + 60_000, snapshot())
+        val later = frames.publish(second, zone, from, until, base + 60_000, snapshot(), source = StaticReplaySource())
         frames.replay.value shouldBe later
 
         frames.backFromOpening() shouldBe MapFrames.OpeningBack.CLOSED

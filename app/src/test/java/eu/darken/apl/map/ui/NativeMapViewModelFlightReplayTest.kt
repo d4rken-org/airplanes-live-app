@@ -234,8 +234,6 @@ class NativeMapViewModelFlightReplayTest : BaseTest() {
         legsEntitled: Boolean = true,
         tracksEntitled: Boolean = true,
     ) = mockk<AccessState>(relaxed = true) {
-        every { hasAircraftHistory } returns true
-        every { offersAircraftHistory } returns true
         every { hasHistoryTracks } returns true
         every { offersHistoryTracks } returns tracksEntitled
         every { hasHistoryLegs } returns legsListed

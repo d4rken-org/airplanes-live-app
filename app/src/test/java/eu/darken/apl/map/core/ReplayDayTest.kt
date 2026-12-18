@@ -29,6 +29,7 @@ class ReplayDayTest : BaseTest() {
             until,
             ReplaySnapshot(emptyMap(), ReplayLoad(from, until), highlight = null, version = 0),
             MapFrames.State(day = MapFrames.localDate(from, zone), cursor = from),
+            source = StaticReplaySource(),
         )
         return replay.days.map { it to replay.day(it).shown(from, until) }
     }

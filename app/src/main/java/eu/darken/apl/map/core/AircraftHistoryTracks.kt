@@ -1,15 +1,10 @@
 package eu.darken.apl.map.core
 
-import eu.darken.apl.main.core.aircraft.AircraftHex
-import eu.darken.apl.server.api.HistoryAircraftResponse
 import eu.darken.apl.server.api.HistoryHourStatus
 import eu.darken.apl.server.api.HistoryRunSpan
 import eu.darken.apl.server.api.TrailPoint
 
-/**
- * The loads of aircraft history: one per aircraft at a time, and only the newest one counts. Not
- * thread safe, the owner guards it.
- */
+/** The shape of an aircraft's history track, and the cap on how many points of it are kept. */
 class AircraftHistoryTracks(
     private val maxPoints: Int = MAX_POINTS,
 ) {
@@ -65,8 +60,9 @@ class AircraftHistoryTracks(
     }
 
     /**
-     * One answer for `[from, until)`, epoch ms. [segments] ascending, at most [MAX_POINTS] points of the
-     * newest, with the server's neighbours just outside the range.
+     * An aircraft's track over `[from, until)`, epoch ms. [segments] ascending, keeping the newest points within the
+     * cap where the assembler applies one ([omittedUntil] notes where the dropped ones end), with the neighbours just
+     * outside the range.
      */
     data class Track(
         val maxGapMs: Long,
@@ -99,39 +95,6 @@ class AircraftHistoryTracks(
         val points: List<TrailPoint> get() = segments.flatMap { segment -> segment.points.map { it.point } }
     }
 
-    private val newestRequest = mutableMapOf<AircraftHex, Long>()
-    private val loading = mutableSetOf<AircraftHex>()
-    private var requests = 0L
-
-    /** A request number, or null while one for [hex] is still out. */
-    fun begin(hex: AircraftHex): Long? {
-        if (hex in loading) return null
-        requests++
-        newestRequest[hex] = requests
-        loading.add(hex)
-        return requests
-    }
-
-    /** Ascending and capped, without touching any state: safe to call without the owner's guard. */
-    fun prepare(response: HistoryAircraftResponse): Track {
-        val points = response.points
-        val ascending = (1 until points.size).all { points[it - 1].observedAt <= points[it].observedAt }
-        val ordered = if (ascending) points else points.sortedBy { it.observedAt }
-        val kept = ordered.takeLast(maxPoints)
-        return Track(
-            points = kept,
-            maxGapMs = response.maxGapMs,
-            from = response.from,
-            until = response.until,
-            omittedUntil = kept.firstOrNull()?.observedAt?.takeIf { kept.size < ordered.size },
-            runs = response.runs,
-            hours = response.hours,
-            registration = response.registration,
-            aircraftType = response.aircraftType,
-            category = response.category,
-        )
-    }
-
     /**
      * The newest points of ascending [segments] within the cap, and where the dropped ones end, null when
      * none were. A segment the cap cuts keeps its bounds.
@@ -147,17 +110,6 @@ class AircraftHistoryTracks(
             if (points.isNotEmpty()) kept.addFirst(segment.copy(points = points))
         }
         return kept.toList() to kept.firstOrNull()?.points?.first()?.observedAt
-    }
-
-    /** False when a newer request for [hex] was made since, its answer is the one that counts. */
-    fun complete(hex: AircraftHex, request: Long): Boolean {
-        if (newestRequest[hex] != request) return false
-        loading.remove(hex)
-        return true
-    }
-
-    fun fail(hex: AircraftHex, request: Long) {
-        if (newestRequest[hex] == request) loading.remove(hex)
     }
 
     companion object {

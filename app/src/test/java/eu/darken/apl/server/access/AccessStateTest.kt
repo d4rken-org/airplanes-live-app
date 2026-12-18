@@ -127,6 +127,17 @@ class AccessStateTest : BaseTest() {
     }
 
     @Test
+    fun `a policy listing history_aircraft but not history_tracks has no history tracks`() {
+        val state = stateOf(
+            accessResponse(limitsExtra = """, "historyReplay": true""", operations = """["map", "history_aircraft"]""")
+        )
+
+        state.limits.historyReplay shouldBe true
+        state.hasHistoryTracks shouldBe false
+        state.offersHistoryTracks shouldBe false
+    }
+
+    @Test
     fun `past flights are offered with their operation and history replay`() {
         val state = stateOf(
             accessResponse(

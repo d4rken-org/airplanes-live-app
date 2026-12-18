@@ -9,6 +9,7 @@ import eu.darken.apl.map.ui.DestinationMap
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.server.access.replayPolicy
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
@@ -100,8 +101,8 @@ class WatchDetailsViewModelHourReplayTest {
 
     /** A tap that did nothing leaves both queues empty, so the next navigation and event are these. */
     private suspend fun WatchDetailsViewModel.shouldHaveDoneNothing(watchId: String = AIRCRAFT_ID) {
-        goUpgrade()
-        navEvents.first() shouldBe NavEvent.GoTo(DestinationUpgrade)
+        navUp()
+        navEvents.first() shouldBe NavEvent.Up
         removeAlert()
         events.first() shouldBe WatchDetailsEvents.RemovalConfirmation(watchId)
     }
@@ -186,6 +187,17 @@ class WatchDetailsViewModelHourReplayTest {
     }
 
     @Test
+    fun `a policy listing history_aircraft but no history tracks opens no hours and offers no upgrade`() = vmTest {
+        access.value = replayPolicy("map", "history_aircraft")
+        val vm = createViewModel()
+        vm.state.first().hourReplay shouldBe false
+
+        vm.replayHourSlot(slot(HOUR))
+
+        vm.shouldHaveDoneNothing()
+    }
+
+    @Test
     fun `without access state hours do not open`() = vmTest {
         access.value = null
         val vm = createViewModel()
@@ -212,8 +224,6 @@ class WatchDetailsViewModelHourReplayTest {
         access.value = mockk<AccessState> {
             every { offersWatchHourAircraft } returns false
             every { maxLocationWatchRadiusKm } returns 25
-            every { hasAircraftHistory } returns false
-            every { offersAircraftHistory } returns false
             every { hasHistoryTracks } returns true
             every { offersHistoryTracks } returns true
             every { hasHistoryAreaTracks } returns false
@@ -246,10 +256,8 @@ class WatchDetailsViewModelHourReplayTest {
     private fun accessState(hasHistory: Boolean, offersHistory: Boolean) = mockk<AccessState> {
         every { offersWatchHourAircraft } returns false
         every { maxLocationWatchRadiusKm } returns 25
-        every { hasAircraftHistory } returns hasHistory
-        every { offersAircraftHistory } returns offersHistory
-        every { hasHistoryTracks } returns false
-        every { offersHistoryTracks } returns false
+        every { hasHistoryTracks } returns hasHistory
+        every { offersHistoryTracks } returns offersHistory
         every { hasHistoryAreaTracks } returns false
         every { offersHistoryAreaTracks } returns false
     }

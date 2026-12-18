@@ -10,14 +10,6 @@ import kotlinx.serialization.Transient
 import java.time.Duration
 import java.time.Instant
 
-/** The server has some aircraft history, either operation, also where the tier lacks it. */
-val AccessState?.hasHistory: Boolean
-    get() = this != null && (hasAircraftHistory || hasHistoryTracks)
-
-/** Aircraft history in hour chunks when offered, see [AccessState.offersHistoryTracks], else one aircraft at a time. */
-val AccessState?.offersHistory: Boolean
-    get() = this != null && (offersAircraftHistory || offersHistoryTracks)
-
 @Serializable
 data class AccessState(
     val installationId: String,
@@ -109,13 +101,6 @@ data class AccessState(
     val offersFeederMonitor: Boolean
         get() = OPERATION_FEEDER_MONITOR in aircraftOperations
 
-    /** The server has aircraft history at all, also for tiers it is not part of, see [offersAircraftHistory]. */
-    val hasAircraftHistory: Boolean
-        get() = OPERATION_HISTORY_AIRCRAFT in aircraftOperations
-
-    val offersAircraftHistory: Boolean
-        get() = limits.historyReplay && hasAircraftHistory
-
     /** The server replays several aircraft at once, also for tiers it is not part of, see [offersHistoryTracks]. */
     val hasHistoryTracks: Boolean
         get() = OPERATION_HISTORY_TRACKS in aircraftOperations
@@ -155,7 +140,6 @@ data class AccessState(
         get() = Instant.ofEpochMilli(usage.resetsAt)
 
     companion object {
-        const val OPERATION_HISTORY_AIRCRAFT = "history_aircraft"
         const val OPERATION_HISTORY_TRACKS = "history_tracks"
         const val OPERATION_HISTORY_AREA_TRACKS = "history_area_tracks"
         const val OPERATION_HISTORY_LEGS = "history_legs"

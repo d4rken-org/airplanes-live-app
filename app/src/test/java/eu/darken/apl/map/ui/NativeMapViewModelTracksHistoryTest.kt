@@ -17,7 +17,6 @@ import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.request.Bucket
 import eu.darken.apl.main.core.request.RequestCoordinator
-import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.AircraftKind
 import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.FakeTracksServer
@@ -40,6 +39,7 @@ import eu.darken.apl.map.ui.NativeMapViewModel.Selected
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.server.access.replayPolicy
 import eu.darken.apl.server.api.HistoryHourStatus
 import eu.darken.apl.server.api.HistoryTrackAircraft
 import eu.darken.apl.server.api.HistoryTrackHour
@@ -232,11 +232,9 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         unmockkStatic(SystemClock::class)
     }
 
-    /** History of both kinds exists; [tracks] adds history tracks, [offered] says whether the tier has it. */
+    /** History tracks exist with [tracks], [offered] says whether the tier has them. */
     private fun offering(tracks: Boolean = true, offered: Boolean = true) {
         access.value = mockk<AccessState>(relaxed = true) {
-            every { hasAircraftHistory } returns true
-            every { offersAircraftHistory } returns offered
             every { hasHistoryTracks } returns tracks
             every { offersHistoryTracks } returns (tracks && offered)
         }
@@ -391,8 +389,6 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         runCurrent()
     }
 
-    private fun noLegacyLoad() = coVerify(exactly = 0) { provider.loadHistory(any()) }
-
     /** Every page answers one hour, `next` points at the following one. */
     private fun pagedHourByHour() {
         server.script = { request ->
@@ -402,7 +398,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         }
     }
 
-    // Parity with the legacy single replay
+    // One aircraft's history
 
     @Test
     fun `History opens at the newest positions of the past 7 days, through history tracks`() = historyTest {
@@ -427,7 +423,6 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         events.filterIsInstance<NativeMapEvents.FitBounds>().last().south shouldBe 52.0
         events.historyNotes() shouldBe emptyList()
         vm.current.historyAction shouldBe null
-        noLegacyLoad()
     }
 
     @Test
@@ -486,7 +481,6 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         answer("CCCCCC", live = false)
 
         vm.shouldShowPassedHistory(events)
-        noLegacyLoad()
     }
 
     @Test
@@ -499,7 +493,6 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         answer("CCCCCC", live = false)
 
         vm.shouldShowPassedHistory(events)
-        noLegacyLoad()
     }
 
     @Test
@@ -550,10 +543,13 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         val events = eventsOf(vm)
 
         answer("CCCCCC", live = false)
+        runCurrent()
 
         vm.historyView.value shouldBe null
         events.historyNotes() shouldBe emptyList()
-        noLegacyLoad()
+        sources.single().hexes shouldBe listOf("CCCCCC")
+        server.requests.shouldNotBeEmpty()
+        vm.historyOpening.value shouldBe false
     }
 
     @Test
@@ -563,9 +559,13 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         val events = eventsOf(vm)
 
         answer("CCCCCC", live = false)
+        runCurrent()
 
         vm.historyView.value shouldBe null
         events.historyNotes() shouldBe emptyList()
+        sources.single().hexes shouldBe listOf("CCCCCC")
+        server.requests.shouldNotBeEmpty()
+        vm.historyOpening.value shouldBe false
     }
 
     @Test
@@ -604,7 +604,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         events.filterIsInstance<NativeMapEvents.FitBounds>().last().south shouldBe 48.0
         events.historyNotes() shouldBe emptyList()
         sources.single().hexes shouldBe listOf("CCCCCC")
-        noLegacyLoad()
+        events.filterIsInstance<NativeMapEvents.PeekSheet>() shouldBe listOf(NativeMapEvents.PeekSheet(Selected.Aircraft("CCCCCC")))
     }
 
     @Test
@@ -684,6 +684,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
 
         vm.historyView.value shouldBe null
         server.requests.shouldBeEmpty()
+        sources.shouldBeEmpty()
         events.historyNotes() shouldBe listOf(unavailable(NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED))
     }
 
@@ -752,26 +753,6 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     // Without history tracks
 
     @Test
-    fun `without history tracks History is the legacy single replay and the pins are left out`() = historyTest {
-        offering(tracks = false)
-        coEvery { provider.loadHistory("CCCCCC") } returns AircraftHistoryTracks.Track(
-            points = listOf(0L, 60_000, 120_000).map { TrailPoint(52.0, 8.0, 35_000.0, noonOf(newestDay) + it) },
-            maxGapMs = 300_000,
-            from = now - 7 * 24 * HOUR,
-            until = now,
-        )
-        val vm = selectedViewModel("CCCCCC", pins = listOf("AAAAAA"))
-        vm.current.historyPinned shouldBe 0
-
-        vm.openHistory()
-
-        vm.historyView.value.shouldNotBeNull().hex shouldBe "CCCCCC"
-        coVerify(exactly = 1) { provider.loadHistory("CCCCCC") }
-        coVerify(exactly = 0) { provider.loadHistory("AAAAAA") }
-        verify(exactly = 0) { aircraftSources.create(any(), any(), any(), any(), any()) }
-    }
-
-    @Test
     fun `without history tracks the pins offer no history`() = historyTest {
         offering(tracks = false)
         val vm = viewModel().apply { init() }
@@ -782,6 +763,26 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         vm.openPinnedHistory()
         vm.historyView.value shouldBe null
         sources.shouldBeEmpty()
+    }
+
+    @Test
+    fun `a policy listing history_aircraft but no history tracks hides History, and opening it does nothing`() = historyTest {
+        access.value = replayPolicy("map", "history_aircraft")
+        fly("CCCCCC")
+        val vm = selectedViewModel("CCCCCC", pins = listOf("AAAAAA"))
+        val events = eventsOf(vm)
+        val navEvents = navEventsOf(vm)
+        vm.current.historyAction shouldBe null
+        vm.current.historyPinned shouldBe 0
+
+        vm.openHistory()
+        runCurrent()
+
+        vm.historyView.value shouldBe null
+        verify(exactly = 0) { aircraftSources.create(any(), any(), any(), any(), any()) }
+        server.requests shouldBe emptyList()
+        navEvents shouldBe emptyList()
+        events.historyNotes() shouldBe emptyList()
     }
 
     // The selection with its pins
@@ -1332,8 +1333,6 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
      */
     private fun TestScope.realStatsLegs(listed: Boolean = true, entitled: Boolean = true) {
         access.value = mockk<AccessState>(relaxed = true) {
-            every { hasAircraftHistory } returns true
-            every { offersAircraftHistory } returns true
             every { hasHistoryTracks } returns true
             every { offersHistoryTracks } returns true
             every { hasHistoryLegs } returns listed
@@ -2307,6 +2306,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         events.historyNotes() shouldBe listOf(unavailable(NativeMapEvents.HistoryUnavailable.Reason.LIMIT_REACHED))
         vm.historyView.value shouldBe null
         server.requests.shouldBeEmpty()
+        sources.shouldBeEmpty()
         vm.current.selection shouldBe Selected.Aircraft("AAAAAA")
         vm.current.toggles.follow shouldBe false
     }
@@ -2384,9 +2384,9 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     }
 
     @Test
-    fun `a history past the single answer's point cap through history tracks keeps every position`() = historyTest {
+    fun `a history over more than MAX_POINTS positions through history tracks keeps every position`() = historyTest {
         offering()
-        // A position a second over six hours of the newest day: more points than a single answer keeps
+        // A position a second over six hours of the newest day: 21,600 positions, more than `AircraftHistoryTracks.MAX_POINTS`
         val start = noonOf(newestDay) - 6 * HOUR
         val end = noonOf(newestDay)
         server.script = { request ->
