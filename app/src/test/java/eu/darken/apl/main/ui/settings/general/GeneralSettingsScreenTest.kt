@@ -1,8 +1,10 @@
 package eu.darken.apl.main.ui.settings.general
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -12,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.common.theming.ThemeColor
 import eu.darken.apl.common.theming.ThemeMode
@@ -140,6 +144,20 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
         upgradeClicks shouldBe 1
         reportedLevels shouldBe emptyList()
         composeRule.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test
+    fun `not upgraded, a tap on the fast radio opens the upgrade screen and reports no level`() {
+        setScreen(isUpgraded = false)
+
+        backgroundSyncRow().performClick()
+        inDialog("Fast").performTouchInput {
+            // The radio sits at the row's start and is 24dp wide
+            click(Offset(12.dp.toPx(), centerY))
+        }
+
+        upgradeClicks shouldBe 1
+        reportedLevels shouldBe emptyList()
     }
 
     @Test

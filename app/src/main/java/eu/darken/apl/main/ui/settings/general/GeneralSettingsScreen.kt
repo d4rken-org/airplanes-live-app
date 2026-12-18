@@ -1,6 +1,6 @@
 package eu.darken.apl.main.ui.settings.general
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -308,13 +309,14 @@ private fun BackgroundSyncDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClick = onClick)
+                            .selectable(selected = level == selected, role = Role.RadioButton, onClick = onClick)
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // A disabled RadioButton with its own onClick swallows taps on its area, see GeneralSettingsScreenTest
                         RadioButton(
                             selected = level == selected,
-                            onClick = onClick,
+                            onClick = null,
                             enabled = !requiresUpgrade,
                         )
                         Column(
