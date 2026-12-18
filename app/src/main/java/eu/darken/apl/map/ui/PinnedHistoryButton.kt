@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
+import eu.darken.apl.common.settings.UpgradeChip
 
 /** History of the [count] pinned aircraft while nothing is selected, where the sheet's history chip would be. */
 @Composable
@@ -49,7 +50,7 @@ internal fun PinnedHistoryButton(
                 text = pluralStringResource(R.plurals.map_history_pinned_action, count, count),
                 style = MaterialTheme.typography.labelLarge,
             )
-            if (action == NativeMapViewModel.HistoryAction.LOCKED) HistoryProBadge()
+            if (action == NativeMapViewModel.HistoryAction.LOCKED) UpgradeChip()
         }
     }
 }

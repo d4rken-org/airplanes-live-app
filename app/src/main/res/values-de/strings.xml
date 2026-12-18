@@ -1053,7 +1053,7 @@
     <string name="feeder_access_free_title">Sendest du schon Daten an airplanes.live?</string>
     <string name="feeder_access_free_msg">Verknüpfe deinen Empfänger, und diese Installation wird Pro.</string>
     <string name="upgrade_title">Upgrade-Status</string>
-    <string name="upgrade_chip_label">UPGRADE</string>
+    <string name="upgrade_required_label">Upgrade erforderlich</string>
     <string name="upgrade_tier_chip_free">KOSTENLOS</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Pro-Stufe</string>

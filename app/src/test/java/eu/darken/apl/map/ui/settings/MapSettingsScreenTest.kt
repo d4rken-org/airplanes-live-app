@@ -68,14 +68,16 @@ class MapSettingsScreenTest : BaseComposeTest() {
 
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
-    private fun allInDialog(text: String) = composeRule.onAllNodes(hasText(text) and hasAnyAncestor(isDialog()))
+    private val proChip = hasContentDescription("Requires upgrade, PRO")
+
+    private fun chipsInDialog() = composeRule.onAllNodes(proChip and hasAnyAncestor(isDialog()), useUnmergedTree = true)
 
     @Test
     fun `not upgraded, a fixed style opens the upgrade screen and reports no style`() {
         setScreen(isUpgraded = false)
 
         openStyleDialog()
-        allInDialog("UPGRADE").assertCountEquals(5)
+        chipsInDialog().assertCountEquals(5)
         inDialog("OpenFreeMap Liberty").performScrollTo().performClick()
 
         upgradeClicks shouldBe 1
@@ -88,7 +90,7 @@ class MapSettingsScreenTest : BaseComposeTest() {
         setScreen(isUpgraded = false)
 
         openStyleDialog()
-        allInDialog("UPGRADE")[0].performScrollTo().performClick()
+        chipsInDialog()[0].performScrollTo().performClick()
 
         upgradeClicks shouldBe 1
         reportedStyles shouldBe emptyList()
@@ -111,7 +113,7 @@ class MapSettingsScreenTest : BaseComposeTest() {
         setScreen(isUpgraded = true)
 
         openStyleDialog()
-        allInDialog("UPGRADE").assertCountEquals(0)
+        chipsInDialog().assertCountEquals(0)
         inDialog("OpenFreeMap Liberty").performScrollTo().performClick()
 
         reportedStyles shouldBe listOf(NativeMapStyle.LIBERTY)
@@ -179,7 +181,7 @@ class MapSettingsScreenTest : BaseComposeTest() {
         setScreen(isUpgraded = false)
 
         slider(RADAR_TITLE).performScrollTo().assertIsEnabled()
-        composeRule.onAllNodesWithText("UPGRADE").assertCountEquals(0)
+        composeRule.onAllNodes(proChip, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

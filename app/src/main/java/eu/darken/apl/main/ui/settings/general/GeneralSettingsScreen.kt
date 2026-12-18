@@ -3,13 +3,13 @@ package eu.darken.apl.main.ui.settings.general
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -329,7 +329,7 @@ private fun BackgroundSyncDialog(
                                 )
                                 if (requiresUpgrade) {
                                     Spacer(Modifier.width(8.dp))
-                                    UpgradeChip(onClick = onUpgrade)
+                                    UpgradeChip()
                                 }
                             }
                             Text(
@@ -462,51 +462,25 @@ private fun ValueItem(
     onUpgrade: (() -> Unit)? = null,
     anchored: @Composable () -> Unit = {},
 ) {
-    val contentAlpha = if (enabled) 1f else 0.38f
     // A disabled row stays inert: upgrading would not make it usable
     val upgradeAction = onUpgrade?.takeIf { enabled }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = upgradeAction ?: onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 16.dp)
-                    .size(24.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                )
-                if (upgradeAction != null) {
-                    Spacer(Modifier.width(8.dp))
-                    UpgradeChip(onClick = upgradeAction)
-                }
-            }
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-            )
-        }
-
-        anchored()
+    Box {
+        SettingsBaseItem(
+            title = title,
+            summary = summary,
+            icon = icon,
+            value = value,
+            enabled = enabled,
+            requiresUpgrade = upgradeAction != null,
+            onUpgrade = upgradeAction,
+            onClick = upgradeAction ?: onClick,
+        )
+        // Opens the menu under the value's end (padding: SettingsBaseItem)
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        ) { anchored() }
     }
 }

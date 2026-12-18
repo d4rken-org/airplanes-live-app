@@ -5,7 +5,9 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -80,7 +82,7 @@ class PinnedHistoryLabelsTest : BaseComposeTest() {
         setChip(HistoryAction.LOCKED, pinned = 3)
 
         composeRule.onNode(hasText("History +3 pinned") and isPlaced).assertIsDisplayed()
-        composeRule.onNode(hasText("PRO") and isPlaced).assertIsDisplayed()
+        composeRule.onNode(hasContentDescription("Requires upgrade, PRO") and isPlaced, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -90,7 +92,7 @@ class PinnedHistoryLabelsTest : BaseComposeTest() {
         composeRule.onNodeWithText("History of 4 pinned").performClick()
 
         historyClicks shouldBe 1
-        composeRule.onAllNodes(hasText("PRO")).assertCountEquals(0)
+        composeRule.onAllNodes(hasContentDescription("Requires upgrade, PRO"), useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -104,7 +106,7 @@ class PinnedHistoryLabelsTest : BaseComposeTest() {
     fun `a locked pinned history button shows the Pro badge and still offers the upgrade`() {
         setButton(HistoryAction.LOCKED, count = 2)
 
-        composeRule.onNodeWithText("PRO").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Requires upgrade, PRO", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("History of 2 pinned").performClick()
 
         historyClicks shouldBe 1

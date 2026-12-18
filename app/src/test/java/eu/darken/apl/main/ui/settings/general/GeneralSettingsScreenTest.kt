@@ -4,10 +4,10 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -65,7 +65,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
     fun `theme rows open the upgrade screen when not upgraded`() {
         setScreen(isUpgraded = false)
 
-        composeRule.onAllNodesWithText("UPGRADE").assertCountEquals(3)
+        composeRule.onAllNodes(proChip, useUnmergedTree = true).assertCountEquals(3)
 
         composeRule.onNodeWithText("Theme mode").performClick()
         composeRule.onNodeWithText("Dark").assertDoesNotExist()
@@ -80,7 +80,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
     fun `theme rows open their pickers when upgraded`() {
         setScreen(isUpgraded = true)
 
-        composeRule.onAllNodesWithText("UPGRADE").assertCountEquals(0)
+        composeRule.onAllNodes(proChip, useUnmergedTree = true).assertCountEquals(0)
 
         composeRule.onNodeWithText("Theme mode").performClick()
         composeRule.onNodeWithText("Dark").assertExists()
@@ -93,7 +93,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
     fun `color row disabled by Material You carries no upgrade chip`() {
         setScreen(isUpgraded = false, themeStyle = ThemeStyle.MATERIAL_YOU)
 
-        composeRule.onAllNodesWithText("UPGRADE").assertCountEquals(2)
+        composeRule.onAllNodes(proChip, useUnmergedTree = true).assertCountEquals(2)
 
         composeRule.onNodeWithText("Theme color").performClick()
 
@@ -104,6 +104,8 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Background sync"))
         return composeRule.onNodeWithText("Background sync")
     }
+
+    private val proChip = hasContentDescription("Requires upgrade, PRO")
 
     private fun inDialog(text: String) = composeRule.onNode(hasText(text) and hasAnyAncestor(isDialog()))
 
@@ -133,7 +135,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
         setScreen(isUpgraded = false)
 
         backgroundSyncRow().performClick()
-        inDialog("UPGRADE").performClick()
+        composeRule.onNode(proChip and hasAnyAncestor(isDialog())).performClick()
 
         upgradeClicks shouldBe 1
         reportedLevels shouldBe emptyList()
@@ -157,7 +159,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
         setScreen(isUpgraded = true)
 
         backgroundSyncRow().performClick()
-        inDialog("UPGRADE").assertDoesNotExist()
+        composeRule.onNode(proChip and hasAnyAncestor(isDialog())).assertDoesNotExist()
         inDialog("Fast").performClick()
 
         reportedLevels shouldBe listOf(BackgroundSyncLevel.FAST)

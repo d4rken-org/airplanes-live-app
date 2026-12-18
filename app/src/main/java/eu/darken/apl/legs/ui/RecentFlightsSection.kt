@@ -32,10 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
+import eu.darken.apl.common.settings.UpgradeChip
 import eu.darken.apl.common.time.durationTextCompact
 import eu.darken.apl.map.core.MapOptions
 import eu.darken.apl.map.ui.HistoryFormats
-import eu.darken.apl.map.ui.HistoryProBadge
 import eu.darken.apl.map.ui.rememberHistoryFormats
 import java.time.LocalDate
 import java.time.LocalTime
@@ -188,7 +188,7 @@ private fun LockedRow(count: Int, onClick: () -> Unit) {
                 .padding(horizontal = 6.dp)
                 .semantics { hideFromAccessibility() },
         )
-        HistoryProBadge()
+        UpgradeChip()
     }
 }
 

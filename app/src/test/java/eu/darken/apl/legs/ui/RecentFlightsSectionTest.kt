@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -186,7 +187,7 @@ class RecentFlightsSectionTest : BaseComposeTest() {
 
         state = RecentFlightsUiState.Locked(1)
         text("1 flight in the last 7 days").assertExists()
-        text(string(R.string.upgrade_tier_chip_pro)).assertExists()
+        composeRule.onNodeWithContentDescription("Requires upgrade, PRO", useUnmergedTree = true).assertExists()
 
         state = RecentFlightsUiState.Locked(12)
         text("12 flights in the last 7 days").assertExists()

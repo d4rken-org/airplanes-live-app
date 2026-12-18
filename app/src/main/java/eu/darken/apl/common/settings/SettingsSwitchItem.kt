@@ -1,10 +1,10 @@
 package eu.darken.apl.common.settings
 
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 
+/** A locked row ([requiresUpgrade]) is not a switch: tapping it calls [onUpgrade], and its switch is drawn off. */
 @Composable
 fun SettingsSwitchItem(
     title: String,
@@ -22,15 +22,16 @@ fun SettingsSwitchItem(
         summary = summary,
         modifier = modifier,
         icon = icon,
+        checked = checked,
         enabled = enabled,
         requiresUpgrade = requiresUpgrade,
         onUpgrade = onUpgrade,
         onClick = { onCheckedChange(!checked) },
         trailing = {
-            Switch(
-                checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
+            CompactSwitch(
+                checked = checked && !requiresUpgrade,
+                onCheckedChange = null,
+                enabled = enabled && !requiresUpgrade,
             )
         },
     )
