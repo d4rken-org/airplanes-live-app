@@ -1928,9 +1928,10 @@ class NativeMapViewModel @Inject constructor(
     }
 
     /**
-     * The area replay's highlighted aircraft with all of its positions, not only those in the circle, opened at the
-     * area's cursor or the nearest position. The area replay waits paused, Back returns to it and to [currentCamera].
-     * Idle reports lag behind the camera, so the map's own is passed in, null while it isn't ready.
+     * The area replay's highlighted aircraft with all of its positions over the days the history keeps, not only those in
+     * the circle, opened at the area's cursor or the nearest position. The area replay waits paused, Back returns to it
+     * and to [currentCamera]. Idle reports lag behind the camera, so the map's own is passed in, null while it isn't
+     * ready.
      */
     fun openFullFlight(currentCamera: MapOptions.Camera?) {
         val area = areaSession?.takeIf { mapFrames.replay.value === it.replay } ?: return
@@ -1960,14 +1961,17 @@ class NativeMapViewModel @Inject constructor(
         fullFlight = back
         back.job = vmScope.launch {
             val opening = try {
-                loadFullFlight(
+                val source = aircraftSources.create(listOf(hex), hex, aircraftHistoryWindow(serverClock.now()), replay.zone)
+                openAircraftSession(
                     frames = mapFrames,
-                    sources = aircraftSources,
-                    hex = hex,
-                    area = replay,
-                    cursor = left.cursor,
-                    now = serverClock.now(),
+                    source = source,
+                    highlight = hex,
                     timeout = HISTORY_TIMEOUT,
+                    target = AircraftSource.Opening.Target.At(
+                        left.cursor,
+                        otherwise = AircraftSource.Opening.Target.Nearest(left.cursor, left.cursor + 1),
+                    ),
+                    returnTo = MapFrames.ReturnTarget.Session(replay),
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -1979,21 +1983,21 @@ class NativeMapViewModel @Inject constructor(
                     ServerCodes.APP_UPDATE_REQUIRED -> NativeMapEvents.HistoryUnavailable.Reason.UPDATE_REQUIRED
                     else -> NativeMapEvents.HistoryUnavailable.Reason.FAILED
                 }
-                FullFlightOpening.Failed(reason)
+                AircraftSessionOpening.Failed(reason)
             }
             when (opening) {
-                is FullFlightOpening.Opened -> {
+                is AircraftSessionOpening.Opened -> {
                     log(tag, INFO) { "Full flight of $hex opened on ${opening.replay.state.value.day}" }
-                    watchHistoryProblems(opening.replay, opening.source)
+                    watchHistoryProblems(opening.replay, opening.replay.source)
                     fitHistory(opening.replay)
                 }
 
-                FullFlightOpening.Empty -> {
+                AircraftSessionOpening.Empty -> {
                     events.emit(NativeMapEvents.HistoryEmpty)
                     backToArea(back)
                 }
 
-                is FullFlightOpening.Failed -> {
+                is AircraftSessionOpening.Failed -> {
                     events.emit(NativeMapEvents.HistoryUnavailable(opening.reason))
                     if (opening.reason == NativeMapEvents.HistoryUnavailable.Reason.NO_ACCESS) {
                         this@NativeMapViewModel.launch { accessRepo.refreshThrottled("history-restricted") }
@@ -2001,7 +2005,7 @@ class NativeMapViewModel @Inject constructor(
                     backToArea(back)
                 }
 
-                FullFlightOpening.Dropped -> backToArea(back)
+                AircraftSessionOpening.Dropped -> backToArea(back)
             }
         }
     }
