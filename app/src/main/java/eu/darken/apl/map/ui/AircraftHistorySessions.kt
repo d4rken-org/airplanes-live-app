@@ -138,9 +138,9 @@ internal suspend fun <T> whileProgressing(progress: StateFlow<Long>, timeout: Du
 
 /**
  * Loads what [source]'s highlighted aircraft needs for [target], or else searches all of its aircraft, and publishes
- * the session where its opening resolved. The map holds its last frame meanwhile, see [MapFrames.hold]; nothing is
- * published when the opening fails, finds nothing, makes no progress for [timeout] or the hold ended. [hold] when the
- * caller took it already, see [holdOpening].
+ * the session where its opening resolved, leaving back to [returnTo]. The map holds its last frame meanwhile, see
+ * [MapFrames.hold]; nothing is published when the opening fails, finds nothing, makes no progress for [timeout] or the
+ * hold ended. [hold] when the caller took it already, see [holdOpening].
  */
 internal suspend fun openAircraftSession(
     frames: MapFrames,
@@ -148,6 +148,7 @@ internal suspend fun openAircraftSession(
     highlight: AircraftHex,
     timeout: Duration,
     target: AircraftSource.Opening.Target = AircraftSource.Opening.Target.Newest,
+    returnTo: MapFrames.ReturnTarget = MapFrames.ReturnTarget.Live,
     hold: MapFrames.Hold<AircraftSource.Opening?> = frames.holdOpening(source, timeout, target),
 ): AircraftSessionOpening {
     try {
@@ -176,6 +177,7 @@ internal suspend fun openAircraftSession(
                     until = window.until,
                     cursor = opening.cursor,
                     snapshot = source.snapshot(highlight),
+                    returnTo = returnTo,
                     source = source,
                 ) ?: return AircraftSessionOpening.Dropped
                 AircraftSessionOpening.Opened(replay)
