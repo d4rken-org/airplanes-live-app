@@ -1,6 +1,7 @@
 package eu.darken.apl.map.ui
 
 import eu.darken.apl.map.core.ReplayDay
+import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.roundToLong
 
@@ -18,6 +19,9 @@ internal data class AxisLabel(val time: Long, val kind: Kind) {
 
         /** A clock time, e.g. "00:31". */
         TIME,
+
+        /** A day's start on the Stats time axis, written as its date, e.g. "Tue 17". */
+        DATE,
     }
 }
 
@@ -84,14 +88,73 @@ internal fun placeAxisLabels(slots: List<AxisSlot>, available: Float, gap: Float
         else -> lefts[slots.lastIndex] = endLeft
     }
     val drawn = slots.indices.mapNotNull { i -> lefts[i]?.let { it to it + slots[i].width } }.toMutableList()
-    for (i in 1 until slots.lastIndex) {
-        val slot = slots[i]
-        val left = (slot.anchor - slot.width / 2f).coerceIn(0f, (available - slot.width).coerceAtLeast(0f))
-        val right = left + slot.width
-        if (drawn.all { (l, r) -> left >= r + gap || right + gap <= l }) {
-            lefts[i] = left
-            drawn += left to right
+    for (i in 1 until slots.lastIndex) lefts[i] = drawn.placeCentred(slots[i], available, gap)
+    return lefts
+}
+
+/**
+ * [slot]'s left edge centred on its anchor within `[0, available]`, added to the drawn `left to right` ranges; null
+ * where it comes closer than [gap] to one of them.
+ */
+private fun MutableList<Pair<Float, Float>>.placeCentred(slot: AxisSlot, available: Float, gap: Float): Float? {
+    val left = (slot.anchor - slot.width / 2f).coerceIn(0f, (available - slot.width).coerceAtLeast(0f))
+    val right = left + slot.width
+    if (any { (l, r) -> left < r + gap && right + gap > l }) return null
+    add(left to right)
+    return left
+}
+
+private val RANGE_AXIS_STEPS_MINUTES = longArrayOf(5, 10, 15, 30, 60, 120, 180, 360, 720)
+
+/**
+ * The shortest step of the Stats time axis at which times [labelWidth] px wide, spacing included, don't touch over
+ * [span] ms drawn [width] px wide; the longest step where none does.
+ */
+internal fun rangeAxisStepMinutes(span: Long, width: Float, labelWidth: Float): Long {
+    val ms = span.coerceAtLeast(1)
+    return RANGE_AXIS_STEPS_MINUTES.firstOrNull { it * 60_000f / ms * width >= labelWidth }
+        ?: RANGE_AXIS_STEPS_MINUTES.last()
+}
+
+/**
+ * The ticks of the Stats time axis over `[start, end)`: each day's start ([AxisLabel.Kind.DATE]) and the local times
+ * at multiples of [stepMinutes] from midnight ([AxisLabel.Kind.TIME]). A clock change skips local times (no tick) or
+ * repeats them (a tick each). e.g. 21:10 to 05:00 at 2 h: 22:00 TIME, 00:00 DATE, 02:00 and 04:00 TIME.
+ */
+internal fun rangeAxis(start: Long, end: Long, zone: ZoneId, stepMinutes: Long): List<AxisLabel> {
+    if (end <= start) return emptyList()
+    val rules = zone.rules
+    val firstDate = Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
+    val lastDate = Instant.ofEpochMilli(end - 1).atZone(zone).toLocalDate()
+    val labels = generateSequence(firstDate) { it.plusDays(1) }.takeWhile { it <= lastDate }.flatMap { date ->
+        // Not always 00:00: a clock change can skip midnight
+        val dayStart = AxisLabel(date.atStartOfDay(zone).toInstant().toEpochMilli(), AxisLabel.Kind.DATE)
+        val midnight = date.atStartOfDay()
+        val times = (0 until 24 * 60L step stepMinutes).asSequence().flatMap { minutes ->
+            val local = midnight.plusMinutes(minutes)
+            rules.getValidOffsets(local).map { AxisLabel(local.toInstant(it).toEpochMilli(), AxisLabel.Kind.TIME) }
         }
+        sequenceOf(dayStart) + times
+    }
+    return labels
+        .filter { it.time in start until end }
+        .sortedWith(compareBy({ it.time }, { if (it.kind == AxisLabel.Kind.DATE) 0 else 1 }))
+        .distinctBy { it.time }
+        .toList()
+}
+
+/**
+ * The left edge of each of [slots] drawn on the Stats time axis, null where it is left out. Each centres on its
+ * anchor within `[0, available]` and gives way to drawn ones closer than [gap]; [AxisLabel.Kind.DATE] ones are drawn
+ * first.
+ *
+ * e.g. two labels 30 px wide, gap 4, in 100 px: a TIME at 40 and a DATE at 60 give null and 45.
+ */
+internal fun placeRangeAxisLabels(slots: List<AxisSlot>, available: Float, gap: Float): List<Float?> {
+    val lefts = MutableList<Float?>(slots.size) { null }
+    val drawn = mutableListOf<Pair<Float, Float>>()
+    slots.indices.sortedBy { if (slots[it].kind == AxisLabel.Kind.DATE) 0 else 1 }.forEach { i ->
+        lefts[i] = drawn.placeCentred(slots[i], available, gap)
     }
     return lefts
 }

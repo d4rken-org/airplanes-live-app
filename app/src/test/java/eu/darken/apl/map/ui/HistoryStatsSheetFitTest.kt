@@ -13,8 +13,6 @@ import eu.darken.apl.R
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.common.time.bestDateTimeFormatter
 import eu.darken.apl.map.core.AircraftHistoryTracks
-import eu.darken.apl.map.core.HistoryFlights
-import eu.darken.apl.map.core.HistoryFlights.FlightEnd
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.ReplayDay
@@ -68,24 +66,14 @@ class HistoryStatsSheetFitTest : BaseComposeTest() {
         callsign = "DLH4AB",
         aircraftCount = 1,
         statsOn = true,
-        statsFlight = HistoryFlights.FlightAt(
-            flight = HistoryFlights.Flight(
-                start = at(10, 0),
-                end = at(10, 30),
-                takeOff = FlightEnd.Seen(takeOff),
-                landing = FlightEnd.Cut(at(11, 0)),
-                airborneMs = (12 * 60 + 45) * 60_000L,
-                distanceMeters = 9_876_000.0,
-                highestFeet = 41_000.0,
-                fastestKnots = 588.0,
-                speeds = listOf(HistoryFlights.SpeedPiece(at(10, 0), at(10, 30), 420.0)),
-            ),
-            rangeStart = at(9, 55),
-            rangeEnd = at(10, 35),
-            cursorInRange = true,
-        ),
+        statsFlight = testStatsFlight(timeline, testLeg(at(10, 0), at(10, 30), pointCount = 31), day.start, day.end, at(10, 10)) {
+            it.withSpeed(at(10, 0), at(10, 30), 420.0)
+                .copy(distanceMeters = 9_876_000.0, highestFeet = 41_000.0, fastestKnots = 588.0)
+        },
         statsTakeOff = StatsEnd.Seen(takeOff),
-        statsLanding = StatsEnd.NotLoaded(retryable = true),
+        // Airborne 12 h 45 min
+        statsLanding = StatsEnd.Seen(takeOff + (12 * 60 + 45) * 60_000L),
+        statsGraph = StatsGraph.NotLoaded(retryable = true),
     )
 
     private fun SemanticsNode.textLayout(): TextLayoutResult {
@@ -103,10 +91,11 @@ class HistoryStatsSheetFitTest : BaseComposeTest() {
         layout.getLineEnd(0, visibleEnd = true) shouldBe text.length
     }
 
-    private fun textNode(text: String, substring: Boolean = false): SemanticsNode = composeRule
+    private fun textNodes(text: String, substring: Boolean = false): List<SemanticsNode> = composeRule
         .onAllNodes(hasText(text, substring = substring), useUnmergedTree = true)
         .fetchSemanticsNodes()
-        .single()
+
+    private fun textNode(text: String, substring: Boolean = false): SemanticsNode = textNodes(text, substring).single()
 
     private fun assertFits() {
         composeRule.setContent {
@@ -133,8 +122,10 @@ class HistoryStatsSheetFitTest : BaseComposeTest() {
             R.string.map_history_stats_distance,
             R.string.map_history_stats_highest,
             R.string.map_history_stats_fastest,
-            R.string.map_history_stats_not_loaded,
         ).map { context.getString(it) }.forEach { textNode(it).assertWhole(it) }
+        // Each figure from the positions
+        val notLoaded = context.getString(R.string.map_history_stats_not_loaded)
+        textNodes(notLoaded).also { it.size shouldBe 3 }.forEach { it.assertWhole(notLoaded) }
 
         val locale = context.resources.configuration.locales[0]
         val weekday = Instant.ofEpochMilli(takeOff).atZone(utc).format(bestDateTimeFormatter(locale, "EEE"))

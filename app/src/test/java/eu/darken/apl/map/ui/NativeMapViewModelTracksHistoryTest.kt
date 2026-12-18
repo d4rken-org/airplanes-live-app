@@ -10,6 +10,9 @@ import eu.darken.apl.common.compose.preview.FakeAircraft
 import eu.darken.apl.common.datastore.DataStoreValue
 import eu.darken.apl.common.flight.FlightRepo
 import eu.darken.apl.common.navigation.NavEvent
+import eu.darken.apl.legs.core.FlightLegsRepo
+import eu.darken.apl.legs.core.LegEvidence
+import eu.darken.apl.legs.core.LegsResult
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.request.Bucket
@@ -18,7 +21,6 @@ import eu.darken.apl.map.core.AircraftHistoryTracks
 import eu.darken.apl.map.core.AircraftKind
 import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.FakeTracksServer
-import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryStore
 import eu.darken.apl.map.core.MapAircraftProvider
 import eu.darken.apl.map.core.MapFrames
@@ -58,11 +60,13 @@ import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.WatchRepo
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -70,15 +74,18 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -199,6 +206,19 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         }
     }
 
+    private val statsLegs = FakeStatsLegs()
+
+    /** Set by [realStatsLegs], the view models made from then on use it instead of [statsLegs]. */
+    private var statsLegsLoaders: StatsLegsLoader.Factory? = null
+    private val mismatchRefreshes = mutableListOf<Pair<String, String>>()
+    private var mismatchAnswer: LegsResult = LegsResult.NotReady
+    private val flightLegsRepo = mockk<FlightLegsRepo>(relaxed = true) {
+        coEvery { refreshAfterMismatch(any(), any()) } coAnswers {
+            mismatchRefreshes += firstArg<String>() to secondArg<String>()
+            mismatchAnswer
+        }
+    }
+
     @BeforeEach
     fun setup() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -267,7 +287,8 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             requestCoordinator = coordinator,
             predictedPathRepo = mockk(relaxed = true),
             recentFlightsLoaders = mockk(relaxed = true),
-            flightLegsRepo = mockk(relaxed = true),
+            flightLegsRepo = flightLegsRepo,
+            statsLegsLoaders = statsLegsLoaders ?: statsLegs.factory,
         )
         viewModels += vm
         if (!screen) return vm
@@ -1045,35 +1066,21 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
 
     // Stats
 
-    /** [fly], every point airborne and climbing, so each of the two minute flights counts as a flight. */
-    private fun flyClimbing(hex: String) {
-        fly(hex)
-        server.script = { request ->
-            val response = server.answer(request)
-            response.copy(
-                hours = response.hours.map { hour ->
-                    hour.copy(
-                        aircraft = hour.aircraft.map { aircraft ->
-                            aircraft.copy(
-                                segments = aircraft.segments.map { segment ->
-                                    segment.copy(
-                                        points = segment.points.mapIndexed { index, point ->
-                                            point.copy(altitudeFeet = 30_000.0 + index * 1_000, onGround = false)
-                                        }
-                                    )
-                                }
-                            )
-                        }
-                    )
-                }
-            )
-        }
+    /** [fly]'s two flights of [hex] as the server lists them, [pointCount] points each, the 3 it answers by default. */
+    private fun listFlights(pointCount: Int = 3, revision: String = "r1", hex: String = "CCCCCC") {
+        statsLegs.state.value = readyLegs(
+            hex,
+            testLeg(noonOf(earlierDay), noonOf(earlierDay) + 2 * MINUTE, pointCount),
+            testLeg(noonOf(newestDay), noonOf(newestDay) + 2 * MINUTE, pointCount),
+            revision = revision,
+        )
     }
 
     @Test
     fun `Stats turned on in one history is off when History opens again`() = historyTest {
         offering()
-        flyClimbing("CCCCCC")
+        fly("CCCCCC")
+        listFlights()
         val vm = selectedViewModel("CCCCCC")
         vm.openHistory()
         runCurrent()
@@ -1100,9 +1107,43 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     }
 
     @Test
+    fun `Stats with a flight draws the aircraft's trail over the flight's range, turned off over the day again`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        listFlights()
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        val shownDay = vm.historyView.value.shouldNotBeNull().day
+        vm.frames.replayCache.last().replay.shouldNotBeNull().day.let {
+            it.start shouldBe shownDay.start
+            it.end shouldBe shownDay.end
+        }
+
+        vm.toggleHistoryStats()
+        runCurrent()
+
+        val flight = vm.historyView.value.shouldNotBeNull().statsFlight.shouldNotBeNull()
+        vm.frames.replayCache.last().replay.shouldNotBeNull().day.let {
+            it.start shouldBe flight.rangeStart
+            it.end shouldBe flight.rangeEnd
+        }
+
+        vm.toggleHistoryStats()
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().statsFlight shouldBe null
+        vm.frames.replayCache.last().replay.shouldNotBeNull().day.let {
+            it.start shouldBe shownDay.start
+            it.end shouldBe shownDay.end
+        }
+    }
+
+    @Test
     fun `Stats stays on for another day of the same history`() = historyTest {
         offering()
-        flyClimbing("CCCCCC")
+        fly("CCCCCC")
+        listFlights()
         val vm = selectedViewModel("CCCCCC")
         vm.openHistory()
         runCurrent()
@@ -1123,7 +1164,8 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
     @Test
     fun `without a highlighted aircraft Stats is not offered and can't be turned on`() = historyTest {
         offering()
-        flyClimbing("CCCCCC")
+        fly("CCCCCC")
+        listFlights()
         val vm = selectedViewModel("CCCCCC")
         vm.openHistory()
         runCurrent()
@@ -1140,6 +1182,334 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         view.hex shouldBe "CCCCCC"
         view.stats shouldBe false
         view.statsFlight shouldBe null
+    }
+
+    @Test
+    fun `the flight list is asked for the highlighted aircraft while Stats is on in the shown history`() = historyTest {
+        offering()
+        fly("AAAAAA")
+        fly("BBBBBB")
+        val vm = pinnedHistory("AAAAAA", "BBBBBB")
+        vm.onAircraftTapped("AAAAAA")
+        val keys = mutableListOf<StatsLegsKey?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { statsLegs.key.shouldNotBeNull().collect { keys += it } }
+        runCurrent()
+
+        keys.last() shouldBe null
+
+        vm.toggleHistoryStats()
+        runCurrent()
+        val first = keys.last().shouldNotBeNull()
+        first.hex shouldBe "AAAAAA"
+
+        vm.onAircraftTapped("BBBBBB")
+        runCurrent()
+        keys.last().shouldNotBeNull().let {
+            it.hex shouldBe "BBBBBB"
+            it.session shouldBeSameInstanceAs first.session
+        }
+
+        vm.toggleHistoryStats()
+        runCurrent()
+        keys.last() shouldBe null
+
+        vm.toggleHistoryStats()
+        runCurrent()
+        keys.last().shouldNotBeNull().hex shouldBe "BBBBBB"
+
+        vm.closeHistory()
+        runCurrent()
+        keys.last() shouldBe null
+    }
+
+    @Test
+    fun `a leg the loaded positions don't match asks for the flight list again once per aircraft and revision`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        // The server counts 5 points, 3 are loaded
+        listFlights(pointCount = 5)
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        vm.toggleHistoryStats()
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().statsGraph shouldBe StatsGraph.Mismatch
+        repeat(5) {
+            vm.seekHistory(noonOf(newestDay) + it * 20_000L)
+            runCurrent()
+        }
+        // Its answer wasn't ready, the same revision isn't asked again
+        mismatchRefreshes shouldBe listOf("CCCCCC" to "r1")
+
+        listFlights(pointCount = 5, revision = "r2")
+        runCurrent()
+        repeat(3) {
+            vm.seekHistory(noonOf(newestDay) + it * 20_000L)
+            runCurrent()
+        }
+
+        vm.historyView.value.shouldNotBeNull().statsGraph shouldBe StatsGraph.Mismatch
+        mismatchRefreshes shouldBe listOf("CCCCCC" to "r1", "CCCCCC" to "r2")
+    }
+
+    @Test
+    fun `the list of the aircraft highlighted before neither shows nor is asked again for the new one`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        fly("AAAAAA")
+        // The server counts 5 points, 3 are loaded
+        listFlights(pointCount = 5)
+        val vm = selectedViewModel("CCCCCC", pins = listOf("AAAAAA"))
+        vm.openHistory()
+        runCurrent()
+        vm.toggleHistoryStats()
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().statsGraph shouldBe StatsGraph.Mismatch
+
+        // The loader still holds the list of CCCCCC
+        vm.onAircraftTapped("AAAAAA")
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.hex shouldBe "AAAAAA"
+            it.statsFlight shouldBe null
+            it.statsGraph shouldBe null
+            it.statsEmpty shouldBe StatsEmpty.LOADING
+        }
+        mismatchRefreshes shouldBe listOf("CCCCCC" to "r1")
+
+        listFlights(pointCount = 5, hex = "AAAAAA")
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().statsGraph shouldBe StatsGraph.Mismatch
+        mismatchRefreshes shouldBe listOf("CCCCCC" to "r1", "AAAAAA" to "r1")
+    }
+
+    @Test
+    fun `Retry asks for a flight list that failed again, not the history's hours`() = historyTest {
+        offering()
+        fly("CCCCCC")
+        statsLegs.state.value = StatsLegs.Failed(retryable = true)
+        val vm = selectedViewModel("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        vm.toggleHistoryStats()
+        runCurrent()
+        val sent = server.requests.size
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.statsEmpty shouldBe StatsEmpty.FAILED
+            it.showRetry shouldBe true
+        }
+
+        vm.retryHistory()
+        runCurrent()
+
+        statsLegs.retries shouldBe 1
+        server.requests.size shouldBe sent
+
+        // Asking again won't help
+        statsLegs.state.value = StatsLegs.Failed(retryable = false)
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().showRetry shouldBe false
+        vm.retryHistory()
+        statsLegs.retries shouldBe 1
+    }
+
+    // Stats with the real flight list loader
+
+    /** The hexes [flightLegsRepo] was asked for the list of, in order. */
+    private val legCalls = mutableListOf<String>()
+    private var legsAnswer: suspend (String) -> LegsResult = { LegsResult.NotReady }
+
+    /** Access refreshes Stats' Retry asked for. */
+    private var accessRefreshes = 0
+
+    /**
+     * The view models made from now on load Stats' flight list with a real [StatsLegsLoader] over [flightLegsRepo],
+     * which answers [legsAnswer]; history offered as [offering] does, with the list [listed] and [entitled] to it.
+     */
+    private fun TestScope.realStatsLegs(listed: Boolean = true, entitled: Boolean = true) {
+        access.value = mockk<AccessState>(relaxed = true) {
+            every { hasAircraftHistory } returns true
+            every { offersAircraftHistory } returns true
+            every { hasHistoryTracks } returns true
+            every { offersHistoryTracks } returns true
+            every { hasHistoryLegs } returns listed
+            every { offersHistoryLegs } returns (listed && entitled)
+        }
+        every { flightLegsRepo.cachedLegs(any()) } returns MutableStateFlow(null)
+        every { flightLegsRepo.listRefused(any()) } returns MutableStateFlow(false)
+        coEvery { flightLegsRepo.legs(any()) } coAnswers {
+            val hex = firstArg<String>()
+            legCalls += hex
+            legsAnswer(hex)
+        }
+        coEvery { accessRepo.refreshThrottled("stats-legs-retry") } coAnswers { accessRefreshes++ }
+        val clock = object : MonotonicClock {
+            override fun elapsed(): Long = testScheduler.currentTime
+        }
+        statsLegsLoaders = StatsLegsLoader.Factory(flightLegsRepo, accessRepo, clock)
+    }
+
+    /** [fly]'s two flights of [hex] as the server lists them. */
+    private fun readyList(hex: String) = LegsResult.Ready(
+        serverTime = now,
+        cutoff = 0L,
+        revision = "r1",
+        legs = listOf(
+            testLeg(noonOf(earlierDay), noonOf(earlierDay) + 2 * MINUTE, pointCount = 3),
+            testLeg(noonOf(newestDay), noonOf(newestDay) + 2 * MINUTE, pointCount = 3),
+        ),
+        receivedAtElapsed = 0L,
+    )
+
+    /** CCCCCC's history with Stats on, its view model and the screen's collectors. */
+    private fun TestScope.statsOnWithRealLoader(): Pair<NativeMapViewModel, Job> {
+        fly("CCCCCC")
+        val vm = viewModel(screen = false)
+        val screen = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            launch { vm.state.collect {} }
+            launch { vm.historyView.collect {} }
+        }
+        vm.init()
+        vm.onAircraftTapped("CCCCCC")
+        vm.openHistory()
+        runCurrent()
+        vm.toggleHistoryStats()
+        runCurrent()
+        return vm to screen
+    }
+
+    @Test
+    fun `the screen's collectors leaving and coming back keep Stats' flight list without asking again`() = historyTest {
+        realStatsLegs()
+        legsAnswer = { readyList(it) }
+        val (vm, screen) = statsOnWithRealLoader()
+        vm.historyView.value.shouldNotBeNull().statsFlight.shouldNotBeNull().revision shouldBe "r1"
+        legCalls shouldBe listOf("CCCCCC")
+
+        screen.cancel()
+        runCurrent()
+        advanceTimeBy(FlightLegsRepo.LIST_REUSE_MS + 1)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            launch { vm.state.collect {} }
+            launch { vm.historyView.collect {} }
+        }
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().statsFlight.shouldNotBeNull().revision shouldBe "r1"
+        legCalls shouldBe listOf("CCCCCC")
+    }
+
+    @Test
+    fun `F22 a list not ready is no longer asked once the screen stopped collecting`() = historyTest {
+        realStatsLegs()
+        legsAnswer = { LegsResult.NotReady }
+        val (vm, screen) = statsOnWithRealLoader()
+        vm.historyView.value.shouldNotBeNull().statsEmpty shouldBe StatsEmpty.NOT_READY
+        legCalls.size shouldBe 1
+
+        // The app goes to the background: nothing collects the history view anymore
+        screen.cancel()
+        runCurrent()
+        val before = legCalls.size
+        advanceTimeBy(10 * MINUTE)
+        runCurrent()
+
+        withClue("legs() calls before the screen stopped: $before") { legCalls.size shouldBe before }
+    }
+
+    @Test
+    fun `switching to another aircraft and back while its list is asked asks for it once`() = historyTest {
+        realStatsLegs()
+        fly("AAAAAA")
+        fly("BBBBBB")
+        val answer = CompletableDeferred<LegsResult>()
+        legsAnswer = { if (it == "AAAAAA") answer.await() else readyList(it) }
+        val vm = pinnedHistory("AAAAAA", "BBBBBB")
+        vm.onAircraftTapped("AAAAAA")
+        vm.toggleHistoryStats()
+        runCurrent()
+
+        vm.onAircraftTapped("BBBBBB")
+        runCurrent()
+        vm.onAircraftTapped("AAAAAA")
+        runCurrent()
+        answer.complete(readyList("AAAAAA"))
+        runCurrent()
+
+        legCalls.filter { it == "AAAAAA" } shouldBe listOf("AAAAAA")
+        vm.historyView.value.shouldNotBeNull().statsEmpty shouldBe null
+    }
+
+    @Test
+    fun `Stats off and on while the list is asked asks for it once`() = historyTest {
+        realStatsLegs()
+        val answer = CompletableDeferred<LegsResult>()
+        legsAnswer = { answer.await() }
+        val (vm, _) = statsOnWithRealLoader()
+
+        vm.toggleHistoryStats()
+        runCurrent()
+        vm.toggleHistoryStats()
+        runCurrent()
+        answer.complete(readyList("CCCCCC"))
+        runCurrent()
+
+        legCalls shouldBe listOf("CCCCCC")
+        vm.historyView.value.shouldNotBeNull().statsFlight.shouldNotBeNull().revision shouldBe "r1"
+    }
+
+    @Test
+    fun `Retry without the flight list listed refreshes the access state, not the list`() = historyTest {
+        realStatsLegs(listed = false)
+        val (vm, _) = statsOnWithRealLoader()
+        vm.historyView.value.shouldNotBeNull().showRetry shouldBe true
+
+        vm.retryHistory()
+        runCurrent()
+
+        withClue("(access refreshes, legs() calls)") { (accessRefreshes to legCalls.toList()) shouldBe (1 to emptyList<String>()) }
+    }
+
+    @Test
+    fun `Retry without the entitlement to the flight list refreshes the access state, not the list`() = historyTest {
+        realStatsLegs(entitled = false)
+        val (vm, _) = statsOnWithRealLoader()
+        vm.historyView.value.shouldNotBeNull().let {
+            it.statsEmpty shouldBe StatsEmpty.NOT_ENTITLED
+            it.showRetry shouldBe true
+        }
+
+        vm.retryHistory()
+        runCurrent()
+
+        withClue("(access refreshes, legs() calls)") { (accessRefreshes to legCalls.toList()) shouldBe (1 to emptyList<String>()) }
+    }
+
+    @Test
+    fun `Retry on a list not ready or a used up allowance asks for the list again at once`() = historyTest {
+        realStatsLegs()
+        legsAnswer = { LegsResult.NotReady }
+        val (vm, _) = statsOnWithRealLoader()
+        vm.historyView.value.shouldNotBeNull().statsEmpty shouldBe StatsEmpty.NOT_READY
+        legCalls.size shouldBe 1
+
+        vm.retryHistory()
+        runCurrent()
+        legCalls.size shouldBe 2
+
+        legsAnswer = { LegsResult.AllowanceExhausted }
+        vm.retryHistory()
+        runCurrent()
+        legCalls.size shouldBe 3
+        vm.historyView.value.shouldNotBeNull().statsEmpty shouldBe StatsEmpty.ALLOWANCE
+
+        vm.retryHistory()
+        runCurrent()
+        legCalls.size shouldBe 4
     }
 
     // Whole day
@@ -1360,12 +1730,21 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         until shouldBe midnight
     }
 
+    /** As the server lists [takingOff]'s flight of [hex]: its 6 airborne points from [takeOff] to 00:02, the landing not seen. */
+    private fun listFlightOverMidnight(hex: String = "AAAAAA") {
+        statsLegs.state.value = readyLegs(
+            hex,
+            testLeg(takeOff, midnight + 2 * MINUTE, pointCount = 6, arrival = LegEvidence.INFERRED),
+        )
+    }
+
     @Test
     fun `Stats loads the hour the highlighted pin's flight took off in the day before, for that pin alone`() = historyTest {
         offering()
         flyOverMidnight("AAAAAA")
         flyOverMidnight("BBBBBB")
         takingOff()
+        listFlightOverMidnight()
         val vm = pinnedHistory("AAAAAA", "BBBBBB")
         vm.onAircraftTapped("AAAAAA")
         server.gated = true
@@ -1378,18 +1757,20 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         vm.historyView.value.shouldNotBeNull().let {
             it.hex shouldBe "AAAAAA"
             it.statsFlight.shouldNotBeNull().cursorInRange shouldBe false
-            it.statsTakeOff shouldBe StatsEnd.Loading
-            it.statsPending shouldBe true
+            it.statsHours shouldBe setOf(midnight - HOUR)
+            it.statsTakeOff shouldBe StatsEnd.Seen(takeOff)
+            it.statsGraph shouldBe StatsGraph.Loading
         }
 
-        // The same hour, now for the other pin
+        // The same hour, now for the other pin, once the loader has its list
         vm.onAircraftTapped("BBBBBB")
+        listFlightOverMidnight("BBBBBB")
         runCurrent()
 
         server.requests.drop(sent + 1).single().shouldBeHourBeforeFor("bbbbbb")
         vm.historyView.value.shouldNotBeNull().let {
             it.hex shouldBe "BBBBBB"
-            it.statsTakeOff shouldBe StatsEnd.Loading
+            it.statsGraph shouldBe StatsGraph.Loading
         }
 
         server.permit()
@@ -1398,10 +1779,11 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         vm.historyView.value.shouldNotBeNull().let {
             it.statsTakeOff shouldBe StatsEnd.Seen(takeOff)
             it.statsLanding shouldBe StatsEnd.NotSeen
-            it.statsPending shouldBe false
+            it.statsGraph shouldBe StatsGraph.Complete
         }
 
         vm.onAircraftTapped("AAAAAA")
+        listFlightOverMidnight("AAAAAA")
         runCurrent()
 
         server.requests.drop(sent + 2).single().shouldBeHourBeforeFor("aaaaaa")
@@ -1415,13 +1797,14 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         vm.historyView.value.shouldNotBeNull().let {
             it.hex shouldBe "AAAAAA"
             it.statsTakeOff shouldBe null
+            it.statsGraph shouldBe null
             // Its answer, no longer asked for, isn't taken in
-            it.timeline.shouldNotBeNull().flights.flights.single().takeOff shouldBe HistoryFlights.FlightEnd.Cut(midnight - HOUR)
+            it.timeline.shouldNotBeNull().track.hours.none { hour -> hour.hour == midnight - HOUR } shouldBe true
         }
     }
 
     @Test
-    fun `a flight's hour that failed to load shows its take-off not loaded, and Retry loads it`() = historyTest {
+    fun `a flight's hour that failed to load shows its figures not loaded, and Retry loads it`() = historyTest {
         offering()
         flyOverMidnight("AAAAAA")
         flyOverMidnight("BBBBBB")
@@ -1430,6 +1813,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             if (failing && request.from == midnight - HOUR) throw IOException("offline")
             server.answer(request)
         }
+        listFlightOverMidnight()
         val vm = pinnedHistory("AAAAAA", "BBBBBB")
         vm.onAircraftTapped("AAAAAA")
 
@@ -1437,8 +1821,9 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
         runCurrent()
 
         vm.historyView.value.shouldNotBeNull().let {
-            it.statsTakeOff shouldBe StatsEnd.NotLoaded(retryable = true)
-            it.statsPending shouldBe false
+            it.statsGraph shouldBe StatsGraph.NotLoaded(retryable = true)
+            // The ends come from the list, whatever loaded
+            it.statsTakeOff shouldBe StatsEnd.Seen(takeOff)
             it.showRetry shouldBe true
         }
 
@@ -1448,9 +1833,11 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
 
         server.requests.filter { it.from == midnight - HOUR }.also { it.size shouldBe 2 }.forEach { it.shouldBeHourBeforeFor("aaaaaa") }
         vm.historyView.value.shouldNotBeNull().let {
-            it.statsTakeOff shouldBe StatsEnd.Seen(takeOff)
+            it.statsGraph shouldBe StatsGraph.Complete
             it.showRetry shouldBe false
         }
+        // The list didn't fail
+        statsLegs.retries shouldBe 0
     }
 
     @Test
@@ -1462,6 +1849,7 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             val next = (start + HOUR).takeIf { it < request.until }?.let { HistoryTracksCursor(it) }
             server.response(listOf(server.hour(start, request.aircraftIds)), next = next)
         }
+        listFlightOverMidnight()
         server.gated = true
         val vm = pinnedHistory("AAAAAA")
         // The cursor's hour, then the day's first, which has the flight
@@ -1479,14 +1867,126 @@ class NativeMapViewModelTracksHistoryTest : BaseTest() {
             it.statsFlight.shouldNotBeNull().cursorInRange shouldBe false
             // The hour after the day is past the session's end
             it.statsHours shouldBe setOf(midnight - HOUR)
-            it.statsTakeOff shouldBe StatsEnd.Loading
+            it.statsGraph shouldBe StatsGraph.Loading
         }
 
         server.open()
         runCurrent()
 
         server.requests.filter { it.from == midnight - HOUR }.single().shouldBeHourBeforeFor("aaaaaa")
-        vm.historyView.value.shouldNotBeNull().statsTakeOff shouldBe StatsEnd.Seen(takeOff)
+        vm.historyView.value.shouldNotBeNull().statsGraph shouldBe StatsGraph.Complete
+    }
+
+    // Stats: seeks on the graphs
+
+    /**
+     * CCCCCC's [fly] flights and one from 23:57 to 23:59 before [newestDay], listed; Stats on at 23:58 shows that one.
+     * [pins] fly as [fly] does.
+     */
+    private fun TestScope.statsOnEvening(pins: List<String> = emptyList()): Pair<NativeMapViewModel, StatsFlight> {
+        offering()
+        fly("CCCCCC")
+        server.fly("CCCCCC", midnight - 3 * MINUTE)
+        pins.forEach { fly(it) }
+        val evening = testLeg(midnight - 3 * MINUTE, midnight - MINUTE, pointCount = 3)
+        statsLegs.state.value = readyLegs(
+            "CCCCCC",
+            testLeg(noonOf(earlierDay), noonOf(earlierDay) + 2 * MINUTE, pointCount = 3),
+            evening,
+            testLeg(noonOf(newestDay), noonOf(newestDay) + 2 * MINUTE, pointCount = 3),
+        )
+        val vm = selectedViewModel("CCCCCC", pins = pins)
+        vm.openHistory()
+        runCurrent()
+        vm.toggleHistoryStats()
+        vm.showHistoryDay(forward = false)
+        runCurrent()
+        vm.seekHistory(midnight - 2 * MINUTE)
+        runCurrent()
+        val flight = vm.historyView.value.shouldNotBeNull().statsFlight.shouldNotBeNull()
+        flight.leg shouldBe evening
+        return vm to flight
+    }
+
+    private val NativeMapViewModel.statsLeg get() = historyView.value.shouldNotBeNull().statsFlight.shouldNotBeNull().leg
+
+    @Test
+    fun `a seek on the Stats graphs onto the next date changes day and cursor together and keeps the flight and the camera`() = historyTest {
+        val (vm, evening) = statsOnEvening()
+        val events = eventsOf(vm)
+        val fits = events.filterIsInstance<NativeMapEvents.FitBounds>().size
+        val views = viewsOf(vm)
+        val replay = statsLegs.key.shouldNotBeNull().first().shouldNotBeNull().session as MapFrames.Replay
+        val before = replay.state.value.revision
+
+        // In the 5 minutes after its landing
+        vm.seekHistoryGraph(midnight + 2 * MINUTE, evening)
+        runCurrent()
+
+        withClue("revision after the seek onto the next date") { replay.state.value.revision shouldBe before + 1 }
+        views.last() shouldBe (newestDay to midnight + 2 * MINUTE)
+        views.forEach { (day, cursor) -> Instant.ofEpochMilli(cursor).atZone(zone).toLocalDate() shouldBe day }
+        vm.historyView.value.shouldNotBeNull().statsFlight.shouldNotBeNull().let {
+            it.leg shouldBe evening.leg
+            it.cursorInRange shouldBe true
+        }
+        events.filterIsInstance<NativeMapEvents.FitBounds>().size shouldBe fits
+
+        // And back
+        val forth = replay.state.value.revision
+        vm.seekHistoryGraph(midnight - 2 * MINUTE, evening)
+        runCurrent()
+
+        withClue("revision after the seek back") { replay.state.value.revision shouldBe forth + 1 }
+        views.last() shouldBe (earlierDay to midnight - 2 * MINUTE)
+        views.forEach { (day, cursor) -> Instant.ofEpochMilli(cursor).atZone(zone).toLocalDate() shouldBe day }
+        events.filterIsInstance<NativeMapEvents.FitBounds>().size shouldBe fits
+    }
+
+    @Test
+    fun `a seek on the day timeline or a day arrow lets go of the flight a graph seek kept`() = historyTest {
+        val (vm, evening) = statsOnEvening()
+        vm.seekHistoryGraph(midnight + 2 * MINUTE, evening)
+        runCurrent()
+        vm.statsGraphLeg.shouldNotBeNull()
+
+        // Still within the evening flight's range, which this day's flights don't include
+        vm.seekHistory(midnight + 3 * MINUTE)
+        runCurrent()
+
+        vm.statsGraphLeg shouldBe null
+        vm.statsLeg.firstAt shouldBe noonOf(newestDay)
+
+        vm.seekHistoryGraph(midnight + 2 * MINUTE, evening)
+        runCurrent()
+        vm.statsLeg shouldBe evening.leg
+
+        vm.showHistoryDay(forward = false)
+        runCurrent()
+
+        vm.statsGraphLeg shouldBe null
+    }
+
+    @Test
+    fun `a highlight change lets go of the flight a graph seek kept, also once the aircraft is highlighted again`() = historyTest {
+        val (vm, evening) = statsOnEvening(pins = listOf("AAAAAA"))
+        vm.seekHistoryGraph(midnight + 2 * MINUTE, evening)
+        runCurrent()
+        vm.statsLeg shouldBe evening.leg
+
+        vm.onAircraftTapped("AAAAAA")
+        runCurrent()
+        vm.historyView.value.shouldNotBeNull().hex shouldBe "AAAAAA"
+        vm.statsGraphLeg shouldBe null
+
+        vm.onAircraftTapped("CCCCCC")
+        runCurrent()
+
+        vm.historyView.value.shouldNotBeNull().let {
+            it.hex shouldBe "CCCCCC"
+            it.cursor shouldBe midnight + 2 * MINUTE
+        }
+        vm.statsLeg.firstAt shouldBe noonOf(newestDay)
     }
 
     // The map during the opening

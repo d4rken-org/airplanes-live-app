@@ -296,6 +296,7 @@ class CheckedOpeningNavigationRegressionTest : BaseTest() {
             predictedPathRepo = mockk(relaxed = true),
             recentFlightsLoaders = mockk(relaxed = true),
             flightLegsRepo = mockk(relaxed = true),
+            statsLegsLoaders = FakeStatsLegs().factory,
         )
         viewModels += vm
         // The screen: its state, which collects the frames, and the history's overlays

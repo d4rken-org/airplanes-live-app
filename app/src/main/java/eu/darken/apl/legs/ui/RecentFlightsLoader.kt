@@ -76,8 +76,8 @@ class RecentFlightsLoader(
         private var path: Path? = null
         private var handledRetry = retries.value
 
-        /** [MonotonicClock] reading of the first not-ready answer in a row on this [path]. */
-        private var notReadySince: Long? = null
+        /** Not-ready answers in a row on this [path]. */
+        private val notReady = NotReadyRetries(clock)
 
         fun states(): Flow<RecentFlightsUiState> = flow {
             coroutineScope {
@@ -97,7 +97,7 @@ class RecentFlightsLoader(
                     handledRetry = retry
                     if (newPath != path) {
                         path = newPath
-                        notReadySince = null
+                        notReady.reset()
                         out.value = if (newPath == Path.LIST) RecentFlightsUiState.Loading else RecentFlightsUiState.Hidden
                     }
                     if (!shown) return@collectLatest
@@ -139,11 +139,11 @@ class RecentFlightsLoader(
                     result !is LegsResult.Ready && out.value.isList -> break
 
                     else -> {
-                        if (result is LegsResult.Ready) notReadySince = null
+                        if (result is LegsResult.Ready) notReady.reset()
                         out.value = result.toUiState(hex, limit)
                     }
                 }
-                if (result != LegsResult.NotReady || !awaitNotReadyRetry()) break
+                if (result != LegsResult.NotReady || !notReady.await()) break
                 result = repo.legs(hex)
             }
         }
@@ -153,24 +153,15 @@ class RecentFlightsLoader(
             while (true) {
                 out.value = when (result) {
                     is LegCountResult.Ready -> {
-                        notReadySince = null
+                        notReady.reset()
                         if (result.endedFlights > 0) RecentFlightsUiState.Locked(result.endedFlights) else RecentFlightsUiState.Hidden
                     }
 
                     else -> RecentFlightsUiState.Hidden
                 }
-                if (result != LegCountResult.NotReady || !awaitNotReadyRetry()) break
+                if (result != LegCountResult.NotReady || !notReady.await()) break
                 result = repo.count(hex)
             }
-        }
-
-        /** Waits for the next try, false once not-ready answers kept coming for [NOT_READY_RETRY_MS]. */
-        private suspend fun awaitNotReadyRetry(): Boolean {
-            val now = clock.elapsed()
-            val since = notReadySince ?: now.also { notReadySince = it }
-            if (now - since >= NOT_READY_RETRY_MS) return false
-            delay(FlightLegsRepo.NOT_READY_WAIT_MS)
-            return true
         }
     }
 
@@ -195,6 +186,25 @@ class RecentFlightsLoader(
 
         /** How long a not-ready aircraft is asked again, from its first not-ready answer. */
         const val NOT_READY_RETRY_MS = 10 * 60_000L
+    }
+}
+
+/** Spaces the asks after not-ready answers in a row; [reset] once another answer ends the row. */
+internal class NotReadyRetries(private val clock: MonotonicClock) {
+    /** [MonotonicClock] reading of the first not-ready answer in a row. */
+    private var since: Long? = null
+
+    fun reset() {
+        since = null
+    }
+
+    /** Waits for the next try, false once not-ready answers kept coming for [RecentFlightsLoader.NOT_READY_RETRY_MS]. */
+    suspend fun await(): Boolean {
+        val now = clock.elapsed()
+        val first = since ?: now.also { since = it }
+        if (now - first >= RecentFlightsLoader.NOT_READY_RETRY_MS) return false
+        delay(FlightLegsRepo.NOT_READY_WAIT_MS)
+        return true
     }
 }
 

@@ -520,6 +520,7 @@ class NativeMapViewModelPredictedPathTest : BaseTest() {
             predictedPathRepo = PredictedPathRepo(endpoint, sessionManager, accessRepo, clock, backgroundScope),
             recentFlightsLoaders = mockk(relaxed = true),
             flightLegsRepo = mockk(relaxed = true),
+            statsLegsLoaders = FakeStatsLegs().factory,
         ).also { viewModels.add(it) }
     }
 

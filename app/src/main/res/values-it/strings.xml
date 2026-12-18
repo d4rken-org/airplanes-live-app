@@ -846,8 +846,16 @@
     <string name="map_history_stats_unknown">Sconosciuta</string>
     <string name="map_history_stats_graphs">Quota e velocità di questo volo</string>
     <string name="map_history_stats_graphs_state_x">%1$s, quota %2$s, velocità %3$s</string>
+    <string name="map_history_stats_graphs_state_date_x">%1$s, %2$s, quota %3$s, velocità %4$s</string>
+    <string name="map_history_stats_time_utc_x">%1$s (UTC%2$s)</string>
     <string name="map_history_stats_outside">Fuori da questo volo</string>
     <string name="map_history_stats_no_flight">Nessun volo in questo giorno</string>
+    <string name="map_history_stats_not_ready">I voli non sono ancora pronti</string>
+    <string name="map_history_stats_failed">Impossibile caricare i voli</string>
+    <string name="map_history_stats_not_entitled">I voli non sono inclusi nel tuo piano</string>
+    <string name="map_history_stats_not_available">Non disponibile</string>
+    <string name="map_history_stats_not_kept">Cronologia precedente non conservata</string>
+    <string name="map_history_stats_in_flight">In volo</string>
     <string name="map_history_buffering">Caricamento di questa parte della cronologia</string>
     <string name="map_history_airborne_only">Solo aeromobili in volo</string>
     <string name="map_history_airborne_only_explanation">La riproduzione di un’osservazione per posizione esclude gli aeromobili a terra.</string>

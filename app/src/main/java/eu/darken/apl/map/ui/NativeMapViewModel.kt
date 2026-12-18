@@ -3,6 +3,7 @@ package eu.darken.apl.map.ui
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorManager
+import androidx.annotation.VisibleForTesting
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import eu.darken.apl.R
@@ -62,7 +63,6 @@ import eu.darken.apl.map.core.AircraftSource
 import eu.darken.apl.map.core.AircraftShapes
 import eu.darken.apl.map.core.AircraftShapesRepo
 import eu.darken.apl.map.core.AirplanesLive
-import eu.darken.apl.map.core.HistoryFlights
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.MapAircraftProvider
@@ -153,6 +153,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.runningReduce
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.shareIn
@@ -212,6 +215,7 @@ class NativeMapViewModel @Inject constructor(
     predictedPathRepo: PredictedPathRepo,
     recentFlightsLoaders: RecentFlightsLoader.Factory,
     private val flightLegsRepo: FlightLegsRepo,
+    statsLegsLoaders: StatsLegsLoader.Factory,
 ) : ViewModel4(
     dispatcherProvider = dispatcherProvider,
     tag = logTag("Map", "Native", "ViewModel"),
@@ -384,6 +388,47 @@ class NativeMapViewModel @Inject constructor(
     /** The replay Stats was turned on in; any other replay, also a Full flight opened from it, starts with it off. */
     private val historyStats = MutableStateFlow<MapFrames.Replay?>(null)
 
+    /** The leg of [replay] a Stats graph seek was made on, see [seekHistoryGraph]. */
+    private class GraphSeek(val replay: MapFrames.Replay, val leg: RetainedLeg)
+
+    /** Kept until a seek other than on the graphs, a day change, a highlight change or Stats turned off. */
+    private val statsGraphSeek = MutableStateFlow<GraphSeek?>(null)
+
+    @VisibleForTesting
+    internal val statsGraphLeg: RetainedLeg? get() = statsGraphSeek.value?.leg
+
+    private fun turnStatsOff() {
+        historyStats.value = null
+        statsGraphSeek.value = null
+    }
+
+    /** What a history view goes by beside the replay's state and snapshot. */
+    private data class HistoryToggles(val stats: Boolean, val wholeDay: Boolean, val legs: StatsLegs, val retained: RetainedLeg?)
+
+    /** Whether something collects [historyView]'s upstream, i.e. the screen shows it. */
+    private val historyViewCollected = MutableStateFlow(false)
+
+    /** The flight list of the shown replay's highlighted aircraft while Stats is on in it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val statsLegsLoader = statsLegsLoaders.create(
+        scope = vmScope,
+        key = mapFrames.replay.flatMapLatest { replay ->
+            if (replay == null || replay.airborneOnly) {
+                flowOf(null)
+            } else {
+                combine(
+                    historyStats.map { it === replay }.distinctUntilChanged(),
+                    replay.snapshot.map { it.highlight }.distinctUntilChanged(),
+                ) { on, hex -> if (on && hex != null) StatsLegsKey(replay, hex) else null }
+            }
+        },
+        shown = mapFrames.replay,
+        visible = historyViewCollected,
+    )
+
+    /** Of aircraft and flight list revision, those whose Stats mismatch asked for the list again; oldest first. */
+    private val mismatchRefreshes = LinkedHashSet<Pair<AircraftHex, String>>()
+
     private var historyJob: Job? = null
 
     /** A flight row's replay while it opens, of [legTarget], see [startFlightReplay]. */
@@ -445,24 +490,56 @@ class NativeMapViewModel @Inject constructor(
                 )
                 val problems = replay.source?.problem ?: flowOf(ReplaySource.Problem.NONE)
                 val fullFlight = accessRepo.state.map { it.listsFullFlight }.distinctUntilChanged()
-                val toggles = combine(historyStats.map { it === replay }.distinctUntilChanged(), replay.wholeDay) { stats, wholeDay ->
-                    stats to wholeDay
-                }
+                val toggles = combine(
+                    historyStats.map { it === replay }.distinctUntilChanged(),
+                    replay.wholeDay,
+                    statsLegsLoader.state,
+                    statsGraphSeek.map { seek -> seek?.takeIf { it.replay === replay }?.leg }.distinctUntilChanged(),
+                ) { stats, wholeDay, legs, retained -> HistoryToggles(stats, wholeDay, legs, retained) }
                 val shown = combine(replay.state, replay.snapshot, problems, fullFlight, toggles) { state, snapshot, problem, listed, on ->
                     views.of(
                         state,
                         snapshot,
                         problem,
                         fullFlightListed = listed,
-                        stats = on.first,
-                        wholeDay = on.second,
-                        drawsWholeDay = replay.drawsWholeDay(on.second, snapshot),
+                        stats = on.stats,
+                        wholeDay = on.wholeDay,
+                        drawsWholeDay = replay.drawsWholeDay(on.wholeDay, snapshot),
+                        legs = on.legs,
+                        retained = on.retained,
                     )
-                }
+                }.refreshingLegsOnMismatch().drawingStatsTrail(replay)
                 (replay.source as? AircraftSource)?.let { shown.requestingStatsHours(replay, it) } ?: shown
             }
         }
+        .onStart { historyViewCollected.value = true }
+        .onCompletion { historyViewCollected.value = false }
         .stateIn(vmScope, SharingStarted.WhileSubscribed(), null)
+
+    /**
+     * Asks for the flight list again where a view's Stats leg doesn't match the loaded positions, once per aircraft and
+     * revision, also when that answer isn't ready or fails. A new answer reaches Stats through [statsLegsLoader].
+     */
+    private fun Flow<HistoryView>.refreshingLegsOnMismatch(): Flow<HistoryView> = onEach { view ->
+        val hex = view.hex ?: return@onEach
+        val flight = view.statsFlight ?: return@onEach
+        if (view.statsGraph != StatsGraph.Mismatch) return@onEach
+        val key = hex.uppercase() to flight.revision
+        val first = synchronized(mismatchRefreshes) {
+            mismatchRefreshes.add(key).also { added ->
+                if (added && mismatchRefreshes.size > MAX_MISMATCH_REFRESHES) mismatchRefreshes.remove(mismatchRefreshes.first())
+            }
+        }
+        if (first) vmScope.launch { refreshAfterMismatch(hex, flight.revision) }
+    }
+
+    /** Draws the trail of each view's [HistoryView.statsFlight] over its range, the day's without one. */
+    private fun Flow<HistoryView>.drawingStatsTrail(replay: MapFrames.Replay): Flow<HistoryView> = onEach { view ->
+        val hex = view.hex
+        val flight = view.statsFlight
+        val trail = if (hex != null && flight != null) MapFrames.StatsTrail(hex, flight.rangeStart, flight.rangeEnd, flight.flight.drawnEnd) else null
+        mapFrames.setStatsTrail(replay, trail)
+    }
 
     /** Asks [source] for [replay]'s [HistoryView.statsHours] of the highlighted aircraft while [replay]'s views flow. */
     private fun Flow<HistoryView>.requestingStatsHours(replay: MapFrames.Replay, source: AircraftSource): Flow<HistoryView> = flow {
@@ -1014,7 +1091,13 @@ class NativeMapViewModel @Inject constructor(
         val key = hex.uppercase()
         if (key == replay.hex || key !in replay.snapshot.value.tracks) return
         log(tag) { "highlightInHistory($key)" }
-        mapFrames.highlight(replay, key)
+        changeHighlight(replay, key)
+    }
+
+    /** Every highlight change in a history; a graph seek's leg was the aircraft highlighted before. */
+    private fun changeHighlight(replay: MapFrames.Replay, hex: AircraftHex?) {
+        statsGraphSeek.value = null
+        mapFrames.highlight(replay, hex)
     }
 
     private fun togglePin(hex: AircraftHex) {
@@ -1048,7 +1131,7 @@ class NativeMapViewModel @Inject constructor(
         // Looking around the history's track must not end it, only clears its highlight
         mapFrames.replay.value?.let { replay ->
             if (replay.source != null && replay.hex != null && !isFullFlightLoading(replay)) {
-                mapFrames.highlight(replay, null)
+                changeHighlight(replay, null)
                 follow.value = false
             }
             return
@@ -1156,7 +1239,7 @@ class NativeMapViewModel @Inject constructor(
     /** What a selection change resets beside the selection itself, see [setSelection]. Doesn't block. */
     private fun resetSelectionContext(holdFlightsOf: String? = null, flightReturn: FlightReturn? = null) {
         areaSession = null
-        historyStats.value = null
+        turnStatsOff()
         airportLookup?.cancel()
         airportReturn = null
         this.flightReturn = flightReturn
@@ -1183,7 +1266,7 @@ class NativeMapViewModel @Inject constructor(
         historyFit?.cancel()
         dropFullFlight()
         areaSession = null
-        historyStats.value = null
+        turnStatsOff()
         if (currentHex != key) {
             resetSelectionContext()
             assignSelection(Selected.Aircraft(key))
@@ -1965,11 +2048,11 @@ class NativeMapViewModel @Inject constructor(
         val area = back.area.replay
         // Restored before it shows again, so it comes back as it was left
         mapFrames.restore(area, back.day, back.cursor)
-        if (area.hex != back.highlight) mapFrames.highlight(area, back.highlight)
+        if (area.hex != back.highlight) changeHighlight(area, back.highlight)
         mapFrames.replay.value
             ?.takeIf { (it.returnTo as? MapFrames.ReturnTarget.Session)?.replay === area }
             ?.let { mapFrames.leave(it) }
-        historyStats.value = null
+        turnStatsOff()
         follow.value = false
         back.camera?.let { launch { moveCamera(it) } }
     }
@@ -2047,7 +2130,7 @@ class NativeMapViewModel @Inject constructor(
         dropFullFlight()
         mapFrames.close()
         areaSession = null
-        historyStats.value = null
+        turnStatsOff()
         follow.value = false
     }
 
@@ -2058,13 +2141,32 @@ class NativeMapViewModel @Inject constructor(
         val replay = commandedReplay() ?: return
         val days = replay.days
         val date = days.getOrNull(days.indexOf(replay.state.value.day) + if (forward) 1 else -1) ?: return
+        statsGraphSeek.value = null
         mapFrames.showDay(replay, date)
         fitHistory(replay)
     }
 
+    /** On the day timeline, within the shown day. */
     fun seekHistory(time: Long) {
         val replay = commandedReplay() ?: return
+        statsGraphSeek.value = null
         mapFrames.seek(replay, time)
+    }
+
+    /**
+     * On the Stats graphs of [flight]: anywhere in the session, onto the date [time] falls on, and Stats keeps [flight]
+     * while the cursor stays in its range. The camera stays where it is.
+     */
+    internal fun seekHistoryGraph(time: Long, flight: StatsFlight) {
+        val replay = commandedReplay() ?: return
+        val hex = replay.hex
+        // Set first, the view of the new cursor already keeps the flight
+        statsGraphSeek.value = if (hex != null && historyStats.value === replay) {
+            GraphSeek(replay, RetainedLeg(hex, flight.leg.firstAt, flight.leg.lastAt))
+        } else {
+            null
+        }
+        mapFrames.seekAcrossDays(replay, time)
     }
 
     fun toggleHistoryPlaying() {
@@ -2076,6 +2178,7 @@ class NativeMapViewModel @Inject constructor(
     fun toggleHistoryStats() {
         val replay = commandedReplay() ?: return
         if (replay.timeline == null || replay.airborneOnly) return
+        statsGraphSeek.value = null
         historyStats.update { if (it === replay) null else replay }
     }
 
@@ -2148,11 +2251,14 @@ class NativeMapViewModel @Inject constructor(
         return isShowing(replay) && fit.generation == historyFits.get()
     }
 
-    /** Asks the shown history again for the hours that failed to load. */
+    /** Asks the shown history again for the hours that failed to load, and Stats for its flight list. */
     fun retryHistory() {
         log(tag) { "retryHistory()" }
-        if (historyView.value?.showRetry != true) return
-        mapFrames.replay.value?.source?.retry()
+        val view = historyView.value ?: return
+        if (!view.showRetry) return
+        // Only while the list itself failed: asking again while one is shown can cost a viewing
+        if (view.statsListRetryable) statsLegsLoader.retry()
+        if (view.hoursRetryable) mapFrames.replay.value?.source?.retry()
     }
 
     private fun historyDetails(view: HistoryView): HistoryDetails {
@@ -2340,14 +2446,18 @@ class NativeMapViewModel @Inject constructor(
         }
     }
 
-    /** The repo asks once per revision; its answer shows in the section, nothing is said here. */
     private suspend fun refreshAfterMismatch(target: MapOptions.ReplayLeg) {
+        refreshAfterMismatch(target.hex, target.revision)
+    }
+
+    /** The repo asks once per revision; its answer shows where the list is shown, nothing is said here. */
+    private suspend fun refreshAfterMismatch(hex: AircraftHex, revision: String) {
         try {
-            flightLegsRepo.refreshAfterMismatch(target.hex, target.revision)
+            flightLegsRepo.refreshAfterMismatch(hex, revision)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log(tag, WARN) { "refreshAfterMismatch(): ${target.hex} failed: ${e.asLog()}" }
+            log(tag, WARN) { "refreshAfterMismatch(): $hex failed: ${e.asLog()}" }
         }
     }
 
@@ -2852,17 +2962,23 @@ class NativeMapViewModel @Inject constructor(
         val fullFlightListed: Boolean = false,
         /** Stats was turned on in this replay, it shows only while [statsOffered], see [stats]. */
         val statsOn: Boolean = false,
-        /** The highlighted aircraft's flight around [cursor] on [aircraftDay], only computed while [stats]. */
-        internal val statsFlight: HistoryFlights.FlightAt? = null,
+        /** The highlighted aircraft's flight leg around [cursor] on [day], only worked out while [stats]. */
+        internal val statsFlight: StatsFlight? = null,
         /** [statsFlight]'s ends as the sheet shows them. */
         internal val statsTakeOff: StatsEnd? = null,
         internal val statsLanding: StatsEnd? = null,
-        /** Hours outside [day] to load for Stats, see [HistoryViews.boundaryHours] and [HistoryViews.statsHours]. */
+        /** How far the loaded positions bear out [statsFlight]'s figures and graphs. */
+        internal val statsGraph: StatsGraph? = null,
+        /** For the graphs over [statsFlight]'s range: what wasn't recorded and the hours not loaded for its aircraft. */
+        internal val statsSpans: List<HistoryTimeline.Span> = emptyList(),
+        /** Hours outside [day] to load for [statsFlight]'s range. */
         internal val statsHours: Set<Long> = emptySet(),
-        /** Why there is no [statsFlight] while [stats], see [HistoryViews.statsEmpty]. */
+        /** An hour of [statsFlight]'s range near enough to [day] to load failed for its aircraft. */
+        internal val statsRangeRetryable: Boolean = false,
+        /** Why there is no [statsFlight] while [stats]. */
         internal val statsEmpty: StatsEmpty? = null,
-        /** Without a [statsFlight], one of [HistoryViews.boundaryHours] failed to load for the highlighted aircraft. */
-        internal val statsBoundaryFailed: Boolean = false,
+        /** Asking for the flight list again may give one, see [NativeMapViewModel.retryHistory]. */
+        internal val statsListRetryable: Boolean = false,
         /** See [MapFrames.Replay.wholeDay]. */
         val wholeDay: Boolean = false,
         /** What [NativeMapViewModel.toggleHistoryWholeDay] goes by, see [HistoryViews.wholeDayOffered]. */
@@ -2872,14 +2988,12 @@ class NativeMapViewModel @Inject constructor(
         val shownEnd: Long = day.end,
     ) {
         /** Whether asking again may load more: what the retry control and [NativeMapViewModel.retryHistory] go by. */
-        val showRetry: Boolean get() = retryable || ((coverage.failed || statsRetryable || statsBoundaryFailed) && !terminal)
+        val showRetry: Boolean get() = hoursRetryable || statsListRetryable
 
-        private val statsRetryable: Boolean
-            get() = listOf(statsTakeOff, statsLanding).any { it is StatsEnd.NotLoaded && it.retryable }
-
-        /** The figures that need both ends, airborne time and distance, wait for one to load. */
-        internal val statsPending: Boolean
-            get() = statsTakeOff == StatsEnd.Loading || statsLanding == StatsEnd.Loading
+        /** Asking the session again may load failed hours or clear the problem holding them. */
+        internal val hoursRetryable: Boolean
+            get() = retryable ||
+                ((coverage.failed || (statsGraph as? StatsGraph.NotLoaded)?.retryable == true || statsRangeRetryable) && !terminal)
 
         /**
          * An area replay's highlighted aircraft can be opened on its own, or the tier offers the upgrade for it; what
@@ -3208,6 +3322,7 @@ class NativeMapViewModel @Inject constructor(
         private val REQUESTED_LABEL_FIELDS = setOf(MapLabelField.REGISTRATION, MapLabelField.AIRLINE)
         private val HISTORY_TIMEOUT = 30.seconds
         private val HISTORY_DETAILS_PERIOD = 250.milliseconds
+        private const val MAX_MISMATCH_REFRESHES = 32
         private val FOLLOW_FRAME_WAIT = 1.seconds
 
         // A new selection is asked for right away, the viewing rate limit can still hold it back for seconds

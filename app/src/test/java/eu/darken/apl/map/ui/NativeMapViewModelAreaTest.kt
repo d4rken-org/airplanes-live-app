@@ -142,6 +142,7 @@ class NativeMapViewModelAreaTest : BaseTest() {
         predictedPathRepo = mockk(relaxed = true),
         recentFlightsLoaders = mockk(relaxed = true),
         flightLegsRepo = mockk(relaxed = true),
+        statsLegsLoaders = FakeStatsLegs().factory,
         serverStatusTracker = mockk<ServerStatusTracker> {
             every { status } returns MutableStateFlow(ServerStatus.Ok)
         },

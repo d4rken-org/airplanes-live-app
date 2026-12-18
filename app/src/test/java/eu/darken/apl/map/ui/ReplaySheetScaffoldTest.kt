@@ -33,8 +33,6 @@ import eu.darken.apl.common.units.DistanceUnit
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.map.core.AircraftHistoryTracks
-import eu.darken.apl.map.core.HistoryFlights
-import eu.darken.apl.map.core.HistoryFlights.FlightEnd
 import eu.darken.apl.map.core.HistoryTimeline
 import eu.darken.apl.map.core.MapAircraftDetails
 import eu.darken.apl.map.core.ReplayDay
@@ -73,20 +71,10 @@ class ReplaySheetScaffoldTest : BaseComposeTest() {
         utc,
     )
 
-    private val rangeStart = at(9, 55)
-    private val rangeEnd = at(10, 35)
-
-    private fun flight() = HistoryFlights.Flight(
-        start = at(10, 0),
-        end = at(10, 30),
-        takeOff = FlightEnd.Seen(at(10, 0)),
-        landing = FlightEnd.Seen(at(10, 30)),
-        airborneMs = 30 * 60_000L,
-        distanceMeters = 420_000.0,
-        highestFeet = 35_000.0,
-        fastestKnots = 450.0,
-        speeds = listOf(HistoryFlights.SpeedPiece(at(10, 0), at(10, 30), 420.0)),
-    )
+    /** Drawn over 09:55 to 10:35. */
+    private fun flight(cursor: Long) = testStatsFlight(timeline, testLeg(at(10, 0), at(10, 30), pointCount = 31), day.start, day.end, cursor) {
+        it.withSpeed(at(10, 0), at(10, 30), 420.0).copy(distanceMeters = 420_000.0, highestFeet = 35_000.0, fastestKnots = 450.0)
+    }
 
     private fun view(cursor: Long = at(10, 10)) = NativeMapViewModel.HistoryView(
         zone = utc,
@@ -102,9 +90,10 @@ class ReplaySheetScaffoldTest : BaseComposeTest() {
         callsign = "DLH4AB",
         aircraftCount = 1,
         statsOn = true,
-        statsFlight = HistoryFlights.FlightAt(flight(), rangeStart, rangeEnd, cursorInRange = cursor in rangeStart..rangeEnd),
+        statsFlight = flight(cursor),
         statsTakeOff = StatsEnd.Seen(at(10, 0)),
         statsLanding = StatsEnd.Seen(at(10, 30)),
+        statsGraph = StatsGraph.Complete,
         statsEmpty = null,
     )
 

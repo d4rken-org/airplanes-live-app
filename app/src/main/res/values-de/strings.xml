@@ -842,8 +842,16 @@
     <string name="map_history_stats_unknown">Unbekannt</string>
     <string name="map_history_stats_graphs">Höhe und Geschwindigkeit dieses Flugs</string>
     <string name="map_history_stats_graphs_state_x">%1$s, Höhe %2$s, Geschwindigkeit %3$s</string>
+    <string name="map_history_stats_graphs_state_date_x">%1$s, %2$s, Höhe %3$s, Geschwindigkeit %4$s</string>
+    <string name="map_history_stats_time_utc_x">%1$s (UTC%2$s)</string>
     <string name="map_history_stats_outside">Außerhalb dieses Flugs</string>
     <string name="map_history_stats_no_flight">Kein Flug an diesem Tag</string>
+    <string name="map_history_stats_not_ready">Die Flüge sind noch nicht verfügbar</string>
+    <string name="map_history_stats_failed">Flüge konnten nicht geladen werden</string>
+    <string name="map_history_stats_not_entitled">Flüge sind nicht in deinem Tarif enthalten</string>
+    <string name="map_history_stats_not_available">Nicht verfügbar</string>
+    <string name="map_history_stats_not_kept">Früherer Verlauf nicht gespeichert</string>
+    <string name="map_history_stats_in_flight">Im Flug</string>
     <string name="map_history_buffering">Dieser Teil des Verlaufs wird geladen</string>
     <string name="map_history_airborne_only">Nur Flugzeuge in der Luft</string>
     <string name="map_history_airborne_only_explanation">Die Wiedergabe einer Standortbeobachtung lässt Flugzeuge am Boden weg.</string>

@@ -29,6 +29,7 @@ import eu.darken.apl.server.session.SessionManager
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.longs.shouldBeGreaterThanOrEqual
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -377,6 +378,33 @@ class FlightLegsRepoTest : BaseTest() {
         repo.legs(HEX) shouldBe LegsResult.Failed(30_000L)
         repo.legs(HEX) shouldBe LegsResult.Failed(null)
         repo.legs(HEX) shouldBe LegsResult.Failed(null)
+        listRequests shouldHaveSize 3
+    }
+
+    @Test
+    fun `F6 a server error with a Retry-After holds the list until then`() = runTest {
+        val repo = createRepo()
+        // As ServerEndpoint parses a 503 with Retry-After: 120 (header or body retryAfterSeconds)
+        failList(problem(503, ServerCodes.DATABASE_UNAVAILABLE, 120))
+
+        repo.legs(HEX) shouldBe LegsResult.Failed(120_000L)
+        val second = repo.legs(HEX)
+
+        withClue("list requests sent, second answer $second") { listRequests shouldHaveSize 1 }
+        second.shouldBeInstanceOf<LegsResult.Failed>().retryAtElapsed.shouldNotBeNull() shouldBeGreaterThanOrEqual 119_000L
+    }
+
+    @Test
+    fun `a server error's Retry-After holds only that aircraft's list, and only until then`() = runTest {
+        val repo = createRepo()
+        failList(problem(503, ServerCodes.DATABASE_UNAVAILABLE, 120))
+        repo.legs(HEX) shouldBe LegsResult.Failed(120_000L)
+
+        repo.legs(OTHER_HEX).shouldBeInstanceOf<LegsResult.Ready>()
+        listRequests shouldHaveSize 2
+
+        advanceTimeBy(120_000)
+        repo.legs(HEX).shouldBeInstanceOf<LegsResult.Ready>()
         listRequests shouldHaveSize 3
     }
 

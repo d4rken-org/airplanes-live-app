@@ -508,8 +508,16 @@
     <string name="map_history_stats_unknown">Inconnue</string>
     <string name="map_history_stats_graphs">Altitude et vitesse de ce vol</string>
     <string name="map_history_stats_graphs_state_x">%1$s, altitude %2$s, vitesse %3$s</string>
+    <string name="map_history_stats_graphs_state_date_x">%1$s, %2$s, altitude %3$s, vitesse %4$s</string>
+    <string name="map_history_stats_time_utc_x">%1$s (UTC%2$s)</string>
     <string name="map_history_stats_outside">Hors de ce vol</string>
     <string name="map_history_stats_no_flight">Aucun vol ce jour-là</string>
+    <string name="map_history_stats_not_ready">Les vols ne sont pas encore prêts</string>
+    <string name="map_history_stats_failed">Impossible de charger les vols</string>
+    <string name="map_history_stats_not_entitled">Les vols ne sont pas inclus dans ton forfait</string>
+    <string name="map_history_stats_not_available">Non disponible</string>
+    <string name="map_history_stats_not_kept">Historique antérieur non conservé</string>
+    <string name="map_history_stats_in_flight">En vol</string>
     <string name="map_history_buffering">Chargement de cette partie de l’historique</string>
     <string name="map_history_airborne_only">Aéronefs en vol uniquement</string>
     <string name="map_history_airborne_only_explanation">La relecture d’une surveillance de position omet les aéronefs au sol.</string>

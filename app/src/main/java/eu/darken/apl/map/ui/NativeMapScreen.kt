@@ -923,7 +923,10 @@ fun NativeMapScreenHost(
                             history = historyView,
                             details = shown,
                             progress = sheetProgress,
-                            onSeek = vm::seekHistory,
+                            // On the flight the graphs show, the drag's while one runs
+                            onSeek = { time ->
+                                historyView.value?.let(statsDrag::flightOf)?.let { vm.seekHistoryGraph(time, it) }
+                            },
                             onCollapsedHeight = { glancePeekPx = it },
                             onExpand = if (statsSheetRises) {
                                 { scope.launch { sheetState.expand() } }

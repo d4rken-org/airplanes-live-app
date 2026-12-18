@@ -911,8 +911,16 @@
     <string name="map_history_stats_unknown">Неизвестно</string>
     <string name="map_history_stats_graphs">Высота и скорость этого полёта</string>
     <string name="map_history_stats_graphs_state_x">%1$s, высота %2$s, скорость %3$s</string>
+    <string name="map_history_stats_graphs_state_date_x">%1$s, %2$s, высота %3$s, скорость %4$s</string>
+    <string name="map_history_stats_time_utc_x">%1$s (UTC%2$s)</string>
     <string name="map_history_stats_outside">Вне этого полёта</string>
     <string name="map_history_stats_no_flight">В этот день полётов нет</string>
+    <string name="map_history_stats_not_ready">Полёты ещё не готовы</string>
+    <string name="map_history_stats_failed">Не удалось загрузить полёты</string>
+    <string name="map_history_stats_not_entitled">Полёты не входят в твой тариф</string>
+    <string name="map_history_stats_not_available">Недоступно</string>
+    <string name="map_history_stats_not_kept">Более ранняя история не сохранена</string>
+    <string name="map_history_stats_in_flight">В полёте</string>
     <string name="map_history_buffering">Загрузка этой части истории</string>
     <string name="map_history_airborne_only">Только воздушные суда в полёте</string>
     <string name="map_history_airborne_only_explanation">При воспроизведении наблюдения за местоположением воздушные суда на земле не показываются.</string>

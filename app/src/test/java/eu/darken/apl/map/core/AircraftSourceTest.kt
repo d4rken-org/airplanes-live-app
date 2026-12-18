@@ -3,7 +3,6 @@ package eu.darken.apl.map.core
 import eu.darken.apl.map.core.AircraftHistoryTracks.HistoryPoint
 import eu.darken.apl.map.core.AircraftHistoryTracks.Provenance
 import eu.darken.apl.map.core.FakeTracksServer.Companion.HOUR
-import eu.darken.apl.map.core.HistoryFlights.FlightEnd
 import eu.darken.apl.map.core.ReplayLoad.HourState
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
@@ -1326,15 +1325,16 @@ class AircraftSourceTest : BaseTest() {
         }
         val source = source(listOf("AAAAAA"))
         val (_, replay) = session(source, cursor = h5 + 10 * MINUTE)
-        fun flight() = replay.snapshot.value.tracks.getValue("AAAAAA").flights.flights.single()
-        flight().takeOff shouldBe FlightEnd.Cut(TODAY - HOUR)
+        // Where its loaded positions start and end: an hour not loaded next to them cuts the flight there
+        fun track() = replay.snapshot.value.tracks.getValue("AAAAAA").track
+        track().segments.first().bounds?.start shouldBe TODAY
 
         source.requestExtraHours(Any(), "AAAAAA", setOf(TODAY - HOUR))
         runCurrent()
 
         assertSoftly {
             replay.requested(TODAY - HOUR) shouldBe RequestedHours.State.FAILED
-            flight().takeOff shouldBe FlightEnd.Cut(TODAY - HOUR)
+            track().segments.first().bounds?.start shouldBe TODAY
         }
     }
 
@@ -1376,8 +1376,9 @@ class AircraftSourceTest : BaseTest() {
         runCurrent()
         server.open()
         runCurrent()
-        fun flight() = replay.snapshot.value.tracks.getValue("AAAAAA").flights.flights.single()
-        withClue("before the request") { flight().landing shouldBe FlightEnd.Cut(TODAY) }
+        // Where its loaded positions start and end: an hour not loaded next to them cuts the flight there
+        fun track() = replay.snapshot.value.tracks.getValue("AAAAAA").track
+        withClue("before the request") { track().segments.last().bounds?.end shouldBe TODAY }
         val sent = server.requests.size
 
         // Stats asks for the hour the flight runs into
@@ -1390,7 +1391,7 @@ class AircraftSourceTest : BaseTest() {
 
         assertSoftly {
             replay.requested(TODAY) shouldBe RequestedHours.State.FAILED
-            flight().landing shouldBe FlightEnd.Cut(TODAY)
+            track().segments.last().bounds?.end shouldBe TODAY
         }
 
         available = true
@@ -1448,7 +1449,8 @@ class AircraftSourceTest : BaseTest() {
         // the cursor's hours on the day after
         source.requestExtraHours(Any(), "AAAAAA", setOf(h23, TODAY))
         val (_, replay) = session(source, cursor = TODAY + 5 * MIN)
-        fun flight() = replay.snapshot.value.tracks.getValue("AAAAAA").flights.flights.single()
+        // Where its loaded positions start and end: an hour not loaded next to them cuts the flight there
+        fun track() = replay.snapshot.value.tracks.getValue("AAAAAA").track
 
         withClue("the ordinary two-pin chain covered midnight first") {
             server.requests.first().let { Triple(it.aircraftIds, it.from, it.until) } shouldBe
@@ -1456,7 +1458,7 @@ class AircraftSourceTest : BaseTest() {
         }
         withClue("before the retry") {
             replay.requested(TODAY) shouldBe RequestedHours.State.FAILED
-            flight().landing shouldBe FlightEnd.Cut(TODAY)
+            track().segments.last().bounds?.end shouldBe TODAY
         }
         val sent = server.requests.size
 
@@ -1470,8 +1472,8 @@ class AircraftSourceTest : BaseTest() {
                     .shouldNotBeEmpty()
             }
             replay.requested(TODAY) shouldBe RequestedHours.State.LOADED
-            withClue("the flight takes in the points after midnight") { flight().end shouldBeGreaterThan TODAY }
-            flight().landing shouldNotBe FlightEnd.Cut(TODAY)
+            withClue("the flight takes in the points after midnight") { track().points.maxOf { it.observedAt } shouldBeGreaterThan TODAY }
+            track().segments.last().bounds?.end shouldNotBe TODAY
         }
     }
 
@@ -1524,7 +1526,8 @@ class AircraftSourceTest : BaseTest() {
         withClue("the ordinary cursor page for the hour after midnight is out") {
             server.requests.map { Triple(it.aircraftIds, it.from, it.until) } shouldBe listOf(Triple(listOf("aaaaaa"), TODAY, TODAY + HOUR))
         }
-        fun flight() = replay.snapshot.value.tracks.getValue("AAAAAA").flights.flights.single()
+        // Where its loaded positions start and end: an hour not loaded next to them cuts the flight there
+        fun track() = replay.snapshot.value.tracks.getValue("AAAAAA").track
 
         // Stats on while that page is out, a request still for the day before asking for the hour the flight runs into
         // and the one it is seen in
@@ -1535,7 +1538,7 @@ class AircraftSourceTest : BaseTest() {
 
         assertSoftly {
             replay.requested(TODAY) shouldBe RequestedHours.State.FAILED
-            flight().landing shouldBe FlightEnd.Cut(TODAY)
+            track().segments.last().bounds?.end shouldBe TODAY
         }
     }
 

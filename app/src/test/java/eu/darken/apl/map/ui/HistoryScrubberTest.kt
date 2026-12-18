@@ -180,6 +180,37 @@ class HistoryScrubberTest : BaseComposeTest() {
         composeRule.onNodeWithContentDescription(context.getString(R.string.map_history_retry)).assertDoesNotExist()
     }
 
+    /** Stats on for the aircraft seen 10:00 to 10:30, its flight list [legs], the day loaded. */
+    private fun statsListView(legs: StatsLegs): NativeMapViewModel.HistoryView {
+        val snapshot = ReplaySnapshot(mapOf("AAAAAA" to timeline), ReplayLoad.loaded(day.start, day.end), highlight = "AAAAAA", version = 0)
+        return HistoryViews(listOf(day.date), utc, day.start, day.end)
+            .of(MapFrames.State(day = day.date, cursor = day.start + 10 * 3_600_000L), snapshot, stats = true, legs = legs)
+    }
+
+    @Test
+    fun `a Stats flight list not ready yet offers a retry that asks again`() {
+        val view = statsListView(StatsLegs.NotReady)
+        view.statsEmpty shouldBe StatsEmpty.NOT_READY
+
+        setScrubber(view)
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.map_history_retry))
+            .assertHasClickAction()
+            .performClick()
+
+        retries shouldBe 1
+    }
+
+    @Test
+    fun `a Stats flight list that asking again can't help offers no retry`() {
+        val view = statsListView(StatsLegs.Failed(retryable = false))
+        view.statsEmpty shouldBe StatsEmpty.FAILED
+
+        setScrubber(view)
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.map_history_retry)).assertDoesNotExist()
+    }
+
     @Test
     fun `playback waiting for an hour shows it is loading`() {
         setScrubber(view(buffering = true))
