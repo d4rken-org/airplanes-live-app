@@ -141,14 +141,14 @@ fun SettingsBaseItem(
                 text = disabledReason,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
+                modifier = Modifier.padding(top = if (summary != null) 4.dp else 6.dp),
             )
         }
         if (value != null) {
             val valueColor = if (enabled) {
                 MaterialTheme.colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
+                MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
             }
             Row(
                 modifier = Modifier

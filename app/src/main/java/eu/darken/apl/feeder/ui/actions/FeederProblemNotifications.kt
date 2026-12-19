@@ -2,22 +2,12 @@ package eu.darken.apl.feeder.ui.actions
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
+import eu.darken.apl.common.settings.SettingsSwitchItem
 import eu.darken.apl.feeder.core.server.FeederProblemCategory
 
 @Composable
@@ -29,24 +19,12 @@ fun FeederProblemNotificationsSection(
     Column(modifier = modifier.fillMaxWidth()) {
         FeederProblemCategory.entries.forEach { category ->
             val checked = category in categories
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle(category, it) })
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(category.titleRes))
-                    Text(
-                        text = stringResource(category.summaryRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.width(16.dp))
-                Switch(checked = checked, onCheckedChange = null)
-            }
+            SettingsSwitchItem(
+                title = stringResource(category.titleRes),
+                summary = stringResource(category.summaryRes),
+                checked = checked,
+                onCheckedChange = { onToggle(category, it) },
+            )
         }
     }
 }
