@@ -196,7 +196,7 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
     }
 
     @Test
-    fun `the selected level closes the dialog without storing it, so a stored Fast is kept`() {
+    fun `picking the selected level closes the dialog without reporting it`() {
         setScreen(isUpgraded = false, backgroundSyncLevel = BackgroundSyncLevel.BALANCED)
 
         backgroundSyncRow().performClick()

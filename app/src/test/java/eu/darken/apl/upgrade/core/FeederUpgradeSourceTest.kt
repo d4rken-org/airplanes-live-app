@@ -62,6 +62,23 @@ class FeederUpgradeSourceTest : BaseTest() {
     }
 
     @Test
+    fun `without a stored answer the first value after reading is unsettled and not Pro`() = runTest {
+        val reading = CompletableDeferred<Unit>()
+        coEvery { accessRepo.awaitLoaded() } coAnswers { reading.await() }
+        val collected = mutableListOf<UpgradeRepo.Info>()
+        val job = launch { create().state(UpgradeRepo.Type.FOSS).toList(collected) }
+        runCurrent()
+        collected shouldBe emptyList()
+
+        reading.complete(Unit)
+        runCurrent()
+        job.cancel()
+
+        collected.single().isSettled shouldBe false
+        collected.single().isPro shouldBe false
+    }
+
+    @Test
     fun `the feeder tier is pro`() = runTest {
         accessState.value = accessStateOf(AccessState.Tier.FEEDER)
         val info = create().state(UpgradeRepo.Type.GPLAY).first()

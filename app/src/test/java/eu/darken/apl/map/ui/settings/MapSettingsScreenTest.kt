@@ -112,7 +112,7 @@ class MapSettingsScreenTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a locked style shown as selected, while Pro isn't known, opens the upgrade`() {
+    fun `a locked style shown as selected opens the upgrade`() {
         setScreen(isUpgraded = false, style = NativeMapStyle.LIBERTY)
 
         openStyleDialog()

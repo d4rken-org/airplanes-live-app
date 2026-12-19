@@ -98,7 +98,7 @@ class MapSettingsViewModelTest : BaseTest() {
         states.last().isUpgraded shouldBe true
 
         upgradeInfo.value = Info(isPro = false, isSettled = false)
-        states.last().nativeMapStyle shouldBe NativeMapStyle.LIBERTY
+        states.last().nativeMapStyle shouldBe NativeMapStyle.AUTO
         states.last().isUpgraded shouldBe false
 
         upgradeInfo.value = Info(isPro = false, isSettled = true)

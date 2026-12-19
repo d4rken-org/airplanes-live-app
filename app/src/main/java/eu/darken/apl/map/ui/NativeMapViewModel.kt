@@ -277,7 +277,7 @@ class NativeMapViewModel @Inject constructor(
         scope = vmScope,
         details = _airportSheet,
         repo = airportFlightsRepo,
-        isPro = upgradeRepo.upgradeInfo.map { info -> info.isPro.takeIf { info.isSettled } },
+        isPro = upgradeRepo.upgradeInfo.map { info -> info.isSettled && info.isPro },
         serverClock = serverClock,
         monotonicClock = monotonicClock,
         deviceZone = { ZoneId.systemDefault() },

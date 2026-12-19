@@ -172,12 +172,12 @@ class NativeMapViewModelStyleTest : BaseTest() {
     }
 
     @Test
-    fun `the stored style applies while Pro isn't known and again once Pro is back`() = runTest {
+    fun `the stored style applies only while Pro is confirmed and comes back with it`() = runTest {
         val upgrade = MutableStateFlow<UpgradeRepo.Info>(Info(isPro = false, isSettled = false))
         val viewModel = createViewModel(upgrade)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
-        viewModel.state.value!!.style shouldBe NativeMapStyle.LIBERTY
+        viewModel.state.value!!.style shouldBe NativeMapStyle.AUTO
 
         upgrade.value = Info(isPro = false, isSettled = true)
         viewModel.state.value!!.style shouldBe NativeMapStyle.AUTO

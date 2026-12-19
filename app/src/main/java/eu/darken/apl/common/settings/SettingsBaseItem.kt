@@ -93,7 +93,14 @@ fun SettingsBaseItem(
         modifier = modifier
             .fillMaxWidth()
             .then(interaction)
-            .then(if (lockedState != null) Modifier.semantics { stateDescription = lockedState } else Modifier)
+            .then(
+                if (lockedState == null) {
+                    Modifier
+                } else {
+                    // Without an action nothing else merges the row, so it is read as one
+                    Modifier.semantics(mergeDescendants = rowAction == null) { stateDescription = lockedState }
+                },
+            )
             .padding(16.dp),
     ) {
         // Written by the title's layout and read when the rows align their children in the same pass, so not state.
