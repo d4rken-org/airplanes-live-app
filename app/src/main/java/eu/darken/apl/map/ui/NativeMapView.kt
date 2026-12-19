@@ -644,6 +644,8 @@ internal fun NativeMapView(
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (loadedStyleUrl == styleUrl) return@repeatOnLifecycle
             style = null
+            // A load interrupted by a switch back must not count the old style as loaded
+            loadedStyleUrl = null
             reportCredits()
             while (true) {
                 val loaded = loadStyle(mapView, map, styleUrl)

@@ -19,7 +19,7 @@ enum class NativeMapStyle(
 
     val requiresPro: Boolean get() = this != AUTO
 
-    /** Without Pro a Pro style draws as [AUTO], the stored choice is kept. While Pro isn't known the style stays. */
+    /** The style to draw: [AUTO] in place of a Pro style once Pro is known to be absent. */
     fun effective(upgrade: UpgradeRepo.Info): NativeMapStyle =
         if (requiresPro && upgrade.isSettled && !upgrade.isPro) AUTO else this
 

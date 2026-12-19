@@ -35,11 +35,14 @@ class MapSettingsScreenTest : BaseComposeTest() {
     private val reportedRadarOpacities = mutableListOf<Float>()
     private val previewRadarOpacities = mutableListOf<Float>()
 
-    private fun setScreen(isUpgraded: Boolean = false) = composeRule.setContent {
+    private fun setScreen(
+        isUpgraded: Boolean = false,
+        style: NativeMapStyle = NativeMapStyle.AUTO,
+    ) = composeRule.setContent {
         PreviewWrapper {
             MapSettingsScreen(
                 state = MapSettingsViewModel.State(
-                    nativeMapStyle = NativeMapStyle.AUTO,
+                    nativeMapStyle = style,
                     isRestoreLastViewEnabled = false,
                     isUpgraded = isUpgraded,
                     textScaleStep = MapSizeSteps.defaultIndex,
@@ -99,13 +102,25 @@ class MapSettingsScreenTest : BaseComposeTest() {
 
     @Test
     fun `not upgraded, automatic is reported`() {
-        setScreen(isUpgraded = false)
+        setScreen(isUpgraded = false, style = NativeMapStyle.LIBERTY)
 
         openStyleDialog()
         inDialog("Automatic (light or dark)").performScrollTo().performClick()
 
         reportedStyles shouldBe listOf(NativeMapStyle.AUTO)
         upgradeClicks shouldBe 0
+    }
+
+    @Test
+    fun `the selected style closes the dialog without storing it, so a stored Pro style is kept`() {
+        setScreen(isUpgraded = false)
+
+        openStyleDialog()
+        inDialog("Automatic (light or dark)").performScrollTo().performClick()
+
+        reportedStyles shouldBe emptyList()
+        upgradeClicks shouldBe 0
+        composeRule.onNode(isDialog()).assertDoesNotExist()
     }
 
     @Test

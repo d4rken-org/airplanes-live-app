@@ -314,7 +314,12 @@ private fun MapStyleDialog(
             ) {
                 NativeMapStyle.entries.forEach { style ->
                     val requiresUpgrade = style.requiresPro && !isUpgraded
-                    val onClick: () -> Unit = if (requiresUpgrade) onUpgrade else ({ onSelect(style) })
+                    // Picking the shown style again only closes, so a stored style it stands in for isn't overwritten
+                    val onClick: () -> Unit = when {
+                        style == selected -> onDismiss
+                        requiresUpgrade -> onUpgrade
+                        else -> ({ onSelect(style) })
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
