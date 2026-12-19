@@ -20,6 +20,8 @@ class MapSidebarDataTest : BaseTest() {
         speed: Int? = null,
         lat: Double = 50.0,
         lon: Double = 8.0,
+        category: String? = null,
+        kind: AircraftKind = AircraftKind.UNKNOWN,
     ) = MapPlane(
         hex = hex,
         latitude = lat,
@@ -31,9 +33,10 @@ class MapSidebarDataTest : BaseTest() {
         callsign = callsign,
         squawk = null,
         aircraftType = type,
-        category = null,
+        category = category,
         military = false,
         opacity = 1f,
+        kind = kind,
     )
 
     private fun build(
@@ -41,12 +44,13 @@ class MapSidebarDataTest : BaseTest() {
         controls: Controls = Controls(),
         watches: MapWatches = MapWatches(),
         center: Pair<Double, Double>? = null,
+        shapes: AircraftShapes? = null,
     ) = MapSidebarData.build(
         planes = planes,
         controls = controls,
         watches = watches,
         center = center,
-        shapes = null,
+        shapes = shapes,
         mapFilters = emptyList(),
         serverLimited = false,
     )
@@ -155,6 +159,27 @@ class MapSidebarDataTest : BaseTest() {
         val planes = listOf(plane(hex = "BBBBBB"), plane(hex = "AAAAAA"))
 
         build(planes, Controls(sort = SortField.DISTANCE)).hexes shouldContainExactly listOf("AAAAAA", "BBBBBB")
+    }
+
+    @Test
+    fun `each row's icon falls back to the kind, then to the unknown icon`() {
+        fun shape() = AircraftShapes.Shape(w = 10f, h = 10f, viewBox = listOf(0f, 0f, 10f, 10f), paths = listOf("M 0 0 L 10 10 Z"))
+        val cessna = AircraftShapes.Ref("cessna", 1f)
+        val shapes = AircraftShapes(
+            shapes = mapOf("cessna" to shape(), "helicopter" to shape(), AircraftShapes.UNKNOWN_KIND.shape to shape()),
+            designators = emptyMap(),
+            descriptions = emptyMap(),
+            categories = mapOf("A1" to cessna),
+            types = emptyMap(),
+        )
+        val planes = listOf(
+            plane(hex = "AAAAAA"),
+            plane(hex = "BBBBBB", category = "A1"),
+            plane(hex = "CCCCCC", kind = AircraftKind.HELICOPTER),
+        )
+
+        build(planes, shapes = shapes).matches.map { it.shape } shouldContainExactly
+                listOf(AircraftShapes.UNKNOWN_KIND, cessna, AircraftShapes.Ref("helicopter", 1f))
     }
 
     @Test

@@ -83,7 +83,7 @@ data class MapSidebarData(
                         onGround = plane.onGround,
                         speedKnots = plane.groundSpeedKnots,
                         military = plane.military,
-                        shape = shapes?.refFor(plane.aircraftType, plane.category),
+                        shape = shapes?.refOrUnknown(plane.aircraftType, plane.category, plane.kind),
                         watched = watches.matches(plane),
                         distanceMeters = center?.takeIf { controls.sort == SortField.DISTANCE }?.let { (lat, lon) ->
                             Spherical.haversineDistanceM(lat, lon, plane.latitude, plane.longitude)

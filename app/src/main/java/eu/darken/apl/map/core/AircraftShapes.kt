@@ -63,14 +63,49 @@ data class AircraftShapes(
         return category?.let { categories[it] }
     }
 
-    /** The largest scale [refFor] can give, at least the generic aircraft's 1. */
-    fun maxScale(): Float = (designators.values + descriptions.values + categories.values + listOf(ULTRALIGHT, BUSINESS_JET))
+    /**
+     * [refFor], else the shape of the [kind] the server classified it as, else [UNKNOWN_KIND]. A type
+     * known as a landplane, seaplane or amphibian without its own silhouette, e.g. DC6, stays the
+     * generic aircraft. Null for the generic aircraft.
+     */
+    fun refOrUnknown(type: String?, category: String?, kind: AircraftKind): Ref? {
+        refFor(type, category)?.let { return it }
+
+        val byKind = when (kind) {
+            AircraftKind.HELICOPTER -> HELICOPTER
+            AircraftKind.BALLOON -> BALLOON
+            AircraftKind.GLIDER -> GLIDER
+            AircraftKind.DRONE -> DRONE
+            AircraftKind.GROUND -> GROUND
+            AircraftKind.PLANE -> return null
+            AircraftKind.UNKNOWN -> null
+        }
+        if (byKind != null) return byKind.takeIf { it.shape in shapes }
+
+        val descriptionClass = type?.let { types[it] }?.getOrNull(0)?.firstOrNull()
+        if (descriptionClass in PLANE_CLASSES) return null
+        return UNKNOWN_KIND.takeIf { it.shape in shapes }
+    }
+
+    /** The largest scale [refOrUnknown] can give, at least the generic aircraft's 1. */
+    fun maxScale(): Float = (designators.values + descriptions.values + categories.values + FIXED_REFS)
         .maxOf { it.scale }
         .coerceAtLeast(1f)
 
     companion object {
         private val ULTRALIGHT = Ref("cessna", 0.92f)
         private val BUSINESS_JET = Ref("jet_swept", 1f)
+        private val HELICOPTER = Ref("helicopter", 1f)
+        private val BALLOON = Ref("balloon", 1f)
+        private val GLIDER = Ref("glider", 1f)
+        private val DRONE = Ref("uav", 1f)
+        private val GROUND = Ref("ground_square", 1f)
+        val UNKNOWN_KIND = Ref("unknown_kind", 1f)
+
+        private val FIXED_REFS = listOf(ULTRALIGHT, BUSINESS_JET, HELICOPTER, BALLOON, GLIDER, DRONE, GROUND, UNKNOWN_KIND)
+
+        /** First letter of an ICAO description: landplane, seaplane, amphibian. */
+        private val PLANE_CLASSES = setOf('L', 'S', 'A')
     }
 }
 

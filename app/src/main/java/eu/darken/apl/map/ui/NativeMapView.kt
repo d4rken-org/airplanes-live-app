@@ -2358,7 +2358,7 @@ internal class DrawnShapes(val shapes: AircraftShapes, val images: Set<String>)
 private class AircraftIcon(val image: String, val shape: AircraftShapes.Shape?, val scale: Float, val rotates: Boolean)
 
 private fun MapPlane.icon(drawn: DrawnShapes?): AircraftIcon {
-    val ref = drawn?.shapes?.refFor(aircraftType, category)?.takeIf { shapeImageName(it.shape) in drawn.images }
+    val ref = drawn?.shapes?.refOrUnknown(aircraftType, category, kind)?.takeIf { shapeImageName(it.shape) in drawn.images }
     val shape = ref?.let { drawn.shapes.shapes[it.shape] }
     if (ref == null || shape == null) return AircraftIcon(IMAGE_AIRCRAFT, null, 1f, true)
     return AircraftIcon(shapeImageName(ref.shape), shape, ref.scale, shape.rotates)
@@ -2678,9 +2678,9 @@ private const val TILE_NAME = "name"
 internal const val PROP_HEX = "hex"
 private const val PROP_WATCH_ID = "watch_id"
 private const val PROP_ZONE_LABEL = "zone_label"
-private const val PROP_TRACK = "track"
-private const val PROP_ICON = "icon"
-private const val PROP_ICON_SCALE = "icon-scale"
+internal const val PROP_TRACK = "track"
+internal const val PROP_ICON = "icon"
+internal const val PROP_ICON_SCALE = "icon-scale"
 internal const val PROP_ALTITUDE = "alt"
 private const val PROP_OPACITY = "opacity"
 internal const val STATE_EPOCH = "epoch"
