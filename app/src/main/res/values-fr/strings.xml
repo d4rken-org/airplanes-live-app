@@ -534,6 +534,8 @@
     <string name="map_legend_altitude_text">Les aéronefs et leurs tracés sont colorés selon l’altitude.</string>
     <string name="map_legend_altitude_and_above_x">%1$s et plus</string>
     <string name="map_legend_altitude_ground">Au sol ou sans altitude</string>
+    <string name="map_legend_unknown_aircraft_title">Aéronef inconnu</string>
+    <string name="map_legend_unknown_aircraft_text">Les données n’indiquent pas de quel type d’aéronef il s’agit.</string>
     <string name="map_legend_military_title">Militaire</string>
     <string name="map_legend_military_text">Un aéronef militaire.</string>
     <string name="map_legend_watched_title">Surveillé</string>

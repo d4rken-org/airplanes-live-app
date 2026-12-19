@@ -39,7 +39,7 @@ From the details you can:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="The map controls with display and label options"></a>
 
-**Map legend** at the top explains the map's colours and symbols: the altitude colours, the military and watched badges, the flown path, the predicted path, the dashed line across a stretch without reception, and the areas you watch. When the live map shows the **Wind** overlay, the legend also explains the wind barbs, the level they show and the jet stream colours. When it shows the **SIGMETs** overlay, the legend also lists the hazard colours.
+**Map legend** at the top explains the map's colours and symbols: the altitude colours, the icon for aircraft of unknown kind, the military and watched badges, the flown path, the predicted path, the dashed line across a stretch without reception, and the areas you watch. When the live map shows the **Wind** overlay, the legend also explains the wind barbs, the level they show and the jet stream colours. When it shows the **SIGMETs** overlay, the legend also lists the hazard colours.
 
 **Display**
 

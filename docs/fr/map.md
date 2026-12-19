@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 196a9fed171ac9c8
+source_hash: 13733421537f972d
 ---
 # Carte
 {: #map }
@@ -40,7 +40,7 @@ Depuis les détails, vous pouvez :
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Les contrôles de la carte avec les options d’affichage et d’étiquettes"></a>
 
-**Légende de la carte**, tout en haut, explique les couleurs et les symboles de la carte : les couleurs d’altitude, les badges des militaires et des surveillés, la trajectoire parcourue, la trajectoire prévue, la ligne en pointillés sur un tronçon sans réception et les zones que vous surveillez. Quand la carte en direct affiche le calque **Vent**, elle explique aussi les barbules de vent, le niveau qu’elles montrent et les couleurs du courant-jet. Quand la carte en direct affiche le calque **SIGMET**, la légende liste aussi les couleurs de chaque phénomène.
+**Légende de la carte**, tout en haut, explique les couleurs et les symboles de la carte : les couleurs d’altitude, l’icône des aéronefs de type inconnu, les badges des militaires et des surveillés, la trajectoire parcourue, la trajectoire prévue, la ligne en pointillés sur un tronçon sans réception et les zones que vous surveillez. Quand la carte en direct affiche le calque **Vent**, elle explique aussi les barbules de vent, le niveau qu’elles montrent et les couleurs du courant-jet. Quand la carte en direct affiche le calque **SIGMET**, la légende liste aussi les couleurs de chaque phénomène.
 
 **Affichage**
 

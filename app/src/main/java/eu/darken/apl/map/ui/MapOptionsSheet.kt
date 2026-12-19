@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
 import eu.darken.apl.common.settings.SettingsBaseItem
 import eu.darken.apl.common.settings.SettingsSwitchItem
+import eu.darken.apl.map.core.AircraftShapes
 import eu.darken.apl.map.core.MapLabelField
 import eu.darken.apl.map.ui.NativeMapViewModel.OverlayOption
 import eu.darken.apl.server.api.OverlayDto
@@ -65,6 +66,7 @@ internal fun MapOptionsSheet(
     overlays: List<OverlayOption>,
     legendWind: NativeMapViewModel.WindInfo?,
     legendSigmets: NativeMapViewModel.SigmetInfo?,
+    shapes: AircraftShapes? = null,
     onToggleLabelField: (MapLabelField) -> Unit,
     onToggleAllTracks: () -> Unit,
     onTogglePredictedPath: () -> Unit,
@@ -183,6 +185,7 @@ internal fun MapOptionsSheet(
                 wind = legendWind,
                 predictedPath = toggles.predictedPath && !toggles.predictedPathLocked,
                 sigmets = legendSigmets,
+                shapes = shapes,
                 onDismiss = { showLegend = false },
             )
         }

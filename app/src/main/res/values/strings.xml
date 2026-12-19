@@ -672,6 +672,9 @@
     <string name="map_legend_altitude_and_above_x">%1$s and above</string>
     <!-- Label of the grey altitude colour -->
     <string name="map_legend_altitude_ground">On the ground or no altitude</string>
+    <!-- Legend entry for the icon of aircraft whose kind (plane, helicopter, glider, ...) is not known -->
+    <string name="map_legend_unknown_aircraft_title">Unknown aircraft</string>
+    <string name="map_legend_unknown_aircraft_text">The data doesn\'t say what kind of aircraft this is.</string>
     <!-- Legend entry for the badge on military aircraft -->
     <string name="map_legend_military_title">Military</string>
     <string name="map_legend_military_text">A military aircraft.</string>

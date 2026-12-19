@@ -1467,6 +1467,7 @@ fun NativeMapScreenHost(
             overlays = current?.overlays.orEmpty(),
             legendWind = legendWind(current?.wind, current?.overlaySpecs.orEmpty(), inHistory),
             legendSigmets = legendSigmets(current?.sigmets, current?.overlaySpecs.orEmpty(), inHistory),
+            shapes = shapes,
             onToggleLabelField = { vm.toggleLabelField(it) },
             onToggleAllTracks = { vm.toggleAllTracks() },
             onTogglePredictedPath = { vm.togglePredictedPath() },

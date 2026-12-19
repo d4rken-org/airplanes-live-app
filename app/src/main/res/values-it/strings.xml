@@ -872,6 +872,8 @@
     <string name="map_legend_altitude_text">Gli aeromobili e i loro percorsi sono colorati in base all’altitudine.</string>
     <string name="map_legend_altitude_and_above_x">%1$s e oltre</string>
     <string name="map_legend_altitude_ground">A terra o senza altitudine</string>
+    <string name="map_legend_unknown_aircraft_title">Aeromobile sconosciuto</string>
+    <string name="map_legend_unknown_aircraft_text">I dati non dicono che tipo di aeromobile sia.</string>
     <string name="map_legend_military_title">Militare</string>
     <string name="map_legend_military_text">Un aeromobile militare.</string>
     <string name="map_legend_watched_title">Osservato</string>
