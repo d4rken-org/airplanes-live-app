@@ -318,6 +318,65 @@ class HistoryTracksEndpointTest : BaseTest() {
     }
 
     @Test
+    fun `an aircraft's kind decodes as sent, absent as null and an unknown value without failing`() = runTest {
+        answer(
+            """
+            {
+              "operationId": "op-4",
+              "serverTime": ${HOUR_12 + 5_000},
+              "from": $HOUR_10,
+              "until": $HOUR_11,
+              "maxGapMs": 300000,
+              "clip": "watch",
+              "watchId": "w-9",
+              "localId": "local-1",
+              "revision": 3,
+              "hours": [
+                {
+                  "hour": $HOUR_10, "from": $HOUR_10, "until": $HOUR_11, "coverage": "full", "final": true,
+                  "aircraft": [
+                    {"aircraftId": "3c6444", "kind": "helicopter", "runs": [], "segments": []},
+                    {"aircraftId": "3c6445", "runs": [], "segments": []},
+                    {"aircraftId": "3c6446", "kind": "zeppelin", "runs": [], "segments": []}
+                  ]
+                }
+              ],
+              "usage": {"scope": "principal", "bucket": "VIEWING", "resetsAt": 1794614400000, "allowance": {"used": 4, "remaining": 36}}
+            }
+            """.trimIndent()
+        )
+
+        val response = endpoint.historyAreaTracks(
+            "token",
+            HistoryAreaTracksRequest(operationId = "op-4", localId = "local-1", watchId = "w-9", revision = 3, hour = HOUR_10),
+        )
+
+        response.hours.single().aircraft.map { it.aircraftId to it.kind } shouldBe listOf(
+            "3c6444" to "helicopter",
+            "3c6445" to null,
+            "3c6446" to "zeppelin",
+        )
+    }
+
+    @Test
+    fun `a by-aircraft page decodes an aircraft's kind`() = runTest {
+        answer(
+            EMPTY_PAGE.replace(
+                "\"hours\": []",
+                """"hours": [{"hour": $HOUR_10, "from": $HOUR_10, "until": $HOUR_11, "coverage": "full", "final": true,""" +
+                        """ "aircraft": [{"aircraftId": "3c6444", "kind": "helicopter", "runs": [], "segments": []}]}]""",
+            )
+        )
+
+        val response = endpoint.historyTracks(
+            "token",
+            HistoryTracksRequest(operationId = "op-1", aircraftIds = listOf("3c6444"), from = HOUR_10, until = HOUR_12),
+        )
+
+        response.hours.single().aircraft.single().kind shouldBe "helicopter"
+    }
+
+    @Test
     fun `a next at an hour's start decodes without an aircraft`() = runTest {
         answer(EMPTY_PAGE.replace("\"hours\": []", "\"hours\": [], \"next\": {\"hour\": $HOUR_11}"))
 

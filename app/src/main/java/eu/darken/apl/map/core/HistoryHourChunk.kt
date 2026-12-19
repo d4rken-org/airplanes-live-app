@@ -29,6 +29,8 @@ data class AircraftHourChunk(
     val registration: String? = null,
     val aircraftType: String? = null,
     val category: String? = null,
+    /** Null when the answer named no kind or [AircraftKind.UNKNOWN]. */
+    val kind: AircraftKind? = null,
     /** The answer's, what a reopened hour lays out with. */
     val maxGapMs: Long = ReplaySource.DEFAULT_MAX_GAP_MS,
 ) {
@@ -59,6 +61,7 @@ data class AircraftHourChunk(
             registration = aircraft.registration,
             aircraftType = aircraft.aircraftType,
             category = aircraft.category,
+            kind = AircraftKind.fromWire(aircraft.kind).takeIf { it != AircraftKind.UNKNOWN },
             maxGapMs = maxGapMs,
         )
 

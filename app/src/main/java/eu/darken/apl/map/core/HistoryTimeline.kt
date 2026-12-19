@@ -377,6 +377,7 @@ class HistoryTimeline(
             category = track.category,
             military = false,
             opacity = 1f,
+            kind = track.kind ?: AircraftKind.UNKNOWN,
             bearingDegrees = position.trackDegrees,
             registration = track.registration,
         )

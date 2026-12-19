@@ -76,6 +76,8 @@ class AircraftHistoryTracks(
         val registration: String? = null,
         val aircraftType: String? = null,
         val category: String? = null,
+        /** Null when no loaded hour named a known kind. */
+        val kind: AircraftKind? = null,
     ) {
         /** A single segment of observed [points]. */
         constructor(
@@ -89,7 +91,8 @@ class AircraftHistoryTracks(
             registration: String? = null,
             aircraftType: String? = null,
             category: String? = null,
-        ) : this(maxGapMs, from, until, listOf(Segment.observed(points)), omittedUntil, runs, hours, registration, aircraftType, category)
+            kind: AircraftKind? = null,
+        ) : this(maxGapMs, from, until, listOf(Segment.observed(points)), omittedUntil, runs, hours, registration, aircraftType, category, kind)
 
         /** Of every segment, in order. */
         val points: List<TrailPoint> get() = segments.flatMap { segment -> segment.points.map { it.point } }
