@@ -61,7 +61,7 @@ class GeneralSettingsViewModel @Inject constructor(
         generalSettings.aircraftUnits.flow.combine(generalSettings.distanceUnit.flow) { units, distance -> units to distance },
     ) { themeMode, themeStyle, themeColor, customSeed, customPalette, isUpdateCheckEnabled, isUpdateCheckSupported,
         (upgrade, backgroundSyncLevel), isDebugBuild, isFakeUpgradeEnabled, (aircraftUnits, distanceUnit) ->
-        // Without Pro the app draws the default theme, so that is what the rows show
+        // The rows show the theme in effect, see effective()
         val theme = ThemeState(themeMode, themeStyle, themeColor, customSeed, customPalette).effective(upgrade)
         State(
             themeMode = theme.mode,

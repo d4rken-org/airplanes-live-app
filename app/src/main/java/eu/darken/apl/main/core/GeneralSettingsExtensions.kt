@@ -6,8 +6,8 @@ import eu.darken.apl.common.theming.ThemeMode
 import eu.darken.apl.common.theming.ThemePalette
 import eu.darken.apl.common.theming.ThemeSeed
 import eu.darken.apl.common.theming.ThemeStyle
-import kotlinx.coroutines.flow.Flow
 import eu.darken.apl.upgrade.UpgradeRepo
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart

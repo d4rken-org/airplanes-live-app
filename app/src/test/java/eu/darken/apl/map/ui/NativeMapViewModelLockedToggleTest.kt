@@ -5,8 +5,8 @@ import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
 import eu.darken.apl.airport.core.AirportFlightsRepo
 import eu.darken.apl.common.MonotonicClock
-import eu.darken.apl.common.navigation.NavEvent
 import eu.darken.apl.common.datastore.DataStoreValue
+import eu.darken.apl.common.navigation.NavEvent
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.map.core.MapLabelField
 import eu.darken.apl.map.core.MapLabelFields
@@ -54,7 +54,7 @@ import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
 
-/** Without Pro a locked feature's toggle opens the upgrade and never writes the stored choice. */
+/** Without Pro a locked feature's toggle opens the upgrade and never writes the stored choice; with Pro it switches. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NativeMapViewModelLockedToggleTest : BaseTest() {
 
@@ -90,8 +90,10 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
     private val predictedPath = MutableStateFlow(false)
     private val predictedPathWrites = mutableListOf<Boolean?>()
 
-    /** Radar needs the upgrade. */
-    private val overlayState = MutableStateFlow(
+    private var radarAccess = OverlayDto.ACCESS_UPGRADE_REQUIRED
+
+    /** Radar needs the upgrade unless [radarAccess] allows it. */
+    private val overlayState get() = MutableStateFlow(
         OverlayState(
             offered = true,
             catalog = OverlayCatalogResponse(
@@ -106,7 +108,7 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
                         forecast = false,
                         attribution = emptyList(),
                         status = OverlayDto.STATUS_AVAILABLE,
-                        access = OverlayDto.ACCESS_UPGRADE_REQUIRED,
+                        access = radarAccess,
                         minZoom = 0,
                         maxZoom = 12,
                         tileSize = 512,
@@ -143,10 +145,9 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
         }
     }
 
-    /** The server allows none of the Pro label fields. */
-    private val freeAccess = mockk<AccessState>(relaxed = true) {
-        every { mapLabelFields } returns emptySet()
-    }
+    /** The server allows none of the Pro label fields unless set. */
+    private var allowedLabelFields = emptySet<String>()
+    private var isPro = false
 
     private val TestScope.clock: MonotonicClock
         get() = object : MonotonicClock {
@@ -155,7 +156,9 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
 
     private fun TestScope.createViewModel(): NativeMapViewModel {
         val accessRepo = mockk<AccessRepo>(relaxed = true) {
-            every { state } returns MutableStateFlow(freeAccess)
+            every { state } returns MutableStateFlow(
+                mockk<AccessState>(relaxed = true) { every { mapLabelFields } returns allowedLabelFields },
+            )
             coEvery { awaitLoaded() } just Runs
         }
         val sessionManager = mockk<SessionManager> {
@@ -184,7 +187,7 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
             upgradeRepo = mockk<UpgradeRepo> {
                 every { upgradeInfo } returns MutableStateFlow(
                     mockk<UpgradeRepo.Info>(relaxed = true) {
-                        every { isPro } returns false
+                        every { isPro } returns this@NativeMapViewModelLockedToggleTest.isPro
                         every { isSettled } returns true
                     },
                 )
@@ -257,5 +260,24 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
         predictedPathWrites shouldBe emptyList()
         predictedPath.value shouldBe true
         navigation shouldBe listOf(NavEvent.GoTo(DestinationUpgrade))
+    }
+
+    @Test
+    fun `with Pro the toggles switch without the upgrade`() = vmTest {
+        isPro = true
+        allowedLabelFields = setOf(AccessState.LABEL_FIELD_FLAG)
+        radarAccess = OverlayDto.ACCESS_ALLOWED
+        val viewModel = createViewModel()
+        val navigation = navigationOf(viewModel)
+
+        viewModel.toggleLabelField(MapLabelField.FLAG)
+        viewModel.toggleOverlay(OverlayDto.ID_RADAR)
+        viewModel.togglePredictedPath()
+        runCurrent()
+
+        coVerify(exactly = 1) { mapSettings.setLabelField(MapLabelField.FLAG, true) }
+        coVerify(exactly = 1) { mapSettings.setOverlayEnabled(OverlayDto.ID_RADAR, true) }
+        predictedPathWrites shouldBe listOf(true)
+        navigation shouldBe emptyList()
     }
 }

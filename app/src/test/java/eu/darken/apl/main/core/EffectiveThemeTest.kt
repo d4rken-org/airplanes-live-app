@@ -11,10 +11,11 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import kotlin.time.Duration.Companion.seconds
 
 class EffectiveThemeTest : BaseTest() {
 
@@ -63,10 +64,8 @@ class EffectiveThemeTest : BaseTest() {
         settings.effectiveThemeState(repo).first() shouldBe stored
 
         upgrades.emit(upgrade(isPro = false, isSettled = true))
-        settings.effectiveThemeState(repo).first { it == ThemeState() } shouldBe ThemeState()
+        withTimeout(5.seconds) { settings.effectiveThemeState(repo).first { it == ThemeState() } }
+        // The mocks answer no setter, so any write would throw
         settings.themeState.first() shouldBe stored
-
-        val proRepo = mockk<UpgradeRepo> { every { upgradeInfo } returns flowOf(upgrade(isPro = true, isSettled = true)) }
-        settings.effectiveThemeState(proRepo).first { it != ThemeState() } shouldBe stored
     }
 }

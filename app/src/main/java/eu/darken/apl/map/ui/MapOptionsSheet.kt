@@ -265,7 +265,7 @@ private val OverlayOption.summaryRes: Int?
         else -> null
     }
 
-/** A locked overlay isn't drawn, so it shows off whatever is stored; a tap opens the upgrade. */
+/** A locked overlay shows off whatever is stored (not drawn, see OverlayLayersTest); a tap opens the upgrade. */
 @Composable
 private fun OverlayRow(overlay: OverlayOption, onToggle: (String) -> Unit, onUpgrade: () -> Unit) {
     val description = overlay.summaryRes?.let { stringResource(it) }

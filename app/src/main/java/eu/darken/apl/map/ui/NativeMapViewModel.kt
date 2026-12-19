@@ -1326,7 +1326,7 @@ class NativeMapViewModel @Inject constructor(
             goUpgrade()
             return@launch
         }
-        mapSettings.isPredictedPathEnabled.value(!mapSettings.isPredictedPathEnabled.value())
+        mapSettings.isPredictedPathEnabled.update { !it }
     }
 
     fun toggleMilitaryOnly() {
