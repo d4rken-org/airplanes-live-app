@@ -160,12 +160,23 @@ class NativeMapViewModelStyleTest : BaseTest() {
     )
 
     @Test
-    fun `a stored fixed style still applies on the free tier`() = runTest {
+    fun `without Pro a stored fixed style draws Automatic`() = runTest {
         val viewModel = createViewModel(Info(isPro = false, isSettled = true))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
         val state = viewModel.state.value!!
-        state.style shouldBe NativeMapStyle.LIBERTY
+        state.style shouldBe NativeMapStyle.AUTO
         state.isPro shouldBe false
+    }
+
+    @Test
+    fun `with Pro, and while Pro isn't known, the stored style applies`() = runTest {
+        listOf(Info(isPro = true, isSettled = true), Info(isPro = false, isSettled = false)).forEach { upgrade ->
+            val viewModel = createViewModel(upgrade)
+            val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+            viewModel.state.value!!.style shouldBe NativeMapStyle.LIBERTY
+            collector.cancel()
+        }
     }
 }

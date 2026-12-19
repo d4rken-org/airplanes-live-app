@@ -612,7 +612,7 @@ class NativeMapViewModel @Inject constructor(
 
     val state: StateFlow<State?> = combine(
         combine(upgradeRepo.upgradeInfo, mapSettings.nativeMapStyle.flow, overlays) { upgrade, style, overlays ->
-            Triple(upgrade.isSettled && upgrade.isPro, NativeMapStyle.fromKey(style), overlays)
+            Triple(upgrade.isSettled && upgrade.isPro, NativeMapStyle.fromKey(style).effective(upgrade), overlays)
         },
         combine(toggles, historyOffers, compatibility.state) { toggles, offers, compat ->
             Triple(toggles, offers, compat == CompatState.UpdateRequired)

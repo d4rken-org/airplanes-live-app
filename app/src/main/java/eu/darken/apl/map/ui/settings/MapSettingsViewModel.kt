@@ -45,7 +45,7 @@ class MapSettingsViewModel @Inject constructor(
         mapSettings.radarOpacity.flow,
     ) { style, restoreLastView, upgrade, textScale, iconScale, radarOpacity ->
         State(
-            nativeMapStyle = NativeMapStyle.fromKey(style),
+            nativeMapStyle = NativeMapStyle.fromKey(style).effective(upgrade),
             isRestoreLastViewEnabled = restoreLastView,
             isUpgraded = upgrade.isSettled && upgrade.isPro,
             textScaleStep = MapSizeSteps.nearestIndex(textScale),

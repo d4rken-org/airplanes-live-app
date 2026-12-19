@@ -2,6 +2,7 @@ package eu.darken.apl.map.core
 
 import androidx.annotation.StringRes
 import eu.darken.apl.R
+import eu.darken.apl.upgrade.UpgradeRepo
 
 /** OpenFreeMap vector styles; [AUTO] picks the light or dark one to match the app theme. */
 enum class NativeMapStyle(
@@ -17,6 +18,10 @@ enum class NativeMapStyle(
     ;
 
     val requiresPro: Boolean get() = this != AUTO
+
+    /** Without Pro a Pro style draws as [AUTO], the stored choice is kept. While Pro isn't known the style stays. */
+    fun effective(upgrade: UpgradeRepo.Info): NativeMapStyle =
+        if (requiresPro && upgrade.isSettled && !upgrade.isPro) AUTO else this
 
     fun styleUrl(darkTheme: Boolean): String {
         val name = when (this) {
