@@ -196,6 +196,18 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
     }
 
     @Test
+    fun `the selected level closes the dialog without storing it, so a stored Fast is kept`() {
+        setScreen(isUpgraded = false, backgroundSyncLevel = BackgroundSyncLevel.BALANCED)
+
+        backgroundSyncRow().performClick()
+        inDialog("Balanced").performClick()
+
+        reportedLevels shouldBe emptyList()
+        upgradeClicks shouldBe 0
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test
     fun `slow stays reachable by scrolling the dialog`() {
         setScreen(isUpgraded = false)
 

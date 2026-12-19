@@ -306,7 +306,12 @@ private fun BackgroundSyncDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 BackgroundSyncLevel.entries.forEach { level ->
                     val requiresUpgrade = level == BackgroundSyncLevel.FAST && !isUpgraded
-                    val onClick: () -> Unit = if (requiresUpgrade) onUpgrade else ({ onSelect(level) })
+                    val onClick: () -> Unit = when {
+                        requiresUpgrade -> onUpgrade
+                        // Picking the shown level again only closes, so a stored level it stands in for is kept
+                        level == selected -> onDismiss
+                        else -> ({ onSelect(level) })
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
