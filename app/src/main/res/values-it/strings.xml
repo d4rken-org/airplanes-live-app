@@ -1063,6 +1063,8 @@
 
     <string name="upgrade_title">Stato del piano</string>
     <string name="upgrade_required_label">Richiede l\'upgrade</string>
+    <string name="settings_switch_state_on">Attivato</string>
+    <string name="settings_switch_state_off">Disattivato</string>
     <string name="upgrade_tier_chip_free">GRATUITO</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Piano Pro</string>

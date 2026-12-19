@@ -1325,6 +1325,8 @@
 
     <string name="upgrade_title">État de la mise à niveau</string>
     <string name="upgrade_required_label">Nécessite une mise à niveau</string>
+    <string name="settings_switch_state_on">Activé</string>
+    <string name="settings_switch_state_off">Désactivé</string>
     <string name="upgrade_tier_chip_free">GRATUIT</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Niveau Pro</string>

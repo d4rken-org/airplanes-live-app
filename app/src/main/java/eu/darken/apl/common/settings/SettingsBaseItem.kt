@@ -25,11 +25,15 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import eu.darken.apl.R
 import kotlin.math.roundToInt
 
 /**
@@ -67,6 +71,12 @@ fun SettingsBaseItem(
         checked != null -> onUpgrade
         else -> onUpgrade ?: onClick
     }
+    // A locked switch is no toggle, so its effective state is said here
+    val lockedState = if (requiresUpgrade && checked != null) {
+        stringResource(if (checked) R.string.settings_switch_state_on else R.string.settings_switch_state_off)
+    } else {
+        null
+    }
     val interaction = when {
         rowAction == null -> Modifier
         requiresUpgrade -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = rowAction)
@@ -83,6 +93,7 @@ fun SettingsBaseItem(
         modifier = modifier
             .fillMaxWidth()
             .then(interaction)
+            .then(if (lockedState != null) Modifier.semantics { stateDescription = lockedState } else Modifier)
             .padding(16.dp),
     ) {
         // Written by the title's layout and read when the rows align their children in the same pass, so not state.
