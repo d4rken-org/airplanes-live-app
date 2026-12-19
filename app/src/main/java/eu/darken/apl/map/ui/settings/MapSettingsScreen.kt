@@ -316,8 +316,8 @@ private fun MapStyleDialog(
                     val requiresUpgrade = style.requiresPro && !isUpgraded
                     // Picking the shown style again only closes, so a stored style it stands in for isn't overwritten
                     val onClick: () -> Unit = when {
-                        style == selected -> onDismiss
                         requiresUpgrade -> onUpgrade
+                        style == selected -> onDismiss
                         else -> ({ onSelect(style) })
                     }
                     Row(
