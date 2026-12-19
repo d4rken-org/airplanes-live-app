@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
@@ -53,14 +54,18 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
 import eu.darken.apl.R
+import eu.darken.apl.common.debug.logging.log
+import eu.darken.apl.common.debug.logging.logTag
 import eu.darken.apl.common.time.bestDateTimeFormatter
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.text
+import eu.darken.apl.map.core.AircraftShapes
 import eu.darken.apl.map.core.overlay.OverlaySpec
 import eu.darken.apl.server.api.OverlayDto
 import java.time.Instant
 import java.time.ZoneId
 
+internal const val MAP_LEGEND_UNKNOWN_AIRCRAFT_TAG = "map_legend_unknown_aircraft"
 internal const val MAP_LEGEND_MILITARY_TAG = "map_legend_military"
 internal const val MAP_LEGEND_WATCHED_TAG = "map_legend_watched"
 internal const val MAP_LEGEND_WATCHED_AREA_TAG = "map_legend_watched_area"
@@ -141,6 +146,7 @@ internal fun MapLegendDialog(
     wind: NativeMapViewModel.WindInfo? = null,
     predictedPath: Boolean = false,
     sigmets: NativeMapViewModel.SigmetInfo? = null,
+    shapes: AircraftShapes? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -152,6 +158,7 @@ internal fun MapLegendDialog(
                 wind = wind,
                 predictedPath = predictedPath,
                 sigmets = sigmets,
+                shapes = shapes,
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             )
         },
@@ -169,8 +176,10 @@ internal fun MapLegendContent(
     wind: NativeMapViewModel.WindInfo? = null,
     predictedPath: Boolean = false,
     sigmets: NativeMapViewModel.SigmetInfo? = null,
+    shapes: AircraftShapes? = null,
     modifier: Modifier = Modifier,
 ) {
+    val unknownKind = rememberUnknownKindSilhouette(shapes)
     val militaryOff = stringResource(
         R.string.map_legend_switch_off_x,
         stringResource(R.string.map_control_military_highlight),
@@ -184,6 +193,20 @@ internal fun MapLegendContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         AltitudeEntry()
+        if (unknownKind != null) {
+            LegendEntry(
+                title = stringResource(R.string.map_legend_unknown_aircraft_title),
+                text = stringResource(R.string.map_legend_unknown_aircraft_text),
+                modifier = Modifier.testTag(MAP_LEGEND_UNKNOWN_AIRCRAFT_TAG),
+            ) {
+                Image(
+                    bitmap = unknownKind,
+                    contentDescription = null,
+                    colorFilter = ColorFilter.tint(Color(altitudeColor(20_000))),
+                    modifier = Modifier.size(SAMPLE_HEIGHT),
+                )
+            }
+        }
         LegendEntry(
             title = stringResource(R.string.map_legend_military_title),
             text = stringResource(R.string.map_legend_military_text),
@@ -288,6 +311,23 @@ private fun AltitudeEntry() {
         }
         AltitudeScale()
         GroundRow()
+    }
+}
+
+/** Null without the shape or when it can't be drawn. */
+@Composable
+private fun rememberUnknownKindSilhouette(shapes: AircraftShapes?): ImageBitmap? {
+    val shape = shapes?.shapes?.get(AircraftShapes.UNKNOWN_KIND.shape)
+    val density = LocalDensity.current.density
+    return remember(shape, density) {
+        shape?.let {
+            try {
+                renderShapeSilhouette(it, density).asImageBitmap()
+            } catch (e: RuntimeException) {
+                log(TAG) { "Shape ${AircraftShapes.UNKNOWN_KIND.shape} could not be drawn: $e" }
+                null
+            }
+        }
     }
 }
 
@@ -648,3 +688,5 @@ private fun WatchedAreaSample() {
         drawCircle(zoneColor, dotRadius, center)
     }
 }
+
+private val TAG = logTag("Map", "Legend")

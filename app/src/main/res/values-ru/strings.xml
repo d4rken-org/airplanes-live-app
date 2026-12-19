@@ -937,6 +937,8 @@
     <string name="map_legend_altitude_text">Воздушные суда и их пути окрашены по высоте.</string>
     <string name="map_legend_altitude_and_above_x">%1$s и выше</string>
     <string name="map_legend_altitude_ground">На земле или без высоты</string>
+    <string name="map_legend_unknown_aircraft_title">Неизвестное воздушное судно</string>
+    <string name="map_legend_unknown_aircraft_text">В данных не указано, что это за воздушное судно.</string>
     <string name="map_legend_military_title">Военные</string>
     <string name="map_legend_military_text">Военное воздушное судно.</string>
     <string name="map_legend_watched_title">Наблюдаемые</string>

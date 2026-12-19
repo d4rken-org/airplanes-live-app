@@ -19,6 +19,7 @@ import eu.darken.apl.common.units.AircraftUnits
 import eu.darken.apl.common.units.DistanceUnit
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.UnitFormatter
+import eu.darken.apl.map.core.AircraftShapes
 import eu.darken.apl.map.core.overlay.OverlaySpec
 import eu.darken.apl.map.ui.NativeMapViewModel.SigmetInfo
 import eu.darken.apl.map.ui.NativeMapViewModel.SigmetLegendItem
@@ -33,6 +34,7 @@ import io.kotest.matchers.string.shouldNotContain
 import org.junit.After
 import org.junit.Test
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import testhelper.BaseComposeTest
 import java.time.Instant
 import java.time.ZoneId
@@ -82,6 +84,7 @@ class MapLegendTest : BaseComposeTest() {
         wind: WindInfo? = null,
         predictedPath: Boolean = true,
         sigmets: SigmetInfo? = null,
+        shapes: AircraftShapes? = null,
     ) = composeRule.setContent {
         PreviewWrapper {
             CompositionLocalProvider(
@@ -93,6 +96,7 @@ class MapLegendTest : BaseComposeTest() {
                     wind = wind,
                     predictedPath = predictedPath,
                     sigmets = sigmets,
+                    shapes = shapes,
                 )
             }
         }
@@ -163,6 +167,45 @@ class MapLegendTest : BaseComposeTest() {
         setLegend(units = AircraftUnits.AVIATION)
 
         composeRule.onNodeWithText("40,000 ft and above").assertExists()
+    }
+
+    private fun shapesWith(vararg names: String) = AircraftShapes(
+        shapes = names.associateWith {
+            AircraftShapes.Shape(
+                w = 12f,
+                h = 20f,
+                viewBox = listOf(0f, 0f, 12f, 20f),
+                paths = listOf("M 6 1 L 11 13 L 6 19 L 1 13 Z"),
+            )
+        },
+        designators = emptyMap(),
+        descriptions = emptyMap(),
+        categories = emptyMap(),
+        types = emptyMap(),
+    )
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `with the unknown kind shape the legend explains the unknown aircraft icon`() {
+        setLegend(shapes = shapesWith(AircraftShapes.UNKNOWN_KIND.shape))
+
+        composeRule.onNode(hasText("Unknown aircraft") and hasAnyAncestor(hasTestTag(MAP_LEGEND_UNKNOWN_AIRCRAFT_TAG)))
+            .assertExists()
+    }
+
+    @Test
+    fun `without shapes there is no unknown aircraft entry`() {
+        setLegend(shapes = null)
+
+        composeRule.onNodeWithTag(MAP_LEGEND_UNKNOWN_AIRCRAFT_TAG).assertDoesNotExist()
+        composeRule.onNodeWithText("Unknown aircraft").assertDoesNotExist()
+    }
+
+    @Test
+    fun `without the unknown kind shape there is no unknown aircraft entry`() {
+        setLegend(shapes = shapesWith("helicopter"))
+
+        composeRule.onNodeWithTag(MAP_LEGEND_UNKNOWN_AIRCRAFT_TAG).assertDoesNotExist()
     }
 
     private fun spec(id: String, drawing: OverlaySpec.Drawing) = OverlaySpec(

@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 196a9fed171ac9c8
+source_hash: 13733421537f972d
 ---
 # Karte
 {: #map }
@@ -40,7 +40,7 @@ In den Details kannst du:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Die Kartensteuerung mit Optionen für Anzeige und Beschriftung"></a>
 
-**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, den vorhergesagten Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest. Zeigt die Live-Karte die Ebene **Wind**, erklärt die Legende auch die Windpfeile, die Höhe, die sie zeigen, und die Farben des Jetstreams. Zeigt die Live-Karte die Ebene **SIGMETs**, listet die Legende auch die Farben der Gefahren auf.
+**Kartenlegende** ganz oben erklärt die Farben und Symbole der Karte: die Höhenfarben, das Symbol für Flugzeuge unbekannter Art, die Abzeichen für Militär und Beobachtete, den geflogenen Weg, den vorhergesagten Weg, die gestrichelte Linie über eine Strecke ohne Empfang und die Bereiche, die du beobachtest. Zeigt die Live-Karte die Ebene **Wind**, erklärt die Legende auch die Windpfeile, die Höhe, die sie zeigen, und die Farben des Jetstreams. Zeigt die Live-Karte die Ebene **SIGMETs**, listet die Legende auch die Farben der Gefahren auf.
 
 **Anzeige**
 

@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 196a9fed171ac9c8
+source_hash: 13733421537f972d
 ---
 # Mapa
 {: #map }
@@ -40,7 +40,7 @@ Desde los detalles puedes:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="Los controles del mapa con opciones de visualización y de etiquetas"></a>
 
-**Leyenda del mapa**, arriba del todo, explica los colores y símbolos del mapa: los colores de altitud, las insignias de militares y seguidas, la trayectoria recorrida, la trayectoria prevista, la línea discontinua sobre un tramo sin recepción y las áreas que sigues. Cuando el mapa en directo muestra la capa **Viento**, también explica las barbas de viento, el nivel que muestran y los colores de la corriente en chorro. Cuando el mapa en directo muestra la capa **SIGMET**, la leyenda también enumera los colores de cada fenómeno.
+**Leyenda del mapa**, arriba del todo, explica los colores y símbolos del mapa: los colores de altitud, el icono de las aeronaves de tipo desconocido, las insignias de militares y seguidas, la trayectoria recorrida, la trayectoria prevista, la línea discontinua sobre un tramo sin recepción y las áreas que sigues. Cuando el mapa en directo muestra la capa **Viento**, también explica las barbas de viento, el nivel que muestran y los colores de la corriente en chorro. Cuando el mapa en directo muestra la capa **SIGMET**, la leyenda también enumera los colores de cada fenómeno.
 
 **Pantalla**
 

@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 196a9fed171ac9c8
+source_hash: 13733421537f972d
 ---
 # Mappa
 {: #map }
@@ -40,7 +40,7 @@ Dai dettagli puoi:
 
 <a class="guide-shot" href="/assets/images/map/map-controls.webp"><img src="/assets/images/map/map-controls.webp" width="540" height="1200" loading="lazy" alt="I controlli della mappa con le opzioni di visualizzazione e delle etichette"></a>
 
-**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, i badge dei militari e degli osservati, il percorso volato, il percorso previsto, la linea tratteggiata su un tratto senza ricezione e le aree che osservi. Quando la mappa dal vivo mostra la sovrapposizione **Vento**, spiega anche le barbe del vento, il livello che mostrano e i colori della corrente a getto. Quando la mappa dal vivo mostra la sovrapposizione **SIGMET**, la legenda elenca anche i colori di ogni fenomeno.
+**Legenda della mappa**, in cima, spiega i colori e i simboli della mappa: i colori dell’altitudine, l’icona degli aeromobili di tipo sconosciuto, i badge dei militari e degli osservati, il percorso volato, il percorso previsto, la linea tratteggiata su un tratto senza ricezione e le aree che osservi. Quando la mappa dal vivo mostra la sovrapposizione **Vento**, spiega anche le barbe del vento, il livello che mostrano e i colori della corrente a getto. Quando la mappa dal vivo mostra la sovrapposizione **SIGMET**, la legenda elenca anche i colori di ogni fenomeno.
 
 **Visualizzazione**
 

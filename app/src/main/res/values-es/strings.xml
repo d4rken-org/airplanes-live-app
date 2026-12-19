@@ -855,6 +855,8 @@
     <string name="map_legend_altitude_text">Las aeronaves y sus trayectorias se colorean según la altitud.</string>
     <string name="map_legend_altitude_and_above_x">%1$s o más</string>
     <string name="map_legend_altitude_ground">En tierra o sin altitud</string>
+    <string name="map_legend_unknown_aircraft_title">Aeronave desconocida</string>
+    <string name="map_legend_unknown_aircraft_text">Los datos no indican qué tipo de aeronave es.</string>
     <string name="map_legend_military_title">Militar</string>
     <string name="map_legend_military_text">Una aeronave militar.</string>
     <string name="map_legend_watched_title">Seguida</string>

@@ -868,6 +868,8 @@
     <string name="map_legend_altitude_text">Flugzeuge und ihre Pfade sind nach Höhe eingefärbt.</string>
     <string name="map_legend_altitude_and_above_x">%1$s und darüber</string>
     <string name="map_legend_altitude_ground">Am Boden oder ohne Höhe</string>
+    <string name="map_legend_unknown_aircraft_title">Unbekanntes Flugzeug</string>
+    <string name="map_legend_unknown_aircraft_text">Die Daten verraten nicht, welche Art von Flugzeug das ist.</string>
     <string name="map_legend_military_title">Militär</string>
     <string name="map_legend_military_text">Ein Militärflugzeug.</string>
     <string name="map_legend_watched_title">Beobachtet</string>
