@@ -62,6 +62,7 @@ object HistoryTrackAssembly {
             registration = newestFirst.firstNotNullOfOrNull { it.registration },
             aircraftType = newestFirst.firstNotNullOfOrNull { it.aircraftType },
             category = newestFirst.firstNotNullOfOrNull { it.category },
+            kind = newestFirst.firstNotNullOfOrNull { it.kind },
         )
     }
 

@@ -503,6 +503,48 @@ class HistoryTrackAssemblyTest : BaseTest() {
         timeline.detailsPositionAt(between) shouldBe null
     }
 
+    private fun kindChunk(hour: Long, kind: String?) = AircraftHourChunk.of(
+        hourDto(hour),
+        HistoryTrackAircraft(
+            aircraftId = HEX.lowercase(),
+            kind = kind,
+            runs = emptyList(),
+            segments = listOf(HistoryTrackSegment(listOf(point(hour + MINUTE), point(hour + 2 * MINUTE)))),
+        ),
+    )
+
+    @Test
+    fun `a chunk keeps a known kind and drops an absent, unknown or unrecognised one`() {
+        kindChunk(BASE, "helicopter").kind shouldBe AircraftKind.HELICOPTER
+        kindChunk(BASE, null).kind shouldBe null
+        kindChunk(BASE, "unknown").kind shouldBe null
+        kindChunk(BASE, "zeppelin").kind shouldBe null
+    }
+
+    @Test
+    fun `the track takes the newest known kind across its hours`() {
+        val chunks = listOf(kindChunk(BASE, "glider"), kindChunk(BASE + HOUR, "helicopter"), kindChunk(BASE + 2 * HOUR, null))
+
+        assemble(BASE, BASE + 3 * HOUR, chunks).kind shouldBe AircraftKind.HELICOPTER
+    }
+
+    @Test
+    fun `a newer hour without a known kind keeps an older hour's kind`() {
+        val absent = listOf(kindChunk(BASE, "helicopter"), kindChunk(BASE + HOUR, null))
+        val unknown = listOf(kindChunk(BASE, "helicopter"), kindChunk(BASE + HOUR, "unknown"))
+
+        assemble(BASE, BASE + 2 * HOUR, absent).kind shouldBe AircraftKind.HELICOPTER
+        assemble(BASE, BASE + 2 * HOUR, unknown).kind shouldBe AircraftKind.HELICOPTER
+        assemble(BASE, BASE + 2 * HOUR, unknown, clip = Clip.AREA).kind shouldBe AircraftKind.HELICOPTER
+    }
+
+    @Test
+    fun `a track whose hours name no known kind has none`() {
+        val chunks = listOf(kindChunk(BASE, null), kindChunk(BASE + HOUR, "unknown"))
+
+        assemble(BASE, BASE + 2 * HOUR, chunks).kind shouldBe null
+    }
+
     companion object {
         private const val HEX = "3C6444"
         private const val MINUTE = 60_000L

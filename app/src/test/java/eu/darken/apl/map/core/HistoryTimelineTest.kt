@@ -9,8 +9,10 @@ import eu.darken.apl.watch.core.history.WatchActivityGrid
 import eu.darken.apl.watch.core.history.WatchActivityTimeline
 import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -102,6 +104,30 @@ class HistoryTimelineTest : BaseTest() {
         )
 
         timeline.planeAt("3c65a3", at(10, 1))!!.registration shouldBe "D-AIUA"
+    }
+
+    @Test
+    fun `a replayed plane without type or category is drawn by the track's kind`() {
+        val shapes: AircraftShapes = Json { ignoreUnknownKeys = true }
+            .decodeFromString(File("src/main/assets/${AircraftShapesRepo.ASSET}").readText())
+        fun planeOf(kind: AircraftKind?) = HistoryTimeline(
+            AircraftHistoryTracks.Track(
+                points = listOf(point(at(10, 0)), point(at(10, 2))),
+                maxGapMs = 300_000L,
+                from = at(0, 0, day.minusDays(1)),
+                until = at(0, 0, day.plusDays(2)),
+                kind = kind,
+            ),
+            berlin,
+        ).planeAt("3c65a3", at(10, 1))!!
+
+        val helicopter = planeOf(AircraftKind.HELICOPTER)
+        helicopter.kind shouldBe AircraftKind.HELICOPTER
+        shapes.refOrUnknown(helicopter.aircraftType, helicopter.category, helicopter.kind)?.shape shouldBe "helicopter"
+
+        val unknown = planeOf(null)
+        unknown.kind shouldBe AircraftKind.UNKNOWN
+        shapes.refOrUnknown(unknown.aircraftType, unknown.category, unknown.kind) shouldBe AircraftShapes.UNKNOWN_KIND
     }
 
     @Test

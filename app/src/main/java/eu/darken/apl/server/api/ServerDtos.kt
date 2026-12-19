@@ -492,6 +492,8 @@ data class HistoryTrackAircraft(
     val registration: String? = null,
     val aircraftType: String? = null,
     val category: String? = null,
+    /** Aircraft kind, e.g. "helicopter" or "unknown"; older servers omit it. */
+    val kind: String? = null,
     val runs: List<HistoryRunSpan>,
     val segments: List<HistoryTrackSegment>,
 )
