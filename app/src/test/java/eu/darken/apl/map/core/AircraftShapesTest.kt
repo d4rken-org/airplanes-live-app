@@ -48,9 +48,54 @@ class AircraftShapesTest : BaseTest() {
     }
 
     @Test
-    fun `nothing known leaves the generic aircraft`() {
+    fun `the type and category alone give no shape when neither is known`() {
         shapes.refFor(null, null).shouldBeNull()
         shapes.refFor("ZZZZ", "A9").shouldBeNull()
+        shapes.refFor("DC6", null).shouldBeNull()
+    }
+
+    @Test
+    fun `an aircraft of unknown kind without a known type or category gets the unknown icon`() {
+        val unknown = AircraftShapes.UNKNOWN_KIND
+        shapes.refOrUnknown(null, null, AircraftKind.UNKNOWN) shouldBe unknown
+        shapes.refOrUnknown("", "", AircraftKind.UNKNOWN) shouldBe unknown
+        shapes.refOrUnknown(null, "A0", AircraftKind.UNKNOWN) shouldBe unknown
+        shapes.refOrUnknown(null, "Q9", AircraftKind.UNKNOWN) shouldBe unknown
+        shapes.refOrUnknown("ZZZZ", "A9", AircraftKind.UNKNOWN) shouldBe unknown
+    }
+
+    @Test
+    fun `a known type or category keeps its shape whatever the kind`() {
+        shapes.refOrUnknown("ZZZZ", "B6", AircraftKind.UNKNOWN)?.shape shouldBe "uav"
+        shapes.refOrUnknown("PARA", null, AircraftKind.UNKNOWN)?.shape shouldBe "para"
+        shapes.refOrUnknown("C172", null, AircraftKind.HELICOPTER) shouldBe shapes.refFor("C172", null)
+        shapes.refOrUnknown("C172", null, AircraftKind.HELICOPTER)?.shape shouldBe "cessna"
+    }
+
+    @Test
+    fun `a known plane type without a silhouette stays the generic aircraft`() {
+        shapes.refOrUnknown("DC6", null, AircraftKind.UNKNOWN).shouldBeNull()
+    }
+
+    @Test
+    fun `without a type or category the server's kind decides`() {
+        fun kindShape(kind: AircraftKind) = shapes.refOrUnknown(null, null, kind)
+
+        kindShape(AircraftKind.HELICOPTER) shouldBe AircraftShapes.Ref("helicopter", 1f)
+        kindShape(AircraftKind.BALLOON) shouldBe AircraftShapes.Ref("balloon", 1f)
+        kindShape(AircraftKind.GLIDER) shouldBe AircraftShapes.Ref("glider", 1f)
+        kindShape(AircraftKind.DRONE) shouldBe AircraftShapes.Ref("uav", 1f)
+        kindShape(AircraftKind.GROUND) shouldBe AircraftShapes.Ref("ground_square", 1f)
+        kindShape(AircraftKind.PLANE).shouldBeNull()
+        kindShape(AircraftKind.UNKNOWN) shouldBe AircraftShapes.UNKNOWN_KIND
+    }
+
+    @Test
+    fun `without the unknown shape an aircraft of unknown kind stays the generic aircraft`() {
+        val withoutUnknown = shapes.copy(shapes = shapes.shapes - AircraftShapes.UNKNOWN_KIND.shape)
+
+        withoutUnknown.refOrUnknown(null, null, AircraftKind.UNKNOWN).shouldBeNull()
+        withoutUnknown.refOrUnknown(null, null, AircraftKind.HELICOPTER)?.shape shouldBe "helicopter"
     }
 
     @Test
