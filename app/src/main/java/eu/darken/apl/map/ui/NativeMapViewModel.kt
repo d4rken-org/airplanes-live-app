@@ -1303,16 +1303,16 @@ class NativeMapViewModel @Inject constructor(
         airportSheetFlights.sync()
     }
 
-    /** A field the server doesn't allow can still be turned off, but turning it on opens the upgrade. */
+    /** A field the server doesn't allow opens the upgrade and keeps its stored choice. */
     fun toggleLabelField(field: MapLabelField) = launch {
-        val current = mapSettings.labelFields.first().isEnabled(field)
-        if (field.isPro && !current) {
+        if (field.isPro) {
             val access = labelFieldAccess.first() ?: return@launch
             if (field !in access) {
                 goUpgrade()
                 return@launch
             }
         }
+        val current = mapSettings.labelFields.first().isEnabled(field)
         mapSettings.setLabelField(field, !current)
     }
 
@@ -1320,14 +1320,13 @@ class NativeMapViewModel @Inject constructor(
         mapSettings.isAllTracksEnabled.valueBlocking = !mapSettings.isAllTracksEnabled.valueBlocking
     }
 
-    /** A locked predicted path can still be turned off, but turning it on opens the upgrade. */
+    /** Without Pro this opens the upgrade and keeps the stored choice. */
     fun togglePredictedPath() = launch {
-        val current = mapSettings.isPredictedPathEnabled.value()
-        if (!current && !isProSettled.first()) {
+        if (!isProSettled.first()) {
             goUpgrade()
             return@launch
         }
-        mapSettings.isPredictedPathEnabled.value(!current)
+        mapSettings.isPredictedPathEnabled.value(!mapSettings.isPredictedPathEnabled.value())
     }
 
     fun toggleMilitaryOnly() {
@@ -1350,15 +1349,13 @@ class NativeMapViewModel @Inject constructor(
         mapSettings.isWatchHighlightEnabled.valueBlocking = !mapSettings.isWatchHighlightEnabled.valueBlocking
     }
 
-    /** A locked overlay can still be turned off, but turning it on opens the upgrade. */
+    /** A locked overlay opens the upgrade and keeps its stored choice. */
     fun toggleOverlay(id: String) = launch {
-        val enabled = id in mapSettings.enabledOverlays.value()
-        val locked = overlayOptions(overlayRepo.state.value, emptySet()).firstOrNull { it.id == id }?.locked == true
-        if (!enabled && locked) {
+        if (overlayOptions(overlayRepo.state.value, emptySet()).firstOrNull { it.id == id }?.locked == true) {
             goUpgrade()
             return@launch
         }
-        mapSettings.setOverlayEnabled(id, !enabled)
+        mapSettings.setOverlayEnabled(id, id !in mapSettings.enabledOverlays.value())
     }
 
     /** Flips with every request, so it is kept out of [State]. */

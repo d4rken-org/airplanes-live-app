@@ -105,7 +105,7 @@ internal fun MapOptionsSheet(
             Section(R.string.map_options_section_display)
             Option(Icons.TwoTone.Timeline, R.string.map_control_all_tracks, R.string.map_control_all_tracks_summary, toggles.allTracks, onToggle = onToggleAllTracks)
             if (toggles.predictedPathLocked) {
-                LockedPredictedPathRow(toggles.predictedPath, onTogglePredictedPath, onUpgrade)
+                LockedPredictedPathRow(onUpgrade)
             } else {
                 Option(
                     Icons.TwoTone.Route,
@@ -137,7 +137,7 @@ internal fun MapOptionsSheet(
                 // Without the server's list the Pro fields aren't offered at all
                 if (field.isPro && access == null) return@forEach
                 if (field.isPro && field !in access.orEmpty()) {
-                    LockedLabelFieldRow(field, toggles.labelFields.isEnabled(field), { onToggleLabelField(field) }, onUpgrade)
+                    LockedLabelFieldRow(field, onUpgrade)
                 } else {
                     Option(
                         field.icon,
@@ -265,7 +265,7 @@ private val OverlayOption.summaryRes: Int?
         else -> null
     }
 
-/** A locked overlay shows its stored state: while on a tap turns it off, while off a tap opens the upgrade. */
+/** A locked overlay isn't drawn, so it shows off whatever is stored; a tap opens the upgrade. */
 @Composable
 private fun OverlayRow(overlay: OverlayOption, onToggle: (String) -> Unit, onUpgrade: () -> Unit) {
     val description = overlay.summaryRes?.let { stringResource(it) }
@@ -273,7 +273,7 @@ private fun OverlayRow(overlay: OverlayOption, onToggle: (String) -> Unit, onUpg
     SettingsSwitchItem(
         title = overlay.titleRes?.let { stringResource(it) } ?: overlay.title,
         summary = description,
-        checked = overlay.checked,
+        checked = overlay.checked && !overlay.locked,
         modifier = Modifier.testTag(overlayTag(overlay.id)),
         icon = overlay.icon,
         enabled = overlay.locked || overlay.available,
@@ -286,31 +286,31 @@ private fun OverlayRow(overlay: OverlayOption, onToggle: (String) -> Unit, onUpg
 
 /** Like a locked overlay. */
 @Composable
-private fun LockedLabelFieldRow(field: MapLabelField, checked: Boolean, onToggle: () -> Unit, onUpgrade: () -> Unit) {
+private fun LockedLabelFieldRow(field: MapLabelField, onUpgrade: () -> Unit) {
     SettingsSwitchItem(
         title = stringResource(field.titleRes),
         summary = stringResource(field.summaryRes),
-        checked = checked,
+        checked = false,
         modifier = Modifier.testTag(labelFieldTag(field)),
         icon = field.icon,
         requiresUpgrade = true,
         onUpgrade = onUpgrade,
-        onCheckedChange = { onToggle() },
+        onCheckedChange = { onUpgrade() },
     )
 }
 
 /** Like a locked overlay. */
 @Composable
-private fun LockedPredictedPathRow(checked: Boolean, onToggle: () -> Unit, onUpgrade: () -> Unit) {
+private fun LockedPredictedPathRow(onUpgrade: () -> Unit) {
     SettingsSwitchItem(
         title = stringResource(R.string.map_control_predicted_path),
         summary = stringResource(R.string.map_control_predicted_path_summary),
-        checked = checked,
+        checked = false,
         modifier = Modifier.testTag(PREDICTED_PATH_TAG),
         icon = Icons.TwoTone.Route,
         requiresUpgrade = true,
         onUpgrade = onUpgrade,
-        onCheckedChange = { onToggle() },
+        onCheckedChange = { onUpgrade() },
     )
 }
 

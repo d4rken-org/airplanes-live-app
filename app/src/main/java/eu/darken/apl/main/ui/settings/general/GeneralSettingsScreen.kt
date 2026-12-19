@@ -152,13 +152,7 @@ fun GeneralSettingsScreen(
                     currentValue = state.themeMode,
                     values = ThemeMode.entries,
                     onValueChange = onThemeModeChange,
-                    lockedAction = lockedAction(
-                        isUpgraded = state.isUpgraded,
-                        isSettled = state.isUpgradeSettled,
-                        isProChoice = state.themeMode != ThemeMode.SYSTEM,
-                        reset = { onThemeModeChange(ThemeMode.SYSTEM) },
-                        onUpgrade = onUpgrade,
-                    ),
+                    onUpgrade = onUpgrade.takeUnless { state.isUpgraded },
                 )
             }
 
@@ -170,13 +164,7 @@ fun GeneralSettingsScreen(
                     currentValue = state.themeStyle,
                     values = ThemeStyle.entries,
                     onValueChange = onThemeStyleChange,
-                    lockedAction = lockedAction(
-                        isUpgraded = state.isUpgraded,
-                        isSettled = state.isUpgradeSettled,
-                        isProChoice = state.themeStyle != ThemeStyle.DEFAULT,
-                        reset = { onThemeStyleChange(ThemeStyle.DEFAULT) },
-                        onUpgrade = onUpgrade,
-                    ),
+                    onUpgrade = onUpgrade.takeUnless { state.isUpgraded },
                 )
             }
 
@@ -198,13 +186,7 @@ fun GeneralSettingsScreen(
                     },
                     onClick = { showThemeColorDialog = true },
                     enabled = !isMaterialYouActive,
-                    lockedAction = lockedAction(
-                        isUpgraded = state.isUpgraded,
-                        isSettled = state.isUpgradeSettled,
-                        isProChoice = state.themeColor != ThemeColor.BLUE,
-                        reset = { onThemeColorChange(ThemeColor.BLUE, 0L) },
-                        onUpgrade = onUpgrade,
-                    ),
+                    onUpgrade = onUpgrade.takeUnless { state.isUpgraded },
                 )
             }
 
@@ -443,7 +425,7 @@ private fun <T> EnumDropdownItem(
     values: List<T>,
     onValueChange: (T) -> Unit,
     icon: ImageVector? = null,
-    lockedAction: (() -> Unit)? = null,
+    onUpgrade: (() -> Unit)? = null,
 ) where T : Enum<T>, T : eu.darken.apl.common.preferences.EnumPreference<T> {
     var expanded by remember { mutableStateOf(false) }
 
@@ -453,7 +435,7 @@ private fun <T> EnumDropdownItem(
         value = stringResource(currentValue.labelRes),
         onClick = { expanded = true },
         icon = icon,
-        lockedAction = lockedAction,
+        onUpgrade = onUpgrade,
     ) {
         DropdownMenu(
             expanded = expanded,
@@ -481,11 +463,11 @@ private fun ValueItem(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     disabledReason: String? = null,
-    lockedAction: (() -> Unit)? = null,
+    onUpgrade: (() -> Unit)? = null,
     anchored: @Composable () -> Unit = {},
 ) {
-    // A disabled row stays inert, also while locked
-    val upgradeAction = lockedAction?.takeIf { enabled }
+    // A disabled row stays inert: upgrading would not make it usable
+    val upgradeAction = onUpgrade?.takeIf { enabled }
 
     Box {
         SettingsBaseItem(
@@ -506,20 +488,4 @@ private fun ValueItem(
                 .padding(16.dp),
         ) { anchored() }
     }
-}
-
-/**
- * What a row locked without Pro does: open the upgrade, or go back to the free default while it is still set to a
- * Pro choice (Pro lapsed). Null while upgraded. While Pro isn't known yet nothing is reset.
- */
-private fun lockedAction(
-    isUpgraded: Boolean,
-    isSettled: Boolean,
-    isProChoice: Boolean,
-    reset: () -> Unit,
-    onUpgrade: () -> Unit,
-): (() -> Unit)? = when {
-    isUpgraded -> null
-    isProChoice && isSettled -> reset
-    else -> onUpgrade
 }

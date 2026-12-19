@@ -22,6 +22,8 @@ import eu.darken.apl.common.units.DistanceUnitSetting
 import eu.darken.apl.main.core.BackgroundSync
 import eu.darken.apl.main.core.BackgroundSyncLevel
 import eu.darken.apl.main.core.GeneralSettings
+import eu.darken.apl.main.core.ThemeState
+import eu.darken.apl.main.core.effective
 import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import kotlinx.coroutines.CoroutineScope
@@ -59,16 +61,17 @@ class GeneralSettingsViewModel @Inject constructor(
         generalSettings.aircraftUnits.flow.combine(generalSettings.distanceUnit.flow) { units, distance -> units to distance },
     ) { themeMode, themeStyle, themeColor, customSeed, customPalette, isUpdateCheckEnabled, isUpdateCheckSupported,
         (upgrade, backgroundSyncLevel), isDebugBuild, isFakeUpgradeEnabled, (aircraftUnits, distanceUnit) ->
+        // Without Pro the app draws the default theme, so that is what the rows show
+        val theme = ThemeState(themeMode, themeStyle, themeColor, customSeed, customPalette).effective(upgrade)
         State(
-            themeMode = themeMode,
-            themeStyle = themeStyle,
-            themeColor = themeColor,
-            customSeed = customSeed,
-            customPalette = customPalette,
+            themeMode = theme.mode,
+            themeStyle = theme.style,
+            themeColor = theme.color,
+            customSeed = theme.customSeed,
+            customPalette = theme.customPalette,
             isUpdateCheckEnabled = isUpdateCheckEnabled,
             isUpdateCheckSupported = isUpdateCheckSupported,
             isUpgraded = upgrade.isSettled && upgrade.isPro,
-            isUpgradeSettled = upgrade.isSettled,
             isDebugBuild = isDebugBuild,
             isFakeUpgradeEnabled = isFakeUpgradeEnabled,
             aircraftUnits = aircraftUnits,
@@ -136,8 +139,6 @@ class GeneralSettingsViewModel @Inject constructor(
         val isUpdateCheckEnabled: Boolean,
         val isUpdateCheckSupported: Boolean,
         val isUpgraded: Boolean,
-        /** Whether [isUpgraded] is known; until then a Pro choice is neither reset nor offered. */
-        val isUpgradeSettled: Boolean = true,
         val isDebugBuild: Boolean,
         val isFakeUpgradeEnabled: Boolean,
         val aircraftUnits: AircraftUnits = AircraftUnits.AVIATION,

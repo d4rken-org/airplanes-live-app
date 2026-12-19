@@ -5,8 +5,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /**
- * A locked row ([requiresUpgrade]) shows its stored state with a disabled switch. While off it is not a switch:
- * tapping it calls [onUpgrade]. While on, tapping turns it off.
+ * A locked row ([requiresUpgrade]) is a button that calls [onUpgrade]. Its disabled switch shows [checked], which for
+ * a locked feature is what the app does without Pro, not the stored choice.
  */
 @Composable
 fun SettingsSwitchItem(

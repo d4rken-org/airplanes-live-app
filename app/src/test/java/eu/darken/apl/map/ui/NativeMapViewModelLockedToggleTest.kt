@@ -54,7 +54,7 @@ import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
 
-/** A Pro feature that is still on after Pro lapsed can be turned off; turning it on stays behind the upgrade. */
+/** Without Pro a locked feature's toggle opens the upgrade and never writes the stored choice. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NativeMapViewModelLockedToggleTest : BaseTest() {
 
@@ -218,18 +218,8 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
     }
 
     @Test
-    fun `a Pro label field the server doesn't allow can still be turned off`() = vmTest {
+    fun `a Pro label field the server doesn't allow opens the upgrade and keeps its stored choice`() = vmTest {
         labelFields.value = MapLabelFields(flag = true)
-        val viewModel = createViewModel()
-
-        viewModel.toggleLabelField(MapLabelField.FLAG)
-        runCurrent()
-
-        coVerify(exactly = 1) { mapSettings.setLabelField(MapLabelField.FLAG, false) }
-    }
-
-    @Test
-    fun `a Pro label field the server doesn't allow is not turned on, the upgrade opens`() = vmTest {
         val viewModel = createViewModel()
         val navigation = navigationOf(viewModel)
 
@@ -241,42 +231,31 @@ class NativeMapViewModelLockedToggleTest : BaseTest() {
     }
 
     @Test
-    fun `a locked overlay that is still on turns off`() = vmTest {
-        enabledOverlays.value = setOf(OverlayDto.ID_RADAR)
+    fun `a locked overlay opens the upgrade and keeps its stored choice, on or off`() = vmTest {
         val viewModel = createViewModel()
         val navigation = navigationOf(viewModel)
 
         viewModel.toggleOverlay(OverlayDto.ID_RADAR)
         runCurrent()
-
-        coVerify(exactly = 1) { mapSettings.setOverlayEnabled(OverlayDto.ID_RADAR, false) }
-        navigation shouldBe emptyList()
-    }
-
-    @Test
-    fun `a locked overlay that is off is not turned on, the upgrade opens`() = vmTest {
-        val viewModel = createViewModel()
-        val navigation = navigationOf(viewModel)
-
+        enabledOverlays.value = setOf(OverlayDto.ID_RADAR)
         viewModel.toggleOverlay(OverlayDto.ID_RADAR)
         runCurrent()
 
         coVerify(exactly = 0) { mapSettings.setOverlayEnabled(any(), any()) }
-        navigation shouldBe listOf(NavEvent.GoTo(DestinationUpgrade))
+        navigation shouldBe listOf(NavEvent.GoTo(DestinationUpgrade), NavEvent.GoTo(DestinationUpgrade))
     }
 
     @Test
-    fun `a predicted path still on without Pro turns off, and a second tap doesn't turn it back on`() = vmTest {
+    fun `without Pro the predicted path opens the upgrade and keeps its stored choice`() = vmTest {
         predictedPath.value = true
         val viewModel = createViewModel()
         val navigation = navigationOf(viewModel)
 
         viewModel.togglePredictedPath()
-        viewModel.togglePredictedPath()
         runCurrent()
 
-        predictedPathWrites shouldBe listOf(false)
-        predictedPath.value shouldBe false
+        predictedPathWrites shouldBe emptyList()
+        predictedPath.value shouldBe true
         navigation shouldBe listOf(NavEvent.GoTo(DestinationUpgrade))
     }
 }

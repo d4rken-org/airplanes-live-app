@@ -34,9 +34,8 @@ import kotlin.math.roundToInt
 
 /**
  * With [checked] set, the whole row is one switch that calls [onClick] when tapped.
- * With [requiresUpgrade] the row is a plain button that calls [onUpgrade]; a non-switch row falls back to [onClick].
- * A locked switch that is off never calls [onClick], and without [onUpgrade] it is inert; one that is still on stays a
- * switch, so it can be turned off.
+ * With [requiresUpgrade] the row is a plain button that calls [onUpgrade], never a switch; a row without [checked]
+ * falls back to [onClick].
  * [value] is the current choice, shown below the summary; [showValueArrow] marks it as one a tap picks.
  * [disabledReason] says why the row can't be used and stays readable while the rest is dimmed.
  */
@@ -62,24 +61,22 @@ fun SettingsBaseItem(
         .padding(end = 16.dp)
         .size(24.dp)
     val iconTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha)
-    val lockedOff = requiresUpgrade && checked == false
     val rowAction = when {
         !requiresUpgrade -> onClick
-        checked == true -> onClick
-        // Never switches a locked feature on, also without an upgrade to open
-        lockedOff -> onUpgrade
+        // A locked switch never switches, also without an upgrade to open
+        checked != null -> onUpgrade
         else -> onUpgrade ?: onClick
     }
     val interaction = when {
         rowAction == null -> Modifier
-        checked != null && !lockedOff -> Modifier.toggleable(
+        requiresUpgrade -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = rowAction)
+        checked != null -> Modifier.toggleable(
             value = checked,
             enabled = enabled,
             role = Role.Switch,
             onValueChange = { rowAction() },
         )
 
-        requiresUpgrade -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = rowAction)
         else -> Modifier.clickable(enabled = enabled, onClick = rowAction)
     }
     Column(

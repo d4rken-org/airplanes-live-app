@@ -127,7 +127,7 @@ class MapOptionsSheetTest : BaseComposeTest() {
     }
 
     @Test
-    fun `Pro fields missing from the list that are still on turn off, the others open the upgrade`() {
+    fun `Pro fields missing from the list are locked and open the upgrade, also when stored on`() {
         setSheet(
             NativeMapViewModel.Toggles(
                 labelFields = MapLabelFields(flag = true, registration = true, airline = false),
@@ -136,17 +136,6 @@ class MapOptionsSheetTest : BaseComposeTest() {
         )
 
         fieldSwitch(MapLabelField.FLAG).assertIsOn()
-        fieldSwitch(MapLabelField.REGISTRATION).assertIsOn().performSemanticsAction(SemanticsActions.OnClick)
-        lockedRow(labelFieldTag(MapLabelField.AIRLINE)).performSemanticsAction(SemanticsActions.OnClick)
-
-        upgradeClicks shouldBe 1
-        toggled shouldBe listOf(MapLabelField.REGISTRATION)
-    }
-
-    @Test
-    fun `Pro fields missing from the list and off open the upgrade`() {
-        setSheet(NativeMapViewModel.Toggles(labelFieldAccess = setOf(MapLabelField.FLAG)))
-
         lockedRow(labelFieldTag(MapLabelField.REGISTRATION)).performSemanticsAction(SemanticsActions.OnClick)
         lockedRow(labelFieldTag(MapLabelField.AIRLINE)).performSemanticsAction(SemanticsActions.OnClick)
 
@@ -189,13 +178,13 @@ class MapOptionsSheetTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a locked predicted path that is still on shows on and turns off`() {
+    fun `a locked predicted path that is stored on is still a button that opens the upgrade`() {
         setSheet(NativeMapViewModel.Toggles(predictedPath = true, predictedPathLocked = true))
 
-        predictedPathSwitch().assertIsOn().performSemanticsAction(SemanticsActions.OnClick)
+        lockedRow(PREDICTED_PATH_TAG).performSemanticsAction(SemanticsActions.OnClick)
 
-        upgradeClicks shouldBe 0
-        predictedPathToggles shouldBe 1
+        upgradeClicks shouldBe 1
+        predictedPathToggles shouldBe 0
     }
 
     @Test
@@ -420,18 +409,17 @@ class MapOptionsSheetTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a locked SIGMETs overlay that is still on turns off instead of opening the upgrade`() {
+    fun `a locked SIGMETs overlay that is stored on opens the upgrade instead of switching it`() {
         setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_SIGMETS, checked = true, locked = true)))
 
         composeRule.onNode(
             hasText("Requires upgrade, PRO") and hasAnyAncestor(hasTestTag(overlayTag(OverlayDto.ID_SIGMETS))),
             useUnmergedTree = true,
         ).assertExists()
-        // Still on: it stays a switch, so it can be turned off
-        overlaySwitch(OverlayDto.ID_SIGMETS).assertIsOn().performSemanticsAction(SemanticsActions.OnClick)
+        lockedRow(overlayTag(OverlayDto.ID_SIGMETS)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
 
-        upgradeClicks shouldBe 0
-        toggledOverlays shouldBe listOf(OverlayDto.ID_SIGMETS)
+        upgradeClicks shouldBe 1
+        toggledOverlays shouldBe emptyList()
     }
 
     @Test

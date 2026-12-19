@@ -134,8 +134,8 @@ class SettingsSwitchItemTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a locked row that is off never turns on, also without an upgrade to open`() {
-        setContent(checked = false, requiresUpgrade = true, withUpgrade = false)
+    fun `a locked row never switches, also without an upgrade to open`() {
+        setContent(checked = true, requiresUpgrade = true, withUpgrade = false)
 
         composeRule.onAllNodes(isToggleable()).assertCountEquals(0)
         composeRule.onNodeWithText("Problem alerts", useUnmergedTree = true).performClick()
@@ -144,14 +144,15 @@ class SettingsSwitchItemTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a locked row that is still on stays a switch and turns off`() {
+    fun `a locked row that shows on is still a button that opens the upgrade`() {
         setContent(checked = true, requiresUpgrade = true)
 
-        composeRule.onNode(isToggleable() and switchRole and proChip).assertIsOn().performClick()
+        composeRule.onAllNodes(isToggleable()).assertCountEquals(0)
+        composeRule.onNode(buttonRole and proChip).performClick()
 
         composeRule.runOnIdle {
-            changes shouldBe listOf(false)
-            upgradeClicks shouldBe 0
+            upgradeClicks shouldBe 1
+            changes.shouldBeEmpty()
         }
     }
 

@@ -7,7 +7,10 @@ import eu.darken.apl.common.theming.ThemePalette
 import eu.darken.apl.common.theming.ThemeSeed
 import eu.darken.apl.common.theming.ThemeStyle
 import kotlinx.coroutines.flow.Flow
+import eu.darken.apl.upgrade.UpgradeRepo
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 data class ThemeState(
     val mode: ThemeMode = ThemeMode.SYSTEM,
@@ -44,3 +47,16 @@ val GeneralSettings.themeState: Flow<ThemeState>
     ) { mode, style, color, customSeed, customPalette ->
         ThemeState(mode, style, color, customSeed, customPalette)
     }
+
+/**
+ * The theme to draw: without Pro the default theme, while the stored choice stays for when Pro returns.
+ * While Pro isn't known yet the stored theme is used, so Pro users see no default theme first.
+ */
+fun ThemeState.effective(upgrade: UpgradeRepo.Info?): ThemeState =
+    if (upgrade != null && upgrade.isSettled && !upgrade.isPro) ThemeState() else this
+
+/** [themeState] as drawn, see [effective]. */
+fun GeneralSettings.effectiveThemeState(upgradeRepo: UpgradeRepo): Flow<ThemeState> = combine(
+    themeState,
+    upgradeRepo.upgradeInfo.map<UpgradeRepo.Info, UpgradeRepo.Info?> { it }.onStart { emit(null) },
+) { theme, upgrade -> theme.effective(upgrade) }

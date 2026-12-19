@@ -28,6 +28,7 @@ import eu.darken.apl.server.status.PlannedMaintenance
 import eu.darken.apl.server.status.PlannedMaintenanceRepo
 import eu.darken.apl.server.status.ServerStatus
 import eu.darken.apl.server.status.ServerStatusTracker
+import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
 import eu.darken.apl.watch.core.db.types.BaseWatchEntity
@@ -53,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -155,6 +157,7 @@ class MainActivityVMTest : BaseTest() {
         installationDeletion = installationDeletion,
         serverStatusTracker = serverStatusTracker,
         plannedMaintenanceRepo = plannedMaintenanceRepo,
+        upgradeRepo = mockk<UpgradeRepo> { every { upgradeInfo } returns emptyFlow() },
     ).also { vm ->
         backgroundScope.launch { vm.updateRelease.collect {} }
         runCurrent()

@@ -30,19 +30,16 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
 
     private var upgradeClicks = 0
     private val reportedLevels = mutableListOf<BackgroundSyncLevel>()
-    private val reportedModes = mutableListOf<ThemeMode>()
 
     private fun setScreen(
         isUpgraded: Boolean,
-        isUpgradeSettled: Boolean = true,
-        themeMode: ThemeMode = ThemeMode.SYSTEM,
         themeStyle: ThemeStyle = ThemeStyle.DEFAULT,
         backgroundSyncLevel: BackgroundSyncLevel = BackgroundSyncLevel.BALANCED,
     ) = composeRule.setContent {
         PreviewWrapper {
             GeneralSettingsScreen(
                 state = GeneralSettingsViewModel.State(
-                    themeMode = themeMode,
+                    themeMode = ThemeMode.SYSTEM,
                     themeStyle = themeStyle,
                     themeColor = ThemeColor.BLUE,
                     customSeed = null,
@@ -50,13 +47,12 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
                     isUpdateCheckEnabled = false,
                     isUpdateCheckSupported = false,
                     isUpgraded = isUpgraded,
-                    isUpgradeSettled = isUpgradeSettled,
                     isDebugBuild = false,
                     isFakeUpgradeEnabled = false,
                     backgroundSyncLevel = backgroundSyncLevel,
                 ),
                 onBack = {},
-                onThemeModeChange = { reportedModes += it },
+                onThemeModeChange = {},
                 onThemeStyleChange = {},
                 onThemeColorChange = { _, _ -> },
                 onCustomThemeApply = { _, _, _ -> },
@@ -81,26 +77,6 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
         composeRule.onNodeWithText("AMOLED").assertDoesNotExist()
 
         upgradeClicks shouldBe 3
-    }
-
-    @Test
-    fun `without Pro a theme mode left on a Pro choice goes back to the default instead of the upgrade`() {
-        setScreen(isUpgraded = false, themeMode = ThemeMode.DARK)
-
-        composeRule.onNodeWithText("Theme mode").performClick()
-
-        reportedModes shouldBe listOf(ThemeMode.SYSTEM)
-        upgradeClicks shouldBe 0
-    }
-
-    @Test
-    fun `while Pro isn't known yet a theme mode on a Pro choice is kept and the row opens the upgrade`() {
-        setScreen(isUpgraded = false, isUpgradeSettled = false, themeMode = ThemeMode.DARK)
-
-        composeRule.onNodeWithText("Theme mode").performClick()
-
-        reportedModes shouldBe emptyList()
-        upgradeClicks shouldBe 1
     }
 
     @Test
