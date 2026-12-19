@@ -1,9 +1,10 @@
 package eu.darken.apl.map.ui
 
 import android.content.Context
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -66,8 +67,15 @@ class MapOptionsSheetTest : BaseComposeTest() {
         }
     }
 
+    /** A locked row is a plain button, not a switch. */
+    private fun lockedRow(tag: String) = composeRule.onNode(
+        hasTestTag(tag) and
+            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and
+            SemanticsMatcher.keyNotDefined(SemanticsProperties.ToggleableState),
+    )
+
     private fun fieldSwitch(field: MapLabelField) =
-        composeRule.onNode(isToggleable() and hasAnyAncestor(hasTestTag(labelFieldTag(field))))
+        composeRule.onNode(isToggleable() and hasTestTag(labelFieldTag(field)))
 
     @Test
     fun `there is no show labels switch`() {
@@ -119,20 +127,17 @@ class MapOptionsSheetTest : BaseComposeTest() {
     }
 
     @Test
-    fun `Pro fields missing from the list are locked and open the upgrade`() {
+    fun `Pro fields missing from the list are locked and open the upgrade, also when stored on`() {
         setSheet(
             NativeMapViewModel.Toggles(
-                labelFields = MapLabelFields(flag = true, registration = true, airline = true),
+                labelFields = MapLabelFields(flag = true, registration = true, airline = false),
                 labelFieldAccess = setOf(MapLabelField.FLAG),
             ),
         )
 
         fieldSwitch(MapLabelField.FLAG).assertIsOn()
-        fieldSwitch(MapLabelField.REGISTRATION).assertIsOff()
-        fieldSwitch(MapLabelField.AIRLINE).assertIsOff()
-
-        composeRule.onNodeWithText("Registration").performSemanticsAction(SemanticsActions.OnClick)
-        fieldSwitch(MapLabelField.AIRLINE).performSemanticsAction(SemanticsActions.OnClick)
+        lockedRow(labelFieldTag(MapLabelField.REGISTRATION)).performSemanticsAction(SemanticsActions.OnClick)
+        lockedRow(labelFieldTag(MapLabelField.AIRLINE)).performSemanticsAction(SemanticsActions.OnClick)
 
         upgradeClicks shouldBe 2
         toggled shouldBe emptyList()
@@ -159,20 +164,26 @@ class MapOptionsSheetTest : BaseComposeTest() {
         composeRule.onNodeWithText("Selected & pinned").assertDoesNotExist()
     }
 
-    private fun predictedPathRow() = composeRule.onNodeWithTag(PREDICTED_PATH_TAG)
-
     private fun predictedPathSwitch() =
-        composeRule.onNode(isToggleable() and hasAnyAncestor(hasTestTag(PREDICTED_PATH_TAG)))
+        composeRule.onNode(isToggleable() and hasTestTag(PREDICTED_PATH_TAG))
 
     @Test
-    fun `a locked predicted path shows off and opens the upgrade`() {
+    fun `a locked predicted path that is off opens the upgrade`() {
+        setSheet(NativeMapViewModel.Toggles(predictedPath = false, predictedPathLocked = true))
+
+        lockedRow(PREDICTED_PATH_TAG).performSemanticsAction(SemanticsActions.OnClick)
+
+        upgradeClicks shouldBe 1
+        predictedPathToggles shouldBe 0
+    }
+
+    @Test
+    fun `a locked predicted path that is stored on is still a button that opens the upgrade`() {
         setSheet(NativeMapViewModel.Toggles(predictedPath = true, predictedPathLocked = true))
 
-        predictedPathSwitch().assertIsOff()
-        predictedPathRow().performSemanticsAction(SemanticsActions.OnClick)
-        predictedPathSwitch().performSemanticsAction(SemanticsActions.OnClick)
+        lockedRow(PREDICTED_PATH_TAG).performSemanticsAction(SemanticsActions.OnClick)
 
-        upgradeClicks shouldBe 2
+        upgradeClicks shouldBe 1
         predictedPathToggles shouldBe 0
     }
 
@@ -322,7 +333,7 @@ class MapOptionsSheetTest : BaseComposeTest() {
     private fun overlayRow(id: String) = composeRule.onNodeWithTag(overlayTag(id))
 
     private fun overlaySwitch(id: String) =
-        composeRule.onNode(isToggleable() and hasAnyAncestor(hasTestTag(overlayTag(id))))
+        composeRule.onNode(isToggleable() and hasTestTag(overlayTag(id)))
 
     @Test
     fun `without overlays there is no overlay section`() {
@@ -343,10 +354,9 @@ class MapOptionsSheetTest : BaseComposeTest() {
     fun `tapping a locked overlay opens the upgrade instead of switching it`() {
         setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_RADAR, locked = true)))
 
-        overlayRow(OverlayDto.ID_RADAR).performSemanticsAction(SemanticsActions.OnClick)
-        overlaySwitch(OverlayDto.ID_RADAR).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        lockedRow(overlayTag(OverlayDto.ID_RADAR)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
 
-        upgradeClicks shouldBe 2
+        upgradeClicks shouldBe 1
         toggledOverlays shouldBe emptyList()
     }
 
@@ -373,7 +383,6 @@ class MapOptionsSheetTest : BaseComposeTest() {
         setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_RESTRICTIONS, checked = true, available = false)))
 
         overlaySwitch(OverlayDto.ID_RESTRICTIONS).assertIsNotEnabled()
-        overlayRow(OverlayDto.ID_RESTRICTIONS).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         composeRule.onNodeWithText("No data right now", substring = true).assertExists()
 
         toggledOverlays shouldBe emptyList()
@@ -400,17 +409,16 @@ class MapOptionsSheetTest : BaseComposeTest() {
     }
 
     @Test
-    fun `a locked SIGMETs overlay opens the upgrade instead of switching it`() {
+    fun `a locked SIGMETs overlay that is stored on opens the upgrade instead of switching it`() {
         setSheet(NativeMapViewModel.Toggles(), listOf(overlay(OverlayDto.ID_SIGMETS, checked = true, locked = true)))
 
         composeRule.onNode(
-            hasText(context.getString(R.string.upgrade_chip_label)) and hasAnyAncestor(hasTestTag(overlayTag(OverlayDto.ID_SIGMETS))),
+            hasText("Requires upgrade, PRO") and hasAnyAncestor(hasTestTag(overlayTag(OverlayDto.ID_SIGMETS))),
             useUnmergedTree = true,
         ).assertExists()
-        overlayRow(OverlayDto.ID_SIGMETS).performSemanticsAction(SemanticsActions.OnClick)
-        overlaySwitch(OverlayDto.ID_SIGMETS).assertIsOff().assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
+        lockedRow(overlayTag(OverlayDto.ID_SIGMETS)).assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
 
-        upgradeClicks shouldBe 2
+        upgradeClicks shouldBe 1
         toggledOverlays shouldBe emptyList()
     }
 

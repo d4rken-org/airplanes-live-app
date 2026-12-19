@@ -56,6 +56,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import eu.darken.apl.R
+import eu.darken.apl.common.settings.SettingsCategoryHeader
 import eu.darken.apl.common.error.ErrorEventHandler
 import eu.darken.apl.common.navigation.NavigationEventHandler
 import eu.darken.apl.feeder.ui.add.NewFeederQR
@@ -117,104 +118,101 @@ fun FeederActionSheetHost(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.TwoTone.SettingsInputAntenna,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 16.dp),
+            // Settings rows below reach the sheet's edges, everything else keeps its inset
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = feeder.label, style = MaterialTheme.typography.bodyLarge)
-                    Text(text = feeder.id, style = MaterialTheme.typography.labelSmall)
-                    Text(
-                        text = stringResource(R.string.feeder_host_address_format, feeder.config.address ?: stringResource(R.string.feeder_host_address_not_set_label)),
-                        style = MaterialTheme.typography.bodySmall,
+                    Icon(
+                        imageVector = Icons.TwoTone.SettingsInputAntenna,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp),
                     )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Text(text = feeder.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(text = feeder.id, style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = stringResource(R.string.feeder_host_address_format, feeder.config.address ?: stringResource(R.string.feeder_host_address_not_set_label)),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    IconButton(onClick = { vm.generateQrCode() }) {
+                        Icon(Icons.TwoTone.QrCode, contentDescription = stringResource(R.string.feeder_generate_qr_action))
+                    }
                 }
-                IconButton(onClick = { vm.generateQrCode() }) {
-                    Icon(Icons.TwoTone.QrCode, contentDescription = stringResource(R.string.feeder_generate_qr_action))
-                }
-            }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-            FeederServerSection(feeder = feeder, sampleIntervalSeconds = state?.sampleIntervalSeconds)
-            HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                FeederServerSection(feeder = feeder, sampleIntervalSeconds = state?.sampleIntervalSeconds)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-            // Actions
-            Button(
-                onClick = { vm.showFeedOnMap() },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.feeder_show_map_action))
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+                // Actions
                 Button(
-                    onClick = { vm.renameFeeder() },
-                    modifier = Modifier.weight(1f),
+                    onClick = { vm.showFeedOnMap() },
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(R.string.feeder_name_change_action))
+                    Text(stringResource(R.string.feeder_show_map_action))
                 }
-                Button(
-                    onClick = { vm.changeAddress() },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.feeder_address_change_action))
-                }
-            }
 
-            if (feeder.config.address != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedButton(
-                        onClick = { vm.openTar1090() },
+                    Button(
+                        onClick = { vm.renameFeeder() },
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("TAR1090")
+                        Text(stringResource(R.string.feeder_name_change_action))
                     }
-                    OutlinedButton(
-                        onClick = { vm.openGraphs1090() },
+                    Button(
+                        onClick = { vm.changeAddress() },
                         modifier = Modifier.weight(1f),
                     ) {
-                        Text("GRAPHS1090")
+                        Text(stringResource(R.string.feeder_address_change_action))
                     }
+                }
+
+                if (feeder.config.address != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { vm.openTar1090() },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("TAR1090")
+                        }
+                        OutlinedButton(
+                            onClick = { vm.openGraphs1090() },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("GRAPHS1090")
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { vm.removeFeeder() },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
+                    Text(stringResource(R.string.feeder_remove_action))
                 }
             }
 
-            Button(
-                onClick = { vm.removeFeeder() },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-            ) {
-                Text(stringResource(R.string.feeder_remove_action))
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            Text(
-                text = stringResource(R.string.feeder_options_label),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            SettingsCategoryHeader(title = stringResource(R.string.feeder_options_label))
 
             FeederOfflineThresholdRow(
                 threshold = feeder.config.offlineCheckTimeout,
@@ -240,16 +238,18 @@ fun FeederActionSheetHost(
 
             val serverCharts = state?.serverCharts
             if (serverCharts != null) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-                Text(
-                    text = stringResource(R.string.feeder_stats_charts_label),
-                    style = MaterialTheme.typography.labelLarge,
-                )
+                    Text(
+                        text = stringResource(R.string.feeder_stats_charts_label),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
 
-                Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(8.dp))
 
-                FeederServerChartsSection(charts = serverCharts)
+                    FeederServerChartsSection(charts = serverCharts)
+                }
             }
         }
     }

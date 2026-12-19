@@ -13,7 +13,7 @@ import eu.darken.apl.common.WebpageTool
 import eu.darken.apl.common.compression.Zipper
 import eu.darken.apl.main.core.GeneralSettings
 import eu.darken.apl.main.core.ThemeState
-import eu.darken.apl.main.core.themeState
+import eu.darken.apl.main.core.effectiveThemeState
 import eu.darken.apl.common.coroutine.DispatcherProvider
 import eu.darken.apl.common.debug.logging.Logging.Priority.ERROR
 import eu.darken.apl.common.debug.logging.asLog
@@ -24,6 +24,7 @@ import eu.darken.apl.common.flow.combine
 import eu.darken.apl.common.flow.onError
 import eu.darken.apl.common.flow.replayingShare
 import eu.darken.apl.common.uix.ViewModel4
+import eu.darken.apl.upgrade.UpgradeRepo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -42,9 +43,10 @@ class RecorderViewModel @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val webpageTool: WebpageTool,
     generalSettings: GeneralSettings,
+    upgradeRepo: UpgradeRepo,
 ) : ViewModel4(dispatcherProvider = dispatcherProvider, tag = TAG) {
 
-    val themeState = generalSettings.themeState
+    val themeState = generalSettings.effectiveThemeState(upgradeRepo)
         .stateIn(vmScope, SharingStarted.Eagerly, ThemeState())
 
     private val recordedPath = handle.get<String>(RecorderActivity.RECORD_PATH)!!

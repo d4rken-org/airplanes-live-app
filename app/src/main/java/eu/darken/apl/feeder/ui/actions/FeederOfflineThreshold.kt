@@ -1,6 +1,5 @@
 package eu.darken.apl.feeder.ui.actions
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
+import eu.darken.apl.common.settings.SettingsPreferenceItem
 import eu.darken.apl.common.time.durationText
 import eu.darken.apl.feeder.core.config.FeederConfig
 import java.time.Duration
@@ -40,23 +40,12 @@ fun FeederOfflineThresholdRow(
 ) {
     var showDialog by rememberSaveable { mutableStateOf(false) }
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable { showDialog = true }
-            .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.feeder_monitor_offline_label),
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = offlineThresholdText(threshold),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
+    SettingsPreferenceItem(
+        title = stringResource(R.string.feeder_monitor_offline_label),
+        value = offlineThresholdText(threshold),
+        modifier = modifier,
+        onClick = { showDialog = true },
+    )
 
     if (showDialog) {
         FeederOfflineThresholdDialog(

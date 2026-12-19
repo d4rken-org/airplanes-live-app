@@ -1,16 +1,13 @@
 package eu.darken.apl.map.ui.settings
 
 import android.content.Context
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.R
 import eu.darken.apl.common.compose.PreviewWrapper
@@ -33,28 +30,13 @@ class MapStyleDialogFitTest : BaseComposeTest() {
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
-    private fun SemanticsNode.textLayout(): TextLayoutResult {
-        val layouts = mutableListOf<TextLayoutResult>()
-        config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-        return layouts.single()
-    }
-
-    /** One line, not shortened and not cut off. */
-    private fun SemanticsNode.assertWhole(name: String, text: String) = withClue(name) {
-        val layout = textLayout()
-        layout.lineCount shouldBe 1
-        layout.didOverflowHeight shouldBe false
-        layout.isLineEllipsized(0) shouldBe false
-        layout.getLineEnd(0, visibleEnd = true) shouldBe text.length
-    }
-
     private val SemanticsNode.left: Float get() = positionInRoot.x
     private val SemanticsNode.right: Float get() = positionInRoot.x + size.width
     private val SemanticsNode.top: Float get() = positionInRoot.y
     private val SemanticsNode.bottom: Float get() = positionInRoot.y + size.height
 
     private fun assertChipsFit(fontScale: Float = 1f) {
-        val chip = context.getString(R.string.upgrade_chip_label)
+        val chip = "${context.getString(R.string.upgrade_required_label)}, ${context.getString(R.string.upgrade_chip_label)}"
         val title = context.getString(R.string.map_settings_layer_title)
 
         composeRule.setContent {
@@ -86,14 +68,11 @@ class MapStyleDialogFitTest : BaseComposeTest() {
         val inDialog = hasAnyAncestor(isDialog())
         val dialogNode = composeRule.onNode(isDialog()).fetchSemanticsNode()
         val rows = composeRule.onAllNodes(isSelectable() and inDialog).fetchSemanticsNodes()
-        val chipTexts = composeRule.onAllNodes(hasText(chip) and inDialog, useUnmergedTree = true).fetchSemanticsNodes()
-        val chipNodes = composeRule.onAllNodes(hasClickAction() and hasText(chip) and inDialog).fetchSemanticsNodes()
+        val chipNodes = composeRule.onAllNodes(hasText(chip) and inDialog, useUnmergedTree = true)
+            .fetchSemanticsNodes()
 
         rows shouldHaveSize NativeMapStyle.entries.size
-        chipTexts shouldHaveSize NativeMapStyle.entries.count { it.requiresPro }
-        chipNodes shouldHaveSize chipTexts.size
-
-        chipTexts.forEachIndexed { index, node -> node.assertWhole("chip text $index", chip) }
+        chipNodes shouldHaveSize NativeMapStyle.entries.count { it.requiresPro }
 
         chipNodes.forEachIndexed { index, chipNode ->
             val centerY = (chipNode.top + chipNode.bottom) / 2

@@ -18,7 +18,7 @@ import eu.darken.apl.feeder.ui.DestinationFeederList
 import eu.darken.apl.main.core.GeneralSettings
 import eu.darken.apl.main.core.ThemeState
 import eu.darken.apl.main.core.aircraft.AircraftHex
-import eu.darken.apl.main.core.themeState
+import eu.darken.apl.main.core.effectiveThemeState
 import eu.darken.apl.main.core.update.UpdateChecker
 import eu.darken.apl.main.ui.navigation.StatusSlotState
 import eu.darken.apl.main.ui.settings.DestinationDeleteData
@@ -29,6 +29,7 @@ import eu.darken.apl.server.compat.CompatState
 import eu.darken.apl.server.deletion.InstallationDeletion
 import eu.darken.apl.server.status.PlannedMaintenanceRepo
 import eu.darken.apl.server.status.ServerStatusTracker
+import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.getStatus
@@ -55,6 +56,7 @@ class MainActivityVM @Inject constructor(
     private val installationDeletion: InstallationDeletion,
     serverStatusTracker: ServerStatusTracker,
     private val plannedMaintenanceRepo: PlannedMaintenanceRepo,
+    upgradeRepo: UpgradeRepo,
 ) : ViewModel4(
     dispatcherProvider = dispatcherProvider,
     tag = logTag("Main", "Activity", "ViewModel")
@@ -63,7 +65,7 @@ class MainActivityVM @Inject constructor(
     private val readyStateInternal = MutableStateFlow(true)
     val readyState = readyStateInternal.asStateFlow()
 
-    val themeState = generalSettings.themeState
+    val themeState = generalSettings.effectiveThemeState(upgradeRepo)
         .stateIn(vmScope, SharingStarted.Eagerly, ThemeState())
 
     val unitSettings = combine(generalSettings.aircraftUnits.flow, generalSettings.distanceUnit.flow) { aircraft, distance ->

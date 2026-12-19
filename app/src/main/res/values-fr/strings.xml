@@ -1322,7 +1322,7 @@
     </string-array>
 
     <string name="upgrade_title">État de la mise à niveau</string>
-    <string name="upgrade_chip_label">MISE À NIVEAU</string>
+    <string name="upgrade_required_label">Nécessite une mise à niveau</string>
     <string name="upgrade_tier_chip_free">GRATUIT</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Niveau Pro</string>

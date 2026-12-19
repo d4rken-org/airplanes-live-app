@@ -775,20 +775,3 @@ internal fun rememberHistoryFormats(): HistoryFormats {
         )
     }
 }
-
-@Composable
-internal fun HistoryProBadge(modifier: Modifier = Modifier) {
-    Box(modifier = modifier) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ) {
-            Text(
-                text = stringResource(R.string.upgrade_tier_chip_pro),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-            )
-        }
-    }
-}

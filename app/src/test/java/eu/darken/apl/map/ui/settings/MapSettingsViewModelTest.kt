@@ -89,7 +89,7 @@ class MapSettingsViewModelTest : BaseTest() {
     )
 
     @Test
-    fun `the stored style stays across tier changes and only a settled pro answer counts as upgraded`() = runTest(dispatcher) {
+    fun `without Pro the style shows Automatic, the stored style is kept and returns with Pro`() = runTest(dispatcher) {
         val vm = createViewModel()
         val states = mutableListOf<MapSettingsViewModel.State>()
         backgroundScope.launch { vm.state.collect { states += it } }
@@ -97,13 +97,16 @@ class MapSettingsViewModelTest : BaseTest() {
         states.last().nativeMapStyle shouldBe NativeMapStyle.LIBERTY
         states.last().isUpgraded shouldBe true
 
-        upgradeInfo.value = Info(isPro = true, isSettled = false)
+        upgradeInfo.value = Info(isPro = false, isSettled = false)
         states.last().nativeMapStyle shouldBe NativeMapStyle.LIBERTY
         states.last().isUpgraded shouldBe false
 
         upgradeInfo.value = Info(isPro = false, isSettled = true)
-        states.last().nativeMapStyle shouldBe NativeMapStyle.LIBERTY
+        states.last().nativeMapStyle shouldBe NativeMapStyle.AUTO
         states.last().isUpgraded shouldBe false
+
+        upgradeInfo.value = Info(isPro = true, isSettled = true)
+        states.last().nativeMapStyle shouldBe NativeMapStyle.LIBERTY
 
         coVerify(exactly = 0) { styleValue.update(any()) }
     }

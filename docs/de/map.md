@@ -4,7 +4,7 @@ description: "Die Live-Karte nutzen: Flugzeugdetails, Beschriftungen und Filter,
 permalink: /de/map
 translation_key: map
 lang: de
-source_hash: 3eef6d3f230bd219
+source_hash: 196a9fed171ac9c8
 ---
 # Karte
 {: #map }
@@ -45,7 +45,7 @@ In den Details kannst du:
 **Anzeige**
 
 - **Alle Spuren**: den letzten Weg jedes Flugzeugs anzeigen.
-- **Flugweg vorhersagen**: eine gepunktete Linie vom ausgewählten Flugzeug zu seinem Ziel zeichnen, entlang des Wegs früherer Flüge mit diesem Rufzeichen, sonst direkt zum Zielflughafen. Sie erscheint nur, solange das Flugzeug in der Luft ist und in diese Richtung fliegt, und nicht im Verlauf. Sie kann falsch sein. Gehört zur Pro-Stufe, siehe [Kostenlos und Pro](/de/getting-started#free-and-pro). In der kostenlosen Stufe erscheint die Option gesperrt und zeigt **UPGRADE**. Tippe darauf, um den Upgrade-Bildschirm zu öffnen.
+- **Flugweg vorhersagen**: eine gepunktete Linie vom ausgewählten Flugzeug zu seinem Ziel zeichnen, entlang des Wegs früherer Flüge mit diesem Rufzeichen, sonst direkt zum Zielflughafen. Sie erscheint nur, solange das Flugzeug in der Luft ist und in diese Richtung fliegt, und nicht im Verlauf. Sie kann falsch sein. Gehört zur Pro-Stufe, siehe [Kostenlos und Pro](/de/getting-started#free-and-pro). In der kostenlosen Stufe erscheint die Option gesperrt und zeigt **PRO**. Tippe darauf, um den Upgrade-Bildschirm zu öffnen.
 - **Militär hervorheben**: Militärflugzeuge mit einem Abzeichen markieren.
 - **Beobachtete hervorheben**: Flugzeuge, die zu deinen Beobachtungen passen, mit einem Abzeichen markieren und die beobachteten Bereiche mit ihren Bezeichnungen umranden.
 
@@ -58,7 +58,7 @@ In den Details kannst du:
 
 **Ebenen**
 
-- Ebenen zeigen Wetter- und Luftrauminformationen über der Karte, etwa **Regenradar** und **Luftraum**. Der Abschnitt listet die Ebenen, die gerade angeboten werden, und sie sind nicht überall verfügbar. Einige Ebenen gehören zur Pro-Stufe. Zeigt eine Ebene **UPGRADE**, öffnet ein Tippen darauf den Upgrade-Bildschirm. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro).
+- Ebenen zeigen Wetter- und Luftrauminformationen über der Karte, etwa **Regenradar** und **Luftraum**. Der Abschnitt listet die Ebenen, die gerade angeboten werden, und sie sind nicht überall verfügbar. Einige Ebenen gehören zur Pro-Stufe. Zeigt eine Ebene **PRO**, öffnet ein Tippen darauf den Upgrade-Bildschirm. Siehe [Kostenlos und Pro](/de/getting-started#free-and-pro).
 - **Wind**: Windpfeile, deren Höhe dem Zoom folgt: FL340 bei herausgezoomter Karte, FL180 und FL100 über einem Land oder einer Region, **Boden** auf Stadtebene. Ein kleines Label oben links auf der Karte, wo die Quellenangaben der Karte erscheinen, nennt die Höhe, etwa „Wind FL340“. Bei herausgezoomter Karte zeigt eine farbige Fläche den Jetstream, das Band der stärksten Winde auf FL340. Der Wind ist eine Vorhersage, und die **Kartenlegende** zeigt, für welche Zeit sie gilt. Nutze sie nicht zur Navigation.
 - **SIGMETs**: amtliche Wetterwarnungen für die Luftfahrt, weltweit herausgegeben von nationalen Wetterdiensten. Sie markieren Gebiete mit Gewittern, Turbulenz, Vereisung, Vulkanasche und anderen Gefahren, nach Gefahr eingefärbt, und die **Kartenlegende** nennt die Farben. Ist die Karte auf eine Region gezoomt, nennt ein Label die Gefahr und die Flugflächen, manchmal mit einem Zusatz, etwa „EMBD TS FL480“ für eingelagerte Gewitter bis FL480. Jede Warnung gilt einige Stunden. SIGMETs gehören zur Pro-Stufe. Nutze sie nicht zur Navigation.
 - **Regenradar-Deckkraft** unter **Einstellungen** › **Karte** legt fest, wie stark das Regenradar die Karte verdeckt, und eine Vorschau zeigt das Ergebnis.

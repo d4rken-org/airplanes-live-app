@@ -109,7 +109,9 @@ class NativeMapViewModelStyleTest : BaseTest() {
         unmockkStatic(SystemClock::class)
     }
 
-    private fun createViewModel(upgrade: UpgradeRepo.Info) = NativeMapViewModel(
+    private fun createViewModel(upgrade: UpgradeRepo.Info) = createViewModel(MutableStateFlow(upgrade))
+
+    private fun createViewModel(upgrade: MutableStateFlow<UpgradeRepo.Info>) = NativeMapViewModel(
         dispatcherProvider = TestDispatcherProvider(),
         context = mockk<Context>(relaxed = true) {
             every { resources.getStringArray(any()) } returns arrayOf("tagline")
@@ -134,7 +136,7 @@ class NativeMapViewModelStyleTest : BaseTest() {
         sessionManager = mockk<SessionManager> { every { state } returns MutableStateFlow(SessionState.Unknown) },
         shapesRepo = mockk(relaxed = true),
         upgradeRepo = mockk<UpgradeRepo> {
-            every { upgradeInfo } returns MutableStateFlow(upgrade)
+            every { upgradeInfo } returns upgrade
         },
         compatibility = mockk<AppCompatibility> {
             every { state } returns MutableStateFlow(CompatState.Ok)
@@ -160,12 +162,28 @@ class NativeMapViewModelStyleTest : BaseTest() {
     )
 
     @Test
-    fun `a stored fixed style still applies on the free tier`() = runTest {
+    fun `without Pro a stored fixed style draws Automatic`() = runTest {
         val viewModel = createViewModel(Info(isPro = false, isSettled = true))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
 
         val state = viewModel.state.value!!
-        state.style shouldBe NativeMapStyle.LIBERTY
+        state.style shouldBe NativeMapStyle.AUTO
         state.isPro shouldBe false
+    }
+
+    @Test
+    fun `the stored style applies while Pro isn't known and again once Pro is back`() = runTest {
+        val upgrade = MutableStateFlow<UpgradeRepo.Info>(Info(isPro = false, isSettled = false))
+        val viewModel = createViewModel(upgrade)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.state.collect {} }
+
+        viewModel.state.value!!.style shouldBe NativeMapStyle.LIBERTY
+
+        upgrade.value = Info(isPro = false, isSettled = true)
+        viewModel.state.value!!.style shouldBe NativeMapStyle.AUTO
+
+        upgrade.value = Info(isPro = true, isSettled = true)
+        viewModel.state.value!!.style shouldBe NativeMapStyle.LIBERTY
+        viewModel.state.value!!.isPro shouldBe true
     }
 }

@@ -1060,7 +1060,7 @@
     <string name="feeder_access_free_msg">Collega il tuo ricevitore e questa installazione passa a Pro.</string>
 
     <string name="upgrade_title">Stato del piano</string>
-    <string name="upgrade_chip_label">PASSA A PRO</string>
+    <string name="upgrade_required_label">Richiede l\'upgrade</string>
     <string name="upgrade_tier_chip_free">GRATUITO</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Piano Pro</string>

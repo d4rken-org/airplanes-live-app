@@ -202,7 +202,7 @@ class NativeMapViewModel @Inject constructor(
     shapesRepo: AircraftShapesRepo,
     upgradeRepo: UpgradeRepo,
     compatibility: AppCompatibility,
-    overlayRepo: OverlayRepo,
+    private val overlayRepo: OverlayRepo,
     serverEndpoint: ServerEndpoint,
     airportFlightsRepo: AirportFlightsRepo,
     monotonicClock: MonotonicClock,
@@ -612,7 +612,7 @@ class NativeMapViewModel @Inject constructor(
 
     val state: StateFlow<State?> = combine(
         combine(upgradeRepo.upgradeInfo, mapSettings.nativeMapStyle.flow, overlays) { upgrade, style, overlays ->
-            Triple(upgrade.isSettled && upgrade.isPro, NativeMapStyle.fromKey(style), overlays)
+            Triple(upgrade.isSettled && upgrade.isPro, NativeMapStyle.fromKey(style).effective(upgrade), overlays)
         },
         combine(toggles, historyOffers, compatibility.state) { toggles, offers, compat ->
             Triple(toggles, offers, compat == CompatState.UpdateRequired)
@@ -1303,6 +1303,7 @@ class NativeMapViewModel @Inject constructor(
         airportSheetFlights.sync()
     }
 
+    /** A field the server doesn't allow opens the upgrade and keeps its stored choice. */
     fun toggleLabelField(field: MapLabelField) = launch {
         if (field.isPro) {
             val access = labelFieldAccess.first() ?: return@launch
@@ -1319,8 +1320,13 @@ class NativeMapViewModel @Inject constructor(
         mapSettings.isAllTracksEnabled.valueBlocking = !mapSettings.isAllTracksEnabled.valueBlocking
     }
 
-    fun togglePredictedPath() {
-        mapSettings.isPredictedPathEnabled.valueBlocking = !mapSettings.isPredictedPathEnabled.valueBlocking
+    /** Without Pro this opens the upgrade and keeps the stored choice. */
+    fun togglePredictedPath() = launch {
+        if (!isProSettled.first()) {
+            goUpgrade()
+            return@launch
+        }
+        mapSettings.isPredictedPathEnabled.update { !it }
     }
 
     fun toggleMilitaryOnly() {
@@ -1343,8 +1349,9 @@ class NativeMapViewModel @Inject constructor(
         mapSettings.isWatchHighlightEnabled.valueBlocking = !mapSettings.isWatchHighlightEnabled.valueBlocking
     }
 
+    /** A locked overlay opens the upgrade and keeps its stored choice. */
     fun toggleOverlay(id: String) = launch {
-        if (state.value?.overlays?.firstOrNull { it.id == id }?.locked == true) {
+        if (overlayOptions(overlayRepo.state.value, emptySet()).firstOrNull { it.id == id }?.locked == true) {
             goUpgrade()
             return@launch
         }
