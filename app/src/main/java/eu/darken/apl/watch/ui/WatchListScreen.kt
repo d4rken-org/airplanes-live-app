@@ -564,13 +564,13 @@ private fun AddWatchTypeItem(
     onUpgrade: () -> Unit,
 ) {
     TextButton(
-        onClick = onClick,
+        onClick = if (requiresUpgrade) onUpgrade else onClick,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(text = label, modifier = Modifier.weight(1f))
-        if (requiresUpgrade) UpgradeChip(onClick = onUpgrade)
+        if (requiresUpgrade) UpgradeChip()
     }
 }
 

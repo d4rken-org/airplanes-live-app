@@ -4,7 +4,7 @@ description: "Utilisez la carte en direct : détails des aéronefs, étiquettes 
 permalink: /fr/map
 translation_key: map
 lang: fr
-source_hash: 3eef6d3f230bd219
+source_hash: 196a9fed171ac9c8
 ---
 # Carte
 {: #map }
@@ -45,7 +45,7 @@ Depuis les détails, vous pouvez :
 **Affichage**
 
 - **Tous les tracés** : afficher la trajectoire récente de chaque aéronef.
-- **Prédire la trajectoire** : tracer une ligne de points de l’aéronef sélectionné vers sa destination, là où sont allés les vols précédents sous cet indicatif, sinon directement vers l’aéroport de destination. Elle n’apparaît que tant que l’aéronef est en vol et se dirige dans ce sens, et pas dans l’historique. Elle peut être inexacte. Fait partie du niveau Pro, voir [Gratuit et Pro](/fr/getting-started#free-and-pro). Au niveau gratuit, l’option apparaît verrouillée et affiche **MISE À NIVEAU**. Appuyez dessus pour ouvrir l’écran de mise à niveau.
+- **Prédire la trajectoire** : tracer une ligne de points de l’aéronef sélectionné vers sa destination, là où sont allés les vols précédents sous cet indicatif, sinon directement vers l’aéroport de destination. Elle n’apparaît que tant que l’aéronef est en vol et se dirige dans ce sens, et pas dans l’historique. Elle peut être inexacte. Fait partie du niveau Pro, voir [Gratuit et Pro](/fr/getting-started#free-and-pro). Au niveau gratuit, l’option apparaît verrouillée et affiche **PRO**. Appuyez dessus pour ouvrir l’écran de mise à niveau.
 - **Mettre en évidence les militaires** : marquer les aéronefs militaires d’un badge.
 - **Mettre en évidence les surveillés** : marquer d’un badge les aéronefs qui correspondent à vos surveillances et entourer les zones que vous surveillez avec leurs étiquettes.
 
@@ -58,7 +58,7 @@ Depuis les détails, vous pouvez :
 
 **Calques**
 
-- Les calques affichent des informations météo et d’espace aérien sur la carte, comme **Radar de pluie** et **Espace aérien**. La section liste les calques proposés pour le moment, et ils ne sont pas disponibles partout. Certains calques font partie du niveau Pro. Si un calque affiche **MISE À NIVEAU**, appuyer dessus ouvre l’écran de mise à niveau. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro).
+- Les calques affichent des informations météo et d’espace aérien sur la carte, comme **Radar de pluie** et **Espace aérien**. La section liste les calques proposés pour le moment, et ils ne sont pas disponibles partout. Certains calques font partie du niveau Pro. Si un calque affiche **PRO**, appuyer dessus ouvre l’écran de mise à niveau. Voir [Gratuit et Pro](/fr/getting-started#free-and-pro).
 - **Vent** : barbules de vent dont le niveau suit le zoom : FL340 carte dézoomée, FL180 et FL100 sur un pays ou une région, **Sol** à l’échelle d’une ville. Une petite étiquette en haut à gauche de la carte, là où s’affichent les crédits de la carte, indique le niveau, par exemple « Vent FL340 ». Carte dézoomée, des couleurs montrent le courant-jet, la bande des vents les plus forts au FL340. Le vent est une prévision, et **Légende de la carte** indique l’heure pour laquelle elle vaut. Ne l’utilisez pas pour la navigation.
 - **SIGMET** : avertissements météo officiels pour l’aviation, émis dans le monde entier par les services météorologiques nationaux. Ils délimitent des zones d’orages, de turbulence, de givrage, de cendres volcaniques et d’autres phénomènes dangereux, colorées selon le phénomène, et **Légende de la carte** indique les couleurs. Carte zoomée sur une région, une étiquette indique le phénomène et les niveaux de vol, parfois avec un qualificatif, par exemple « EMBD TS FL480 » pour des orages noyés jusqu’au FL480. Chaque avertissement est valable quelques heures. Les SIGMET font partie du niveau Pro. Ne les utilisez pas pour la navigation.
 - **Opacité du radar de pluie** dans **Paramètres** › **Carte** règle à quel point le radar de pluie recouvre la carte, et un aperçu montre le résultat.

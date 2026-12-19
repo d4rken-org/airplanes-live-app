@@ -124,6 +124,7 @@ import eu.darken.apl.common.flight.ui.clickLabel
 import eu.darken.apl.common.planespotters.PlanespottersCreditHeight
 import eu.darken.apl.common.planespotters.PlanespottersThumbnail
 import eu.darken.apl.common.planespotters.coil.AircraftThumbnailQuery
+import eu.darken.apl.common.settings.UpgradeChip
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.altitudeText
 import eu.darken.apl.common.units.distanceText
@@ -1110,7 +1111,7 @@ internal fun SheetFloatingActions(
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
-                if (locked) HistoryProBadge()
+                if (locked) UpgradeChip()
             }
         }
     }

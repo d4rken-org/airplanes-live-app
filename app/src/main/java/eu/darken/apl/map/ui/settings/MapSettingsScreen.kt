@@ -149,7 +149,7 @@ fun MapSettingsScreen(
             item {
                 SettingsPreferenceItem(
                     title = stringResource(R.string.map_settings_layer_title),
-                    summary = stringResource(state.nativeMapStyle.labelRes),
+                    value = stringResource(state.nativeMapStyle.labelRes),
                     icon = Icons.TwoTone.Layers,
                     onClick = { showStyleDialog = true },
                 )
@@ -246,7 +246,7 @@ private fun MapSizeSliderRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -257,18 +257,12 @@ private fun MapSizeSliderRow(
                     .size(24.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = summary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
@@ -277,6 +271,12 @@ private fun MapSizeSliderRow(
                 modifier = Modifier.padding(start = 16.dp),
             )
         }
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
         Slider(
             value = step.toFloat(),
             onValueChange = { onStep(it.roundToInt().coerceIn(0, lastIndex)) },
@@ -284,7 +284,6 @@ private fun MapSizeSliderRow(
             valueRange = 0f..lastIndex.toFloat(),
             steps = lastIndex - 1,
             modifier = Modifier
-                .padding(start = 40.dp)
                 .semantics {
                     contentDescription = title
                     // The slider's own value is the step's index
@@ -341,7 +340,7 @@ private fun MapStyleDialog(
                             )
                             if (requiresUpgrade) {
                                 Spacer(Modifier.width(8.dp))
-                                UpgradeChip(onClick = onUpgrade)
+                                UpgradeChip()
                             }
                         }
                     }

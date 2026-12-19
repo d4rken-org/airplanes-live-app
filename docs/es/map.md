@@ -4,7 +4,7 @@ description: "Usa el mapa en directo: detalles de aeronaves, etiquetas y filtros
 permalink: /es/map
 translation_key: map
 lang: es
-source_hash: 3eef6d3f230bd219
+source_hash: 196a9fed171ac9c8
 ---
 # Mapa
 {: #map }
@@ -45,7 +45,7 @@ Desde los detalles puedes:
 **Pantalla**
 
 - **Todas las trayectorias**: muestra el recorrido reciente de cada aeronave.
-- **Predecir la ruta de vuelo**: dibuja una línea de puntos desde la aeronave seleccionada hacia su destino, por donde fueron los vuelos anteriores con este indicativo o, si no, directa al aeropuerto de destino. Solo aparece mientras la aeronave está en el aire y va en esa dirección, y no en el historial. Puede ser incorrecta. Forma parte del plan Pro, consulta [Gratis y Pro](/es/getting-started#free-and-pro). En el plan gratuito aparece bloqueada y muestra **MEJORA**. Tócala para abrir la pantalla de mejora.
+- **Predecir la ruta de vuelo**: dibuja una línea de puntos desde la aeronave seleccionada hacia su destino, por donde fueron los vuelos anteriores con este indicativo o, si no, directa al aeropuerto de destino. Solo aparece mientras la aeronave está en el aire y va en esa dirección, y no en el historial. Puede ser incorrecta. Forma parte del plan Pro, consulta [Gratis y Pro](/es/getting-started#free-and-pro). En el plan gratuito aparece bloqueada y muestra **PRO**. Tócala para abrir la pantalla de mejora.
 - **Resaltar militares**: marca las aeronaves militares con una insignia.
 - **Resaltar seguidas**: marca con una insignia las aeronaves que coinciden con tus seguimientos y resalta el contorno de las áreas que sigues con sus etiquetas.
 
@@ -58,7 +58,7 @@ Desde los detalles puedes:
 
 **Capas**
 
-- Las capas muestran información meteorológica y del espacio aéreo sobre el mapa, como **Radar de lluvia** y **Espacio aéreo**. La sección muestra las capas que se ofrecen en este momento, y no están disponibles en todas partes. Algunas capas forman parte del plan Pro. Si una capa muestra **MEJORA**, al tocarla se abre la pantalla de mejora. Consulta [Gratis y Pro](/es/getting-started#free-and-pro).
+- Las capas muestran información meteorológica y del espacio aéreo sobre el mapa, como **Radar de lluvia** y **Espacio aéreo**. La sección muestra las capas que se ofrecen en este momento, y no están disponibles en todas partes. Algunas capas forman parte del plan Pro. Si una capa muestra **PRO**, al tocarla se abre la pantalla de mejora. Consulta [Gratis y Pro](/es/getting-started#free-and-pro).
 - **Viento**: barbas de viento cuyo nivel sigue al zoom: FL340 con el mapa alejado, FL180 y FL100 sobre un país o una región, **Suelo** a nivel de ciudad. Una pequeña etiqueta arriba a la izquierda del mapa, donde aparecen los créditos del mapa, indica el nivel, por ejemplo "Viento FL340". Con el mapa alejado, un sombreado de colores muestra la corriente en chorro, la franja de los vientos más fuertes a FL340. El viento es una previsión, y **Leyenda del mapa** muestra la hora para la que es válida. No la uses para navegar.
 - **SIGMET**: avisos meteorológicos oficiales para aeronaves, emitidos en todo el mundo por los servicios meteorológicos nacionales. Marcan áreas de tormentas, turbulencia, engelamiento, ceniza volcánica y otros fenómenos peligrosos, coloreadas según el fenómeno, y **Leyenda del mapa** indica los colores. Con el mapa acercado a una región, una etiqueta indica el fenómeno y los niveles de vuelo, a veces con un calificativo, por ejemplo "EMBD TS FL480" para tormentas embebidas hasta FL480. Cada aviso es válido durante unas horas. Los SIGMET forman parte del plan Pro. No los uses para navegar.
 - **Opacidad del radar de lluvia** en **Configuración** › **Mapa** define cuánto cubre el radar de lluvia el mapa, y una vista previa muestra el resultado.

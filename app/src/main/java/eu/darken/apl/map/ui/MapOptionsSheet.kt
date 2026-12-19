@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
 import eu.darken.apl.common.settings.SettingsBaseItem
@@ -264,25 +265,26 @@ private val OverlayOption.summaryRes: Int?
         else -> null
     }
 
-/** A locked overlay opens the upgrade instead of switching, and is shown off as it can't draw. */
+/** A locked overlay shows off whatever is stored (not drawn, see OverlayLayersTest); a tap opens the upgrade. */
 @Composable
 private fun OverlayRow(overlay: OverlayOption, onToggle: (String) -> Unit, onUpgrade: () -> Unit) {
     val description = overlay.summaryRes?.let { stringResource(it) }
     val dataNote = if (!overlay.available) stringResource(R.string.map_overlay_no_data) else null
     SettingsSwitchItem(
         title = overlay.titleRes?.let { stringResource(it) } ?: overlay.title,
-        summary = listOfNotNull(description, dataNote).joinToString("\n").ifEmpty { null },
+        summary = description,
         checked = overlay.checked && !overlay.locked,
         modifier = Modifier.testTag(overlayTag(overlay.id)),
         icon = overlay.icon,
         enabled = overlay.locked || overlay.available,
+        disabledReason = dataNote,
         requiresUpgrade = overlay.locked,
         onUpgrade = onUpgrade,
-        onCheckedChange = { if (overlay.locked) onUpgrade() else onToggle(overlay.id) },
+        onCheckedChange = { onToggle(overlay.id) },
     )
 }
 
-/** Like a locked overlay: shown off, a tap opens the upgrade. */
+/** Like a locked overlay. */
 @Composable
 private fun LockedLabelFieldRow(field: MapLabelField, onUpgrade: () -> Unit) {
     SettingsSwitchItem(
@@ -297,7 +299,7 @@ private fun LockedLabelFieldRow(field: MapLabelField, onUpgrade: () -> Unit) {
     )
 }
 
-/** Like a locked label field. */
+/** Like a locked overlay. */
 @Composable
 private fun LockedPredictedPathRow(onUpgrade: () -> Unit) {
     SettingsSwitchItem(
@@ -316,16 +318,17 @@ private fun LockedPredictedPathRow(onUpgrade: () -> Unit) {
 private fun Section(@StringRes titleRes: Int, @StringRes subtitleRes: Int? = null) {
     Text(
         text = stringResource(titleRes),
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = if (subtitleRes != null) 0.dp else 4.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = if (subtitleRes != null) 2.dp else 8.dp),
     )
     if (subtitleRes != null) {
         Text(
             text = stringResource(subtitleRes),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         )
     }
 }

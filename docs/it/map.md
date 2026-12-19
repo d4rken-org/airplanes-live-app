@@ -4,7 +4,7 @@ description: "Usa la mappa in tempo reale: dettagli degli aeromobili, etichette 
 permalink: /it/map
 translation_key: map
 lang: it
-source_hash: 3eef6d3f230bd219
+source_hash: 196a9fed171ac9c8
 ---
 # Mappa
 {: #map }
@@ -45,7 +45,7 @@ Dai dettagli puoi:
 **Visualizzazione**
 
 - **Tutte le tracce**: mostra il percorso recente di ogni aeromobile.
-- **Prevedi la rotta**: disegna una linea punteggiata dall’aeromobile selezionato verso la sua destinazione, dove sono andati i voli precedenti con questo nominativo, altrimenti diretta all’aeroporto di destinazione. Compare solo mentre l’aeromobile è in volo e va in quella direzione, e non nella cronologia. Può essere errata. Fa parte del piano Pro, vedi [Gratuito e Pro](/it/getting-started#free-and-pro). Nel piano gratuito appare bloccata e mostra **PASSA A PRO**. Toccala per aprire la schermata dell’upgrade.
+- **Prevedi la rotta**: disegna una linea punteggiata dall’aeromobile selezionato verso la sua destinazione, dove sono andati i voli precedenti con questo nominativo, altrimenti diretta all’aeroporto di destinazione. Compare solo mentre l’aeromobile è in volo e va in quella direzione, e non nella cronologia. Può essere errata. Fa parte del piano Pro, vedi [Gratuito e Pro](/it/getting-started#free-and-pro). Nel piano gratuito appare bloccata e mostra **PRO**. Toccala per aprire la schermata dell’upgrade.
 - **Evidenzia militari**: contrassegna gli aeromobili militari con un badge.
 - **Evidenzia osservati**: contrassegna con un badge gli aeromobili che corrispondono alle tue osservazioni e delinea le aree che osservi con le loro etichette.
 
@@ -58,7 +58,7 @@ Dai dettagli puoi:
 
 **Sovrapposizioni**
 
-- Le sovrapposizioni mostrano informazioni meteo e sullo spazio aereo sopra la mappa, come **Radar pioggia** e **Spazio aereo**. La sezione elenca le sovrapposizioni offerte al momento, e non sono disponibili ovunque. Alcune sovrapposizioni fanno parte del piano Pro. Se una sovrapposizione mostra **PASSA A PRO**, toccandola si apre la schermata dell’upgrade. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
+- Le sovrapposizioni mostrano informazioni meteo e sullo spazio aereo sopra la mappa, come **Radar pioggia** e **Spazio aereo**. La sezione elenca le sovrapposizioni offerte al momento, e non sono disponibili ovunque. Alcune sovrapposizioni fanno parte del piano Pro. Se una sovrapposizione mostra **PRO**, toccandola si apre la schermata dell’upgrade. Vedi [Gratuito e Pro](/it/getting-started#free-and-pro).
 - **Vento**: barbe del vento il cui livello segue lo zoom: FL340 con la mappa rimpicciolita, FL180 e FL100 sopra un paese o una regione, **Suolo** a livello di città. Una piccola etichetta in alto a sinistra sulla mappa, dove compaiono i crediti della mappa, indica il livello, per esempio "Vento FL340". Con la mappa rimpicciolita, un’ombreggiatura colorata mostra la corrente a getto, la fascia dei venti più forti a FL340. Il vento è una previsione, e **Legenda della mappa** mostra l’ora a cui si riferisce. Non usarla per la navigazione.
 - **SIGMET**: avvisi meteo ufficiali per l’aviazione, emessi in tutto il mondo dai servizi meteorologici nazionali. Segnano aree di temporali, turbolenza, ghiacciamento, cenere vulcanica e altri fenomeni pericolosi, colorate in base al fenomeno, e **Legenda della mappa** indica i colori. Con la mappa ingrandita su una regione, un’etichetta indica il fenomeno e i livelli di volo, a volte con un qualificatore, per esempio "EMBD TS FL480" per temporali inglobati fino a FL480. Ogni avviso vale per alcune ore. I SIGMET fanno parte del piano Pro. Non usarli per la navigazione.
 - **Opacità radar pioggia** in **Impostazioni** › **Mappa** regola quanto il radar pioggia copre la mappa, e un’anteprima mostra il risultato.

@@ -1,15 +1,15 @@
 package eu.darken.apl.main.ui.settings.general
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -172,10 +173,11 @@ fun GeneralSettingsScreen(
                 ValueItem(
                     title = stringResource(R.string.ui_theme_color_setting_label),
                     icon = Icons.TwoTone.ColorLens,
-                    summary = if (isMaterialYouActive) {
+                    summary = if (isMaterialYouActive) null else stringResource(R.string.ui_theme_color_setting_explanation),
+                    disabledReason = if (isMaterialYouActive) {
                         stringResource(R.string.ui_theme_color_setting_disabled_materialyou)
                     } else {
-                        stringResource(R.string.ui_theme_color_setting_explanation)
+                        null
                     },
                     value = if (isMaterialYouActive) {
                         stringResource(R.string.ui_theme_color_value_system)
@@ -308,13 +310,14 @@ private fun BackgroundSyncDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable(onClick = onClick)
+                            .selectable(selected = level == selected, role = Role.RadioButton, onClick = onClick)
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // A disabled RadioButton with its own onClick swallows taps on its area, see GeneralSettingsScreenTest
                         RadioButton(
                             selected = level == selected,
-                            onClick = onClick,
+                            onClick = null,
                             enabled = !requiresUpgrade,
                         )
                         Column(
@@ -329,7 +332,7 @@ private fun BackgroundSyncDialog(
                                 )
                                 if (requiresUpgrade) {
                                     Spacer(Modifier.width(8.dp))
-                                    UpgradeChip(onClick = onUpgrade)
+                                    UpgradeChip()
                                 }
                             }
                             Text(
@@ -454,59 +457,35 @@ private fun <T> EnumDropdownItem(
 @Composable
 private fun ValueItem(
     title: String,
-    summary: String,
+    summary: String?,
     value: String,
     onClick: () -> Unit,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    disabledReason: String? = null,
     onUpgrade: (() -> Unit)? = null,
     anchored: @Composable () -> Unit = {},
 ) {
-    val contentAlpha = if (enabled) 1f else 0.38f
     // A disabled row stays inert: upgrading would not make it usable
     val upgradeAction = onUpgrade?.takeIf { enabled }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = upgradeAction ?: onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 16.dp)
-                    .size(24.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                )
-                if (upgradeAction != null) {
-                    Spacer(Modifier.width(8.dp))
-                    UpgradeChip(onClick = upgradeAction)
-                }
-            }
-            Text(
-                text = summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = contentAlpha),
-            )
-        }
-
-        anchored()
+    Box {
+        SettingsBaseItem(
+            title = title,
+            summary = summary,
+            icon = icon,
+            value = value,
+            enabled = enabled,
+            disabledReason = disabledReason,
+            requiresUpgrade = upgradeAction != null,
+            onUpgrade = upgradeAction,
+            onClick = upgradeAction ?: onClick,
+        )
+        // Opens the menu under the value's end (padding: SettingsBaseItem)
+        Box(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+        ) { anchored() }
     }
 }

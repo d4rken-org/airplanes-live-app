@@ -186,7 +186,7 @@ class RecentFlightsSectionTest : BaseComposeTest() {
 
         state = RecentFlightsUiState.Locked(1)
         text("1 flight in the last 7 days").assertExists()
-        text(string(R.string.upgrade_tier_chip_pro)).assertExists()
+        composeRule.onNodeWithText("Requires upgrade, PRO", useUnmergedTree = true).assertExists()
 
         state = RecentFlightsUiState.Locked(12)
         text("12 flights in the last 7 days").assertExists()

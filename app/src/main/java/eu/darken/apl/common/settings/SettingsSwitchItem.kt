@@ -1,10 +1,13 @@
 package eu.darken.apl.common.settings
 
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 
+/**
+ * A locked row ([requiresUpgrade]) is a button that calls [onUpgrade]. Its disabled switch shows [checked]; for a
+ * locked feature pass what the app does without Pro, not the stored choice.
+ */
 @Composable
 fun SettingsSwitchItem(
     title: String,
@@ -13,6 +16,7 @@ fun SettingsSwitchItem(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
+    disabledReason: String? = null,
     requiresUpgrade: Boolean = false,
     onUpgrade: (() -> Unit)? = null,
     onCheckedChange: (Boolean) -> Unit,
@@ -22,15 +26,17 @@ fun SettingsSwitchItem(
         summary = summary,
         modifier = modifier,
         icon = icon,
+        checked = checked,
         enabled = enabled,
+        disabledReason = disabledReason,
         requiresUpgrade = requiresUpgrade,
         onUpgrade = onUpgrade,
         onClick = { onCheckedChange(!checked) },
         trailing = {
-            Switch(
+            CompactSwitch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
+                onCheckedChange = null,
+                enabled = enabled && !requiresUpgrade,
             )
         },
     )

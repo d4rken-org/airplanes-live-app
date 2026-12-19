@@ -1,5 +1,6 @@
 package eu.darken.apl.watch.ui.create
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -23,7 +24,13 @@ fun WatchLimitNotice(
     modifier: Modifier = Modifier,
 ) {
     val reached = limit.reached ?: return
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    val upgradeLabel = stringResource(R.string.common_upgrade_action)
+    Row(
+        modifier = modifier.then(
+            if (reached.isShown) Modifier.clickable(onClickLabel = upgradeLabel, onClick = onUpgrade) else Modifier,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             text = watchLimitReachedText(reached),
             color = MaterialTheme.colorScheme.error,
@@ -31,7 +38,7 @@ fun WatchLimitNotice(
         )
         if (reached.isShown) {
             Spacer(Modifier.width(8.dp))
-            UpgradeChip(onClick = onUpgrade)
+            UpgradeChip()
         }
     }
 }

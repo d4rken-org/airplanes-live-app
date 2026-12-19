@@ -1053,7 +1053,8 @@
     <string name="feeder_access_free_title">Feeding already?</string>
     <string name="feeder_access_free_msg">Link your receiver and this installation goes Pro.</string>
     <string name="upgrade_title">Upgrade status</string>
-    <string name="upgrade_chip_label">UPGRADE</string>
+    <string name="upgrade_chip_label" translatable="false">PRO</string>
+    <string name="upgrade_required_label">Requires upgrade</string>
     <string name="upgrade_tier_chip_free">FREE</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Pro tier</string>

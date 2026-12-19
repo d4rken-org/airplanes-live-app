@@ -44,7 +44,7 @@ From the details you can:
 **Display**
 
 - **All tracks**: show the recent path of every aircraft.
-- **Predict flight path**: draw a dotted line from the selected aircraft toward its destination, along where earlier flights with this callsign went, else straight to the destination airport. It shows only while the aircraft is in the air and heading that way, and not in history. It can be wrong. Part of the Pro tier, see [Free and Pro](/getting-started#free-and-pro). On the free tier it appears locked and shows **UPGRADE**. Tap it to open the upgrade screen.
+- **Predict flight path**: draw a dotted line from the selected aircraft toward its destination, along where earlier flights with this callsign went, else straight to the destination airport. It shows only while the aircraft is in the air and heading that way, and not in history. It can be wrong. Part of the Pro tier, see [Free and Pro](/getting-started#free-and-pro). On the free tier it appears locked and shows **PRO**. Tap it to open the upgrade screen.
 - **Highlight military**: mark military aircraft with a badge.
 - **Highlight watched**: mark aircraft that match your watches with a badge, and outline the areas you watch with their labels.
 
@@ -57,7 +57,7 @@ From the details you can:
 
 **Overlays**
 
-- Overlays draw weather and airspace information over the map, such as **Rain radar** and **Airspace**. The section lists the overlays currently offered, and they aren't available everywhere. Some overlays are part of the Pro tier. If an overlay shows **UPGRADE**, tapping it opens the upgrade screen. See [Free and Pro](/getting-started#free-and-pro).
+- Overlays draw weather and airspace information over the map, such as **Rain radar** and **Airspace**. The section lists the overlays currently offered, and they aren't available everywhere. Some overlays are part of the Pro tier. If an overlay shows **PRO**, tapping it opens the upgrade screen. See [Free and Pro](/getting-started#free-and-pro).
 - **Wind**: wind barbs whose level follows the zoom: FL340 zoomed out, FL180 and FL100 over a country or region, **Surface** at city level. A small label at the top left of the map, where the map credits show, names the level, such as "Wind FL340". With the map zoomed out, coloured shading shows the jet stream, the band of the strongest winds at FL340. The wind is a forecast, and **Map legend** shows the time it's for. Don't use it for navigation.
 - **SIGMETs**: official weather warnings for aircraft, issued worldwide by national weather offices. They mark areas of thunderstorms, turbulence, icing, volcanic ash and other hazards, coloured by hazard, and **Map legend** names the colours. Zoomed in to a region, a label names the hazard and the flight levels, sometimes with a qualifier, such as "EMBD TS FL480" for embedded thunderstorms up to FL480. Each warning is valid for a few hours. SIGMETs are part of the Pro tier. Don't use them for navigation.
 - **Rain radar opacity** in **Settings** › **Map** sets how strongly the rain radar covers the map, and a preview shows the result.
