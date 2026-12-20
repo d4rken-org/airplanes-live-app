@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -47,14 +48,14 @@ class AircraftFlightsScreenTest : BaseComposeTest() {
     private fun at(date: LocalDate, hour: Int, minute: Int): Long =
         date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
-    private fun airport(code: String) = LegAirport(
+    private fun airport(code: String, name: String = code, country: String? = null) = LegAirport(
         id = "oa:$code",
-        name = code,
+        name = name,
         iata = code,
         icao = null,
         ident = code,
         municipality = null,
-        country = null,
+        country = country,
         isHeliport = false,
     )
 
@@ -210,6 +211,31 @@ class AircraftFlightsScreenTest : BaseComposeTest() {
         text("11:05 – 12:20 · 1 h 15 min").assertExists()
         text("Seen 10:02 – 12:58 · 2 h 56 min").assertExists()
         text("Earlier history not kept · landed 01:10").assertExists()
+    }
+
+    @Test
+    fun `rows name each airport on its own line, after its flag and with its code`() {
+        val named = flownToday.copy(
+            departure = flownToday.departure.copy(airport = airport("LHR", "London Heathrow Airport", "GB")),
+            arrival = LegEnd(LegEvidence.INFERRED, flownToday.arrival!!.at, airport("FRA", "Frankfurt am Main Airport", "DE")),
+        )
+        val ongoingFrom = ongoing.copy(departure = ongoing.departure.copy(airport = airport("FRA", "Frankfurt am Main Airport", "DE")))
+        setScreen(flightsState(listOf(ongoingFrom, named, seenYesterday)))
+
+        val heathrow = "\uD83C\uDDEC\uD83C\uDDE7 London Heathrow Airport (LHR)"
+        val frankfurtNear = "near \uD83C\uDDE9\uD83C\uDDEA Frankfurt am Main Airport (FRA)"
+        text(heathrow).assertExists()
+        text(frankfurtNear).assertExists()
+        (top(heathrow) < top(frankfurtNear)) shouldBe true
+        // The ongoing flight only knows where it took off
+        text("\uD83C\uDDE9\uD83C\uDDEA Frankfurt am Main Airport (FRA)").assertExists()
+        text(string(R.string.aircraft_flights_unknown_airport_full)).assertExists()
+        composeRule.onAllNodes(hasText("→", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodes(hasText("from ", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(string(R.string.aircraft_flights_departure_label), useUnmergedTree = true)
+            .assertCountEquals(3)
+        composeRule.onAllNodesWithContentDescription(string(R.string.aircraft_flights_arrival_label), useUnmergedTree = true)
+            .assertCountEquals(2)
     }
 
     @Test

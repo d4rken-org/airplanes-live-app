@@ -1835,6 +1835,14 @@
     <string name="aircraft_flights_near_x">near %1$s</string>
     <!-- An unknown airport of a flight -->
     <string name="aircraft_flights_unknown_airport">\?</string>
+    <!-- An unknown airport of a flight, on its own line after a take-off or landing icon -->
+    <string name="aircraft_flights_unknown_airport_full">Unknown airport</string>
+    <!-- An airport's name with its code, e.g. "Frankfurt am Main Airport (FRA)" -->
+    <string name="aircraft_flights_airport_name_x_y">%1$s (%2$s)</string>
+    <!-- Screen reader label of the icon before the airport a flight took off from -->
+    <string name="aircraft_flights_departure_label">Departure</string>
+    <!-- Screen reader label of the icon before the airport a flight landed at -->
+    <string name="aircraft_flights_arrival_label">Arrival</string>
     <!-- Where an ongoing flight took off, e.g. "from FRA" -->
     <string name="aircraft_flights_from_x">from %1$s</string>
     <!-- Two times of day, e.g. "14:05 – 15:20" -->

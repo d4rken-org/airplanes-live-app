@@ -28,12 +28,15 @@ data class FlightRowModel(
 internal fun FlightRowModel.daysAfterDeparture(shown: LocalDate): Int =
     ChronoUnit.DAYS.between(departureDate, shown).toInt().coerceAtLeast(0)
 
+/** [name] null without one, [country] as the server gives it, an ISO 3166-1 alpha-2 code. */
+data class FlightRowPlace(val code: String, val name: String?, val country: String?)
+
 sealed interface FlightRowAirport {
     /** Seen on the ground there. */
-    data class Code(val code: String) : FlightRowAirport
+    data class Code(val place: FlightRowPlace) : FlightRowAirport
 
     /** Not seen on the ground, the airport is only where the track began or ended. */
-    data class Near(val code: String) : FlightRowAirport
+    data class Near(val place: FlightRowPlace) : FlightRowAirport
 
     data object Unknown : FlightRowAirport
 }
@@ -42,7 +45,7 @@ sealed interface FlightRowRoute {
     data class Ended(val from: FlightRowAirport, val to: FlightRowAirport) : FlightRowRoute
 
     /** [from] only for a take-off seen on the ground at a known airport. */
-    data class Ongoing(val from: String?) : FlightRowRoute
+    data class Ongoing(val from: FlightRowPlace?) : FlightRowRoute
 }
 
 enum class FlightRowSpanKind {
@@ -100,7 +103,7 @@ fun FlightLeg.toFlightRow(zone: ZoneId, today: LocalDate): FlightRowModel {
         else -> span(FlightRowSpanKind.SEEN, firstAt, lastAt, zone) to firstAt
     }
     val route = if (ongoing) {
-        FlightRowRoute.Ongoing(from = departure.takeIf { it.evidence == LegEvidence.OBSERVED }?.airport?.code)
+        FlightRowRoute.Ongoing(from = departure.takeIf { it.evidence == LegEvidence.OBSERVED }?.airport?.place)
     } else {
         FlightRowRoute.Ended(from = departure.label(), to = arrival?.label() ?: FlightRowAirport.Unknown)
     }
@@ -129,12 +132,16 @@ private fun span(kind: FlightRowSpanKind, start: Long, end: Long, zone: ZoneId) 
 )
 
 private fun LegEnd.label(): FlightRowAirport {
-    val code = airport?.code ?: return FlightRowAirport.Unknown
-    return if (evidence == LegEvidence.OBSERVED) FlightRowAirport.Code(code) else FlightRowAirport.Near(code)
+    val place = airport?.place ?: return FlightRowAirport.Unknown
+    return if (evidence == LegEvidence.OBSERVED) FlightRowAirport.Code(place) else FlightRowAirport.Near(place)
 }
 
-private val LegAirport.code: String
-    get() = listOf(iata, icao, ident).firstNotNullOfOrNull { it?.trim()?.takeIf { code -> code.isNotEmpty() } } ?: ident
+private val LegAirport.place: FlightRowPlace
+    get() = FlightRowPlace(
+        code = listOf(iata, icao, ident).firstNotNullOfOrNull { it?.trim()?.takeIf { code -> code.isNotEmpty() } } ?: ident,
+        name = name.trim().takeIf { it.isNotEmpty() },
+        country = country?.trim()?.takeIf { it.isNotEmpty() },
+    )
 
 private fun Long.localTime(zone: ZoneId): LocalTime = Instant.ofEpochMilli(this).atZone(zone).toLocalTime()
 
