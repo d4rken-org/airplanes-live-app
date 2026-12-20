@@ -5,8 +5,8 @@ import eu.darken.apl.airport.core.AirportRef
 import eu.darken.apl.airport.core.AirportTarget
 import eu.darken.apl.airport.ui.AirportDetailsDisplay.Code
 import eu.darken.apl.airport.ui.AirportDetailsDisplay.CodeKind
-import eu.darken.apl.airport.ui.AirportDetailsDisplay.Companion.isWebLink
 import eu.darken.apl.common.displayCountry
+import eu.darken.apl.common.isWebLink
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

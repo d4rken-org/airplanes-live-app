@@ -148,13 +148,6 @@
     <string name="settings_acknowledgements_label">Ringraziamenti</string>
     <string name="acks_airplanes_live_desc">Grazie per aver reso possibile tutto questo.</string>
     <string name="acks_planespotters_desc">Grazie per aver fornito le immagini degli aeromobili.</string>
-    <string name="acks_route_data_desc">Grazie per aver fornito i dati delle rotte di volo.</string>
-    <string name="acks_adsbdb_desc">Grazie per aver fornito i dati delle rotte di volo e delle compagnie aeree.</string>
-    <string name="acks_vrs_label">Dati di riferimento VRS</string>
-    <string name="acks_vrs_routes_desc">Rotte di volo per la ricerca per rotta, dai dati di riferimento di Virtual Radar Server (CC0).</string>
-    <string name="acks_ourairports_desc">Codici, nomi e posizioni degli aeroporti per la ricerca di aeroporti e rotte (pubblico dominio).</string>
-    <string name="acks_geonames_desc">Fusi orari per gli orari dei voli negli aeroporti (CC BY 4.0).</string>
-    <string name="acks_openflights_desc">Contiene codici e nomi delle compagnie aeree di OpenFlights, resi disponibili con la licenza Open Database License (ODbL).</string>
 
     <string name="onboarding_welcome_subtitle">L\'app ufficiale per Android</string>
     <string name="onboarding_welcome_body1">airplanes.live è un servizio di tracciamento voli gestito da appassionati di aviazione. Installiamo antenne in tutto il mondo e condividiamo ciò che riceviamo, senza filtri.</string>

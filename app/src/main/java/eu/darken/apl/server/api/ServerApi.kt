@@ -187,6 +187,9 @@ interface ServerApi {
     @GET("api/v1/overlays")
     suspend fun overlays(@Header("Authorization") authorization: String): OverlayCatalogResponse
 
+    @GET("api/v1/data-sources")
+    suspend fun dataSources(@Header("Authorization") authorization: String): DataSourcesResponse
+
     @POST("api/v1/billing/subscription")
     suspend fun submitSubscription(
         @Header("Authorization") authorization: String,

@@ -361,6 +361,8 @@ class ServerEndpoint @Inject constructor(
 
     suspend fun overlays(token: String): OverlayCatalogResponse = call { api.overlays(bearer(token)) }
 
+    suspend fun dataSources(token: String): DataSourcesResponse = call { api.dataSources(bearer(token)) }
+
     suspend fun submitSubscription(token: String, request: SubscriptionRequest): SubscriptionResponse = call {
         api.submitSubscription(bearer(token), request)
     }

@@ -3,7 +3,7 @@ package eu.darken.apl.airport.ui
 import eu.darken.apl.airport.core.Airport
 import eu.darken.apl.airport.core.AirportTarget
 import eu.darken.apl.common.displayCountry
-import java.net.URI
+import eu.darken.apl.common.isWebLink
 import java.util.Locale
 
 /** What the details sheet shows, null where it is unknown. */
@@ -62,13 +62,6 @@ data class AirportDetailsDisplay(
                 website = server?.website?.takeIf { it.isWebLink() },
                 wikipedia = server?.wikipedia?.takeIf { it.isWebLink() },
             )
-        }
-
-        /** Only these open in a browser; "javascript:alert(1)", "https:foo" or "/path" do not. */
-        internal fun String.isWebLink(): Boolean {
-            val uri = runCatching { URI(this) }.getOrNull() ?: return false
-            if (!uri.isAbsolute || uri.host == null) return false
-            return uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)
         }
     }
 }

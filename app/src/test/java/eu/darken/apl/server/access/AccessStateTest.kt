@@ -195,6 +195,15 @@ class AccessStateTest : BaseTest() {
     }
 
     @Test
+    fun `data sources are offered only with their operation`() {
+        val with = stateOf(accessResponse(limitsExtra = "", operations = """["search", "map", "data_sources"]"""))
+        val without = stateOf(accessResponse(limitsExtra = "", operations = """["search", "map"]"""))
+
+        with.offersDataSources shouldBe true
+        without.offersDataSources shouldBe false
+    }
+
+    @Test
     fun `predicted paths are offered with the operation and the limit`() {
         val state = stateOf(
             accessResponse(limitsExtra = """, "predictedPath": true""", operations = """["route", "predicted_path"]""")
