@@ -121,6 +121,50 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://www.geonames.org/") },
                 )
             }
+            item {
+                SettingsPreferenceItem(
+                    title = stringResource(R.string.acks_register_faa_label),
+                    summary = stringResource(R.string.acks_register_faa_desc),
+                    icon = Icons.TwoTone.Public,
+                    onClick = {
+                        onOpenUrl("https://www.faa.gov/licenses_certificates/aircraft_certification/aircraft_registry/releasable_aircraft_download")
+                    },
+                )
+            }
+            item {
+                SettingsPreferenceItem(
+                    title = stringResource(R.string.acks_register_canada_label),
+                    summary = stringResource(R.string.acks_register_canada_desc),
+                    icon = Icons.TwoTone.Public,
+                    onClick = { onOpenUrl("https://wwwapps.tc.gc.ca/Saf-Sec-Sur/2/CCARCS-RIACC/DDZip.aspx?lang=eng") },
+                )
+            }
+            item {
+                SettingsPreferenceItem(
+                    title = stringResource(R.string.acks_register_nl_label),
+                    summary = stringResource(R.string.acks_register_nl_desc),
+                    icon = Icons.TwoTone.Public,
+                    onClick = { onOpenUrl("https://data.overheid.nl/dataset/luchtvaartuigregister") },
+                )
+            }
+            item {
+                SettingsPreferenceItem(
+                    title = stringResource(R.string.acks_register_au_label),
+                    summary = stringResource(R.string.acks_register_au_desc),
+                    icon = Icons.TwoTone.Public,
+                    onClick = { onOpenUrl("https://www.casa.gov.au/aircraft/aircraft-registration/data-files-registered-aircraft") },
+                )
+            }
+            item {
+                SettingsPreferenceItem(
+                    title = stringResource(R.string.acks_register_br_label),
+                    summary = stringResource(R.string.acks_register_br_desc),
+                    icon = Icons.TwoTone.Public,
+                    onClick = {
+                        onOpenUrl("https://dados.gov.br/dados/conjuntos-dados/aeronaves-registradas-no-registro-aeronautico-brasileiro-rab")
+                    },
+                )
+            }
 
             item {
                 SettingsPreferenceItem(

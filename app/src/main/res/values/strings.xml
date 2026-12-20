@@ -236,6 +236,23 @@
     <!-- Keep the license name in parentheses as it is -->
     <string name="acks_geonames_desc">Time zones for airport flight times (CC BY 4.0).</string>
     <string name="acks_openflights_desc">Contains airline codes and names from OpenFlights, made available under the Open Database License (ODbL).</string>
+    <string name="acks_register_faa_label">FAA aircraft registry</string>
+    <string name="acks_register_faa_desc">Aircraft registrations and categories from the US Federal Aviation Administration (public domain).</string>
+    <string name="acks_register_canada_label">Canadian Civil Aircraft Register</string>
+    <!-- The sentence "Includes data provided by the Government of Canada" is a notice the data license requires. Keep the license name in parentheses as it is -->
+    <string name="acks_register_canada_desc">Aircraft registrations and categories. Includes data provided by the Government of Canada (Open Government Licence for Unrestricted Use of Canada\'s Data).</string>
+    <!-- "ILT" is the Dutch Human Environment and Transport Inspectorate, a name -->
+    <string name="acks_register_nl_label">Dutch aircraft register (ILT)</string>
+    <!-- Keep the license name in parentheses as it is -->
+    <string name="acks_register_nl_desc">Aircraft registrations and types from the Human Environment and Transport Inspectorate (CC0 1.0).</string>
+    <!-- "CASA" is Australia's Civil Aviation Safety Authority, a name -->
+    <string name="acks_register_au_label">Australian aircraft register (CASA)</string>
+    <!-- Keep the license name in parentheses as it is -->
+    <string name="acks_register_au_desc">Aircraft types and categories from the Civil Aviation Safety Authority (CC BY 4.0).</string>
+    <!-- "RAB" is the Registro Aeronáutico Brasileiro, a name -->
+    <string name="acks_register_br_label">Brazilian Aeronautical Registry (RAB)</string>
+    <!-- "ANAC" is Brazil's National Civil Aviation Agency, a name. Keep the license name in parentheses as it is -->
+    <string name="acks_register_br_desc">Aircraft types from ANAC, Brazil\'s National Civil Aviation Agency (CC BY).</string>
     <string name="acks_map_tiles_desc">Map tiles and styles, based on OpenMapTiles and OpenStreetMap data (© OpenStreetMap contributors).</string>
     <!-- Keep the license name in parentheses as it is -->
     <string name="acks_maplibre_desc">Interactive vector maps for Android. (BSD 2-Clause)</string>
