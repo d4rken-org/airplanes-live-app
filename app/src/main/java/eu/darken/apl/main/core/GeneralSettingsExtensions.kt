@@ -49,11 +49,11 @@ val GeneralSettings.themeState: Flow<ThemeState>
     }
 
 /**
- * The theme to draw: without Pro the default theme, while the stored choice stays for when Pro returns.
- * While Pro isn't known yet the stored theme is used, so Pro users see no default theme first.
+ * The theme to draw: the stored one only with Pro, else the default, while the stored choice stays for when Pro
+ * returns. Before the first answer (null) the stored theme is used, so Pro users see no default theme first.
  */
 fun ThemeState.effective(upgrade: UpgradeRepo.Info?): ThemeState =
-    if (upgrade != null && upgrade.isSettled && !upgrade.isPro) ThemeState() else this
+    if (upgrade != null && !(upgrade.isSettled && upgrade.isPro)) ThemeState() else this
 
 /** [themeState] as drawn, see [effective]. */
 fun GeneralSettings.effectiveThemeState(upgradeRepo: UpgradeRepo): Flow<ThemeState> = combine(

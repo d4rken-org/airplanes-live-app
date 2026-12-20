@@ -196,6 +196,18 @@ class GeneralSettingsScreenTest : BaseComposeTest() {
     }
 
     @Test
+    fun `picking the selected level closes the dialog without reporting it`() {
+        setScreen(isUpgraded = false, backgroundSyncLevel = BackgroundSyncLevel.BALANCED)
+
+        backgroundSyncRow().performClick()
+        inDialog("Balanced").performClick()
+
+        reportedLevels shouldBe emptyList()
+        upgradeClicks shouldBe 0
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+    }
+
+    @Test
     fun `slow stays reachable by scrolling the dialog`() {
         setScreen(isUpgraded = false)
 

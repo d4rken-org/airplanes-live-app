@@ -21,9 +21,14 @@ class NativeMapStyleTest : BaseTest() {
     }
 
     @Test
-    fun `with Pro, and while Pro isn't known, every style draws as stored`() {
-        listOf(upgrade(isPro = true, isSettled = true), upgrade(isPro = false, isSettled = false)).forEach { upgrade ->
-            NativeMapStyle.entries.forEach { it.effective(upgrade) shouldBe it }
-        }
+    fun `with Pro every style draws as stored`() {
+        val pro = upgrade(isPro = true, isSettled = true)
+        NativeMapStyle.entries.forEach { it.effective(pro) shouldBe it }
+    }
+
+    @Test
+    fun `an answer that doesn't confirm Pro draws every style as Automatic`() {
+        val unknown = upgrade(isPro = false, isSettled = false)
+        NativeMapStyle.entries.forEach { it.effective(unknown) shouldBe NativeMapStyle.AUTO }
     }
 }

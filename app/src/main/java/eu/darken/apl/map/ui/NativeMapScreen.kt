@@ -546,6 +546,8 @@ fun NativeMapScreenHost(
     // The overlaid list covers everything else, so back closes it first
     BackHandler(enabled = listOverlaid && !coveredBySheet) { vm.closeSidebar() }
     BackHandler(enabled = areaDraft != null && !coveredBySheet) { vm.cancelAreaDraft() }
+    // A sheet restored before the map's state is pending, Back cancels it
+    BackHandler(enabled = optionsOpen && state == null && !coveredBySheet) { optionsOpen = false }
     // Once per draft, not when coming back to one left open: the area in view above the editor
     var areaFitSession by rememberSaveable { mutableLongStateOf(-1L) }
     val currentAreaStops by rememberUpdatedState(areaStops)
@@ -1203,8 +1205,11 @@ fun NativeMapScreenHost(
                                 showAr = vm.hasRotationSensor,
                                 showLabels = railLabels,
                                 onOptions = {
-                                    if (listOverlaid) vm.closeSidebar()
-                                    optionsOpen = true
+                                    // The sheet needs the map's state, a tap before it would open it later
+                                    if (state != null) {
+                                        if (listOverlaid) vm.closeSidebar()
+                                        optionsOpen = true
+                                    }
                                 },
                                 onAircraftList = if (inHistory || areaDraft != null) null else {
                                     { vm.toggleSidebar() }
@@ -1460,13 +1465,14 @@ fun NativeMapScreenHost(
         }
     }
 
-    if (optionsOpen) {
-        val current = state
+    // Switches flip the stored value, so the sheet waits for the state that shows it
+    val current = state
+    if (optionsOpen && current != null) {
         MapOptionsSheet(
-            toggles = current?.toggles ?: NativeMapViewModel.Toggles(),
-            overlays = current?.overlays.orEmpty(),
-            legendWind = legendWind(current?.wind, current?.overlaySpecs.orEmpty(), inHistory),
-            legendSigmets = legendSigmets(current?.sigmets, current?.overlaySpecs.orEmpty(), inHistory),
+            toggles = current.toggles,
+            overlays = current.overlays,
+            legendWind = legendWind(current.wind, current.overlaySpecs, inHistory),
+            legendSigmets = legendSigmets(current.sigmets, current.overlaySpecs, inHistory),
             shapes = shapes,
             onToggleLabelField = { vm.toggleLabelField(it) },
             onToggleAllTracks = { vm.toggleAllTracks() },

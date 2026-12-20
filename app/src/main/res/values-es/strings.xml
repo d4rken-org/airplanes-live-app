@@ -1058,6 +1058,8 @@
     <string name="feeder_access_free_msg">Vincula tu receptor y esta instalación pasa a Pro.</string>
     <string name="upgrade_title">Estado de la mejora</string>
     <string name="upgrade_required_label">Requiere mejora</string>
+    <string name="settings_switch_state_on">Activado</string>
+    <string name="settings_switch_state_off">Desactivado</string>
     <string name="upgrade_tier_chip_free">GRATIS</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Nivel Pro</string>

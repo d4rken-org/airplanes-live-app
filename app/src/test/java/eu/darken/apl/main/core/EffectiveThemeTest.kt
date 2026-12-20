@@ -43,8 +43,12 @@ class EffectiveThemeTest : BaseTest() {
     }
 
     @Test
-    fun `while Pro isn't known the stored theme is drawn`() {
-        stored.effective(upgrade(isPro = false, isSettled = false)) shouldBe stored
+    fun `an answer that doesn't confirm Pro draws the default theme`() {
+        stored.effective(upgrade(isPro = false, isSettled = false)) shouldBe ThemeState()
+    }
+
+    @Test
+    fun `before the first answer the stored theme is drawn`() {
         stored.effective(null) shouldBe stored
     }
 

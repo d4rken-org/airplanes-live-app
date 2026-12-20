@@ -163,4 +163,22 @@ class SettingsSwitchItemTest : BaseComposeTest() {
         val texts = composeRule.onNode(buttonRole).fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
         texts shouldBe listOf("Problem alerts", "Requires upgrade, PRO", "Notify when a receiver stops feeding")
     }
+
+    @Test
+    fun `a locked row says the state it is in, also when that is on`() {
+        setContent(checked = true, requiresUpgrade = true)
+        composeRule.onNode(buttonRole).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On"))
+    }
+
+    @Test
+    fun `a locked row that is off says off`() {
+        setContent(checked = false, requiresUpgrade = true)
+        composeRule.onNode(buttonRole).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Off"))
+    }
+
+    @Test
+    fun `an unlocked row leaves its state to the switch`() {
+        setContent(checked = true)
+        composeRule.onNode(switchRole).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+    }
 }

@@ -1058,6 +1058,8 @@
     <string name="upgrade_title">Upgrade status</string>
     <string name="upgrade_chip_label" translatable="false">PRO</string>
     <string name="upgrade_required_label">Requires upgrade</string>
+    <string name="settings_switch_state_on">On</string>
+    <string name="settings_switch_state_off">Off</string>
     <string name="upgrade_tier_chip_free">FREE</string>
     <string name="upgrade_tier_chip_pro">PRO</string>
     <string name="upgrade_status_pro">Pro tier</string>

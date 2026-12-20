@@ -9,8 +9,10 @@ import eu.darken.apl.server.api.TierPolicy
 import eu.darken.apl.server.api.Usage
 import eu.darken.apl.upgrade.UpgradeRepo
 import io.kotest.matchers.shouldBe
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -24,8 +26,10 @@ import java.time.Instant
 class FeederUpgradeSourceTest : BaseTest() {
 
     private val accessState = MutableStateFlow<AccessState?>(null)
+    private val loaded = CompletableDeferred(Unit)
     private val accessRepo = mockk<AccessRepo>().apply {
         every { state } returns accessState
+        coEvery { awaitLoaded() } coAnswers { loaded.await() }
     }
 
     private fun create() = FeederUpgradeSource(accessRepo)
@@ -37,6 +41,41 @@ class FeederUpgradeSourceTest : BaseTest() {
         info.isPro shouldBe false
         info.isSettled shouldBe false
         info.source shouldBe null
+    }
+
+    @Test
+    fun `nothing is said before the stored answer is read, so a Pro user doesn't start as free`() = runTest {
+        val reading = CompletableDeferred<Unit>()
+        coEvery { accessRepo.awaitLoaded() } coAnswers { reading.await() }
+        val collected = mutableListOf<UpgradeRepo.Info>()
+        val job = launch { create().state(UpgradeRepo.Type.FOSS).toList(collected) }
+        runCurrent()
+        collected shouldBe emptyList()
+
+        accessState.value = accessStateOf(AccessState.Tier.SUBSCRIBER)
+        reading.complete(Unit)
+        runCurrent()
+        job.cancel()
+
+        collected.single().isSettled shouldBe true
+        collected.single().isPro shouldBe true
+    }
+
+    @Test
+    fun `without a stored answer the first value after reading is unsettled and not Pro`() = runTest {
+        val reading = CompletableDeferred<Unit>()
+        coEvery { accessRepo.awaitLoaded() } coAnswers { reading.await() }
+        val collected = mutableListOf<UpgradeRepo.Info>()
+        val job = launch { create().state(UpgradeRepo.Type.FOSS).toList(collected) }
+        runCurrent()
+        collected shouldBe emptyList()
+
+        reading.complete(Unit)
+        runCurrent()
+        job.cancel()
+
+        collected.single().isSettled shouldBe false
+        collected.single().isPro shouldBe false
     }
 
     @Test

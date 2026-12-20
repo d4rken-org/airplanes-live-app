@@ -19,9 +19,9 @@ enum class NativeMapStyle(
 
     val requiresPro: Boolean get() = this != AUTO
 
-    /** The style to draw: [AUTO] in place of a Pro style once Pro is known to be absent. */
+    /** The style to draw: [AUTO] in place of a Pro style unless Pro is confirmed. */
     fun effective(upgrade: UpgradeRepo.Info): NativeMapStyle =
-        if (requiresPro && upgrade.isSettled && !upgrade.isPro) AUTO else this
+        if (requiresPro && !(upgrade.isSettled && upgrade.isPro)) AUTO else this
 
     fun styleUrl(darkTheme: Boolean): String {
         val name = when (this) {
