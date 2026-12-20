@@ -147,13 +147,6 @@
     <string name="settings_acknowledgements_label">Благодарности</string>
     <string name="acks_airplanes_live_desc">Спасибо за то, что сделали всё это возможным.</string>
     <string name="acks_planespotters_desc">Спасибо за предоставление изображений воздушных судов.</string>
-    <string name="acks_route_data_desc">Спасибо за предоставление данных о маршрутах полётов.</string>
-    <string name="acks_adsbdb_desc">Спасибо за предоставление данных о маршрутах полётов и авиакомпаниях.</string>
-    <string name="acks_vrs_label">Справочные данные VRS</string>
-    <string name="acks_vrs_routes_desc">Маршруты рейсов для поиска по маршруту из справочных данных Virtual Radar Server (CC0).</string>
-    <string name="acks_ourairports_desc">Коды, названия и координаты аэропортов для поиска аэропортов и маршрутов (общественное достояние).</string>
-    <string name="acks_geonames_desc">Часовые пояса для времени рейсов в аэропортах (CC BY 4.0).</string>
-    <string name="acks_openflights_desc">Содержит коды и названия авиакомпаний из OpenFlights, доступные по лицензии Open Database License (ODbL).</string>
 
     <string name="onboarding_welcome_subtitle">Официальное приложение для Android</string>
     <string name="onboarding_welcome_body1">airplanes.live — сервис отслеживания полётов, который ведут энтузиасты авиации. Мы ставим антенны по всему миру и делимся тем, что принимаем, без фильтров.</string>

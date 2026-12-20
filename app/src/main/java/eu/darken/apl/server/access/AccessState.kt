@@ -129,6 +129,9 @@ data class AccessState(
     val offersOverlays: Boolean
         get() = OPERATION_OVERLAYS in aircraftOperations
 
+    val offersDataSources: Boolean
+        get() = OPERATION_DATA_SOURCES in aircraftOperations
+
     val maxLocationWatchRadiusKm: Int?
         get() = limits.maxLocationWatchRadiusKm
 
@@ -150,6 +153,7 @@ data class AccessState(
         const val OPERATION_PREDICTED_PATH = "predicted_path"
         const val OPERATION_FEEDER_MONITOR = "feeder_monitor"
         const val OPERATION_OVERLAYS = "overlays"
+        const val OPERATION_DATA_SOURCES = "data_sources"
 
         const val LABEL_FIELD_FLAG = "flag"
         const val LABEL_FIELD_REGISTRATION = "registration"

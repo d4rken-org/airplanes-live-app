@@ -147,13 +147,6 @@
     <string name="settings_acknowledgements_label">Danksagungen</string>
     <string name="acks_airplanes_live_desc">Danke, dass all das möglich gemacht wurde.</string>
     <string name="acks_planespotters_desc">Danke für die Bereitstellung der Flugzeugbilder.</string>
-    <string name="acks_route_data_desc">Danke für die Bereitstellung der Flugroutendaten.</string>
-    <string name="acks_adsbdb_desc">Danke für die Bereitstellung der Flugrouten- und Airline-Daten.</string>
-    <string name="acks_vrs_label">VRS-Stammdaten</string>
-    <string name="acks_vrs_routes_desc">Flugrouten für die Suche nach Route, aus den Stammdaten von Virtual Radar Server (CC0).</string>
-    <string name="acks_ourairports_desc">Flughafencodes, -namen und -standorte für die Flughafen- und Routensuche (gemeinfrei).</string>
-    <string name="acks_geonames_desc">Zeitzonen für die Flugzeiten an Flughäfen (CC BY 4.0).</string>
-    <string name="acks_openflights_desc">Enthält Airline-Codes und -Namen von OpenFlights, bereitgestellt unter der Open Database License (ODbL).</string>
 
     <string name="onboarding_welcome_subtitle">Die offizielle Android-App</string>
     <string name="onboarding_welcome_body1">airplanes.live ist ein Flugtracker, betrieben von Luftfahrtbegeisterten. Wir stellen auf der ganzen Welt Antennen auf und teilen ungefiltert, was wir empfangen.</string>
