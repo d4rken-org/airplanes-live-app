@@ -1,20 +1,31 @@
 package eu.darken.apl.main.ui.settings.acks
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.ArrowBack
 import androidx.compose.material.icons.automirrored.twotone.Article
 import androidx.compose.material.icons.twotone.Public
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import eu.darken.apl.R
 import eu.darken.apl.common.compose.aplContentWindowInsets
 import eu.darken.apl.common.error.ErrorEventHandler
@@ -29,7 +40,14 @@ fun AcknowledgementsScreenHost(
     NavigationEventHandler(vm)
     ErrorEventHandler(vm)
 
+    val dataSources by vm.dataSources.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { vm.refreshWhileVisible() }
+    }
+
     AcknowledgementsScreen(
+        dataSources = dataSources,
         onBack = { vm.navUp() },
         onOpenUrl = { vm.openUrl(it) },
     )
@@ -37,9 +55,16 @@ fun AcknowledgementsScreenHost(
 
 @Composable
 fun AcknowledgementsScreen(
+    dataSources: DataSourcesState,
     onBack: () -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
+    // The server's own entry replaces this row; hidden while loading so it doesn't flash
+    val showAirplanesLive = when (dataSources) {
+        DataSourcesState.Loading -> false
+        DataSourcesState.Unavailable -> true
+        is DataSourcesState.Listed -> dataSources.sources.none { it.id == AIRPLANES_LIVE_ID }
+    }
     Scaffold(
         contentWindowInsets = aplContentWindowInsets(),
         topBar = {
@@ -57,15 +82,40 @@ fun AcknowledgementsScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = padding,
         ) {
-            item {
-                SettingsPreferenceItem(
-                    title = "airplanes.live",
-                    summary = stringResource(R.string.acks_airplanes_live_desc),
-                    icon = Icons.TwoTone.Public,
-                    onClick = { onOpenUrl("https://airplanes.live/") },
-                )
+            item(key = "header:data_sources") {
+                SettingsCategoryHeader(title = stringResource(R.string.acks_data_sources_label))
             }
-            item {
+            when (dataSources) {
+                DataSourcesState.Loading -> {}
+                DataSourcesState.Unavailable -> item(key = "data_sources:unavailable") {
+                    Text(
+                        text = stringResource(R.string.acks_data_sources_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+
+                is DataSourcesState.Listed -> items(
+                    items = dataSources.sources,
+                    key = { "source:${it.id}" },
+                ) { source ->
+                    DataSourceItem(source = source, onOpenUrl = onOpenUrl)
+                }
+            }
+            if (showAirplanesLive) {
+                item(key = "ack:airplanes.live") {
+                    SettingsPreferenceItem(
+                        title = "airplanes.live",
+                        summary = stringResource(R.string.acks_airplanes_live_desc),
+                        icon = Icons.TwoTone.Public,
+                        onClick = { onOpenUrl("https://airplanes.live/") },
+                    )
+                }
+            }
+            item(key = "ack:planespotters.net") {
                 SettingsPreferenceItem(
                     title = "planespotters.net",
                     summary = stringResource(R.string.acks_planespotters_desc),
@@ -73,56 +123,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://www.planespotters.net/") },
                 )
             }
-            item {
-                SettingsPreferenceItem(
-                    title = "adsbdb.com",
-                    summary = stringResource(R.string.acks_adsbdb_desc),
-                    icon = Icons.TwoTone.Public,
-                    onClick = { onOpenUrl("https://www.adsbdb.com/") },
-                )
-            }
-            item {
-                SettingsPreferenceItem(
-                    title = "hexdb.io",
-                    summary = stringResource(R.string.acks_route_data_desc),
-                    icon = Icons.TwoTone.Public,
-                    onClick = { onOpenUrl("https://hexdb.io/") },
-                )
-            }
-            item {
-                SettingsPreferenceItem(
-                    title = "OpenFlights",
-                    summary = stringResource(R.string.acks_openflights_desc),
-                    icon = Icons.TwoTone.Public,
-                    onClick = { onOpenUrl("https://openflights.org/data.php") },
-                )
-            }
-            item {
-                SettingsPreferenceItem(
-                    title = stringResource(R.string.acks_vrs_label),
-                    summary = stringResource(R.string.acks_vrs_routes_desc),
-                    icon = Icons.TwoTone.Public,
-                    onClick = { onOpenUrl("https://github.com/vradarserver/standing-data") },
-                )
-            }
-            item {
-                SettingsPreferenceItem(
-                    title = "OurAirports",
-                    summary = stringResource(R.string.acks_ourairports_desc),
-                    icon = Icons.TwoTone.Public,
-                    onClick = { onOpenUrl("https://ourairports.com/data/") },
-                )
-            }
-            item {
-                SettingsPreferenceItem(
-                    title = "GeoNames",
-                    summary = stringResource(R.string.acks_geonames_desc),
-                    icon = Icons.TwoTone.Public,
-                    onClick = { onOpenUrl("https://www.geonames.org/") },
-                )
-            }
-
-            item {
+            item(key = "ack:openfreemap") {
                 SettingsPreferenceItem(
                     title = "OpenFreeMap",
                     summary = stringResource(R.string.acks_map_tiles_desc),
@@ -131,9 +132,9 @@ fun AcknowledgementsScreen(
                 )
             }
 
-            item { SettingsCategoryHeader(title = stringResource(R.string.settings_licenses_label)) }
+            item(key = "header:licenses") { SettingsCategoryHeader(title = stringResource(R.string.settings_licenses_label)) }
 
-            item {
+            item(key = "license:maplibre-native") {
                 SettingsPreferenceItem(
                     title = "MapLibre Native",
                     summary = stringResource(R.string.acks_maplibre_desc),
@@ -141,7 +142,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/maplibre/maplibre-native") },
                 )
             }
-            item {
+            item(key = "license:tar1090") {
                 SettingsPreferenceItem(
                     title = "tar1090",
                     summary = stringResource(R.string.acks_tar1090_desc),
@@ -149,7 +150,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/wiedehopf/tar1090") },
                 )
             }
-            item {
+            item(key = "license:mictronics") {
                 SettingsPreferenceItem(
                     title = stringResource(R.string.acks_mictronics_label),
                     summary = stringResource(R.string.acks_mictronics_desc),
@@ -157,7 +158,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/Mictronics/readsb-protobuf") },
                 )
             }
-            item {
+            item(key = "license:tinysdf") {
                 SettingsPreferenceItem(
                     title = "TinySDF",
                     summary = stringResource(R.string.acks_tinysdf_desc),
@@ -165,7 +166,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/mapbox/tiny-sdf") },
                 )
             }
-            item {
+            item(key = "license:material-design-icons") {
                 SettingsPreferenceItem(
                     title = "Material Design Icons",
                     summary = "materialdesignicons.com (SIL Open Font License 1.1 / Attribution 4.0 International)",
@@ -173,7 +174,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/Templarian/MaterialDesign") },
                 )
             }
-            item {
+            item(key = "license:lottie") {
                 SettingsPreferenceItem(
                     title = "Lottie",
                     summary = stringResource(R.string.acks_lottie_desc),
@@ -181,7 +182,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/airbnb/lottie-android") },
                 )
             }
-            item {
+            item(key = "license:kotlin") {
                 SettingsPreferenceItem(
                     title = "Kotlin",
                     summary = stringResource(R.string.acks_kotlin_desc),
@@ -189,7 +190,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/JetBrains/kotlin") },
                 )
             }
-            item {
+            item(key = "license:dagger") {
                 SettingsPreferenceItem(
                     title = "Dagger",
                     summary = stringResource(R.string.acks_dagger_desc),
@@ -197,7 +198,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://github.com/google/dagger") },
                 )
             }
-            item {
+            item(key = "license:android") {
                 SettingsPreferenceItem(
                     title = "Android",
                     summary = "Android Open Source Project (APACHE 2.0)",
@@ -205,7 +206,7 @@ fun AcknowledgementsScreen(
                     onClick = { onOpenUrl("https://source.android.com/source/licenses.html") },
                 )
             }
-            item {
+            item(key = "license:android-robot") {
                 SettingsPreferenceItem(
                     title = "Android",
                     summary = stringResource(R.string.acks_android_robot_desc),
@@ -216,3 +217,5 @@ fun AcknowledgementsScreen(
         }
     }
 }
+
+internal const val AIRPLANES_LIVE_ID = "airplanes-live"

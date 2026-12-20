@@ -201,13 +201,6 @@
     <string name="settings_acknowledgements_label">Remerciements</string>
     <string name="acks_airplanes_live_desc">Merci de rendre tout cela possible.</string>
     <string name="acks_planespotters_desc">Merci de fournir les images d\'aéronefs.</string>
-    <string name="acks_route_data_desc">Merci de fournir les données des routes de vol.</string>
-    <string name="acks_adsbdb_desc">Merci de fournir les données des routes de vol et des compagnies aériennes.</string>
-    <string name="acks_vrs_label">Données de référence VRS</string>
-    <string name="acks_vrs_routes_desc">Itinéraires de vol pour la recherche par itinéraire, issus des données de référence de Virtual Radar Server (CC0).</string>
-    <string name="acks_ourairports_desc">Codes, noms et emplacements des aéroports pour la recherche d’aéroports et d’itinéraires (domaine public).</string>
-    <string name="acks_geonames_desc">Fuseaux horaires pour les horaires de vol des aéroports (CC BY 4.0).</string>
-    <string name="acks_openflights_desc">Contient des codes et noms de compagnies aériennes d’OpenFlights, mis à disposition sous la licence Open Database License (ODbL).</string>
     <string name="acks_map_tiles_desc">Tuiles et styles de carte, basés sur les données d’OpenMapTiles et d’OpenStreetMap (© OpenStreetMap contributors).</string>
     <string name="acks_maplibre_desc">Cartes vectorielles interactives pour Android. (BSD 2-Clause)</string>
     <string name="acks_tar1090_desc">Silhouettes d’aéronefs et plages d’adresses ICAO par pays. (GPL 2.0 ou ultérieure)</string>
