@@ -67,7 +67,7 @@ fun NavigationDisplay(
         NavDisplay(
             entries = entries,
             modifier = modifier,
-            sceneStrategy = sceneStrategy,
+            sceneStrategy = remember(sceneStrategy) { BackAboveOverlayStrategy(sceneStrategy) },
             onBack = onBack,
         )
     }

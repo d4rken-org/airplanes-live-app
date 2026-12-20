@@ -1,6 +1,8 @@
 package eu.darken.apl.main.ui.navigation
 
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.OnBackPressedDispatcher
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,8 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavEntry
@@ -65,8 +69,13 @@ class NavigationDisplayTest : BaseComposeTest() {
     private val setup = MainTabSetup(MapRequests(), SearchRequests())
     private val controller = NavigationController()
     private lateinit var state: NavigationState
+    private lateinit var activity: ComponentActivity
     private lateinit var backDispatcher: OnBackPressedDispatcher
     private val barCompositions = AtomicInteger()
+
+    /** The probe that handles back itself, as a screen with an open panel does. */
+    private var backConsumer by mutableStateOf<NavKey?>(null)
+    private val consumedBacks = AtomicInteger()
 
     class Probe : ViewModel() {
         val id = ids.incrementAndGet()
@@ -79,7 +88,7 @@ class NavigationDisplayTest : BaseComposeTest() {
     @Composable
     private fun Display() {
         // As MainActivity does
-        val activity = LocalContext.current as ComponentActivity
+        activity = LocalContext.current as ComponentActivity
         backDispatcher = activity.onBackPressedDispatcher
         CompositionLocalProvider(
             LocalNavigationEventDispatcherOwner provides activity,
@@ -130,6 +139,7 @@ class NavigationDisplayTest : BaseComposeTest() {
         var count by rememberSaveable { mutableIntStateOf(0) }
         var hideBar by rememberSaveable { mutableStateOf(false) }
         HideBottomNavBar(hidden = hideBar)
+        BackHandler(enabled = backConsumer == key) { consumedBacks.incrementAndGet() }
         Column {
             Text(
                 "${key::class.simpleName} vm=${vm.id} covered=${LocalCoveredBySheet.current} hide=$hideBar count=$count",
@@ -290,6 +300,101 @@ class NavigationDisplayTest : BaseComposeTest() {
         dismissSheet()
 
         shown() shouldBe details
+    }
+
+    /** Starts a back swipe, the probes composed while it is in progress. */
+    private fun shownDuringBackSwipe(): List<String> {
+        composeRule.runOnIdle { backDispatcher.dispatchOnBackStarted(BackEventCompat(0f, 1000f, 0f, BackEventCompat.EDGE_LEFT)) }
+        composeRule.runOnIdle { backDispatcher.dispatchOnBackProgressed(BackEventCompat(300f, 1000f, 0.5f, BackEventCompat.EDGE_LEFT)) }
+        composeRule.waitForIdle()
+        return shownAll()
+    }
+
+    @Test
+    fun `a back swipe from a screen over a tab's screen shows that screen beneath`() {
+        setDisplay()
+        navigate { enterTabs() }
+        navigate { goTo(DestinationSettingsIndex) }
+
+        shownDuringBackSwipe().any { it.startsWith("DestinationMap") } shouldBe true
+
+        composeRule.runOnIdle { backDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        shown().startsWith("DestinationMap") shouldBe true
+    }
+
+    @Test
+    fun `a back swipe from a screen over a sheet doesn't show the sheet early, and goes back to it`() {
+        setDisplay()
+        navigate { enterTabs() }
+        navigate { selectTab(MainTab.SEARCH) }
+        navigate { goTo(DestinationSearchAction(hex = "3c6589")) }
+        navigate { goTo(DestinationSettingsIndex) }
+
+        shownDuringBackSwipe().none { it.startsWith("DestinationSearchAction") } shouldBe true
+
+        composeRule.runOnIdle { backDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        shown().startsWith("DestinationSearchAction") shouldBe true
+        state.stack(MainTab.SEARCH).toList() shouldBe listOf(DestinationSearch(), DestinationSearchAction(hex = "3c6589"))
+    }
+
+    private fun back() {
+        composeRule.runOnIdle { backDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `a screen over a sheet handles back itself first, also after the app was in the background`() {
+        setDisplay()
+        navigate { enterTabs() }
+        navigate { selectTab(MainTab.SEARCH) }
+        navigate { goTo(DestinationSearchAction(hex = "3c6589")) }
+        navigate { goTo(DestinationSettingsIndex) }
+        composeRule.runOnIdle { backConsumer = DestinationSettingsIndex }
+
+        back()
+        consumedBacks.get() shouldBe 1
+        shown().startsWith("DestinationSettingsIndex") shouldBe true
+
+        // Back handlers register again when the app comes back
+        composeRule.runOnIdle {
+            val lifecycle = activity.lifecycle as LifecycleRegistry
+            lifecycle.currentState = Lifecycle.State.CREATED
+            lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        back()
+        consumedBacks.get() shouldBe 2
+        shown().startsWith("DestinationSettingsIndex") shouldBe true
+
+        composeRule.runOnIdle { backConsumer = null }
+        back()
+        shown().startsWith("DestinationSearchAction") shouldBe true
+    }
+
+    @Test
+    fun `a tab's screen over another tab's sheet goes back without showing it early, and switches tabs as usual`() {
+        setDisplay()
+        navigate { enterTabs() }
+        navigate { selectTab(MainTab.SEARCH) }
+        navigate { goTo(DestinationSearchAction(hex = "3c6589")) }
+        navigate { goTo(DestinationMap(mapOptions = MapOptions.focus("3C6589"))) }
+
+        shownDuringBackSwipe().none { it.startsWith("DestinationSearchAction") } shouldBe true
+        composeRule.runOnIdle { backDispatcher.dispatchOnBackCancelled() }
+        composeRule.waitForIdle()
+        shown().startsWith("DestinationMap") shouldBe true
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle { controller.selectTab(MainTab.WATCH) }
+        repeat(10) {
+            if (shownAll().none { it.startsWith("DestinationWatchList") }) composeRule.mainClock.advanceTimeByFrame()
+        }
+        // The tab fades in while the other fades out, above the one shared bar
+        shownAll().any { it.startsWith("DestinationWatchList") } shouldBe true
+        shownAll().any { it.startsWith("DestinationMap") } shouldBe true
+        composeRule.onAllNodesWithTag(BAR).assertCountEquals(1)
+        composeRule.mainClock.autoAdvance = true
     }
 
     @Test
