@@ -1,5 +1,6 @@
 package eu.darken.apl.legs.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.twotone.KeyboardArrowRight
+import androidx.compose.material.icons.twotone.FlightLand
+import androidx.compose.material.icons.twotone.FlightTakeoff
 import androidx.compose.material.icons.twotone.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -22,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.darken.apl.R
+import eu.darken.apl.common.flagEmoji
 import eu.darken.apl.common.settings.UpgradeChip
 import eu.darken.apl.common.time.durationTextCompact
 import eu.darken.apl.map.core.MapOptions
@@ -195,6 +200,13 @@ private fun LockedRow(count: Int, onClick: () -> Unit) {
 /**
  * One flight in two lines; [showDay] puts its day before the second line. A list under departure date headers leaves
  * it out and marks each time on a later date, e.g. `Seen 00:05 +1 – 01:30 +1` under the day before.
+ *
+ * [fullNames] gives take-off and landing a line each, with the airport's name:
+ * ```
+ * DLH400
+ * 🛫 🇩🇪 Frankfurt am Main Airport (FRA)
+ * 🛬 near 🇺🇸 John F Kennedy International Airport (JFK)
+ * ```
  */
 @Composable
 internal fun FlightRow(
@@ -202,6 +214,7 @@ internal fun FlightRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     showDay: Boolean = true,
+    fullNames: Boolean = false,
 ) {
     val formats = rememberHistoryFormats()
     Column(
@@ -218,14 +231,28 @@ internal fun FlightRow(
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
-            routeText(row.route)?.let {
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (!fullNames) {
+                routeText(row.route)?.let {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (fullNames) {
+            when (val route = row.route) {
+                is FlightRowRoute.Ended -> {
+                    AirportLine(Icons.TwoTone.FlightTakeoff, R.string.aircraft_flights_departure_label, route.from)
+                    AirportLine(Icons.TwoTone.FlightLand, R.string.aircraft_flights_arrival_label, route.to)
+                }
+
+                is FlightRowRoute.Ongoing -> route.from?.let {
+                    AirportLine(Icons.TwoTone.FlightTakeoff, R.string.aircraft_flights_departure_label, FlightRowAirport.Code(it))
+                }
             }
         }
         Text(
@@ -237,16 +264,47 @@ internal fun FlightRow(
 }
 
 @Composable
-private fun routeText(route: FlightRowRoute): String? = when (route) {
-    is FlightRowRoute.Ended -> stringResource(R.string.aircraft_flights_route_x_y, airportText(route.from), airportText(route.to))
-    is FlightRowRoute.Ongoing -> route.from?.let { stringResource(R.string.aircraft_flights_from_x, it) }
+private fun AirportLine(icon: ImageVector, @StringRes label: Int, airport: FlightRowAirport) {
+    // A long name wraps instead of ending in an ellipsis, which would cut the code after it. The icon stays at its first line
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(
+            icon,
+            contentDescription = stringResource(label),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = airportText(airport, fullName = true),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
 }
 
 @Composable
-private fun airportText(airport: FlightRowAirport): String = when (airport) {
-    is FlightRowAirport.Code -> airport.code
-    is FlightRowAirport.Near -> stringResource(R.string.aircraft_flights_near_x, airport.code)
-    FlightRowAirport.Unknown -> stringResource(R.string.aircraft_flights_unknown_airport)
+private fun routeText(route: FlightRowRoute): String? = when (route) {
+    is FlightRowRoute.Ended -> stringResource(R.string.aircraft_flights_route_x_y, airportText(route.from), airportText(route.to))
+    is FlightRowRoute.Ongoing -> route.from?.let { stringResource(R.string.aircraft_flights_from_x, placeText(it, fullName = false)) }
+}
+
+@Composable
+private fun airportText(airport: FlightRowAirport, fullName: Boolean = false): String = when (airport) {
+    is FlightRowAirport.Code -> placeText(airport.place, fullName)
+    is FlightRowAirport.Near -> stringResource(R.string.aircraft_flights_near_x, placeText(airport.place, fullName))
+    FlightRowAirport.Unknown -> stringResource(
+        if (fullName) R.string.aircraft_flights_unknown_airport_full else R.string.aircraft_flights_unknown_airport,
+    )
+}
+
+/** `🇩🇪 FRA`, or with [fullName] `🇩🇪 Frankfurt am Main Airport (FRA)`. */
+@Composable
+private fun placeText(place: FlightRowPlace, fullName: Boolean): String {
+    val text = place.name?.takeIf { fullName }
+        ?.let { stringResource(R.string.aircraft_flights_airport_name_x_y, it, place.code) }
+        ?: place.code
+    return flagEmoji(place.country)?.let { "$it $text" } ?: text
 }
 
 @Composable

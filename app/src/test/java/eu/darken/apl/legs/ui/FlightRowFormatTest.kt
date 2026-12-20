@@ -23,19 +23,27 @@ class FlightRowFormatTest : BaseTest() {
 
     private fun utc(text: String): Long = Instant.parse(text).toEpochMilli()
 
-    private fun airport(iata: String?, icao: String? = null, ident: String = "XXXX") = LegAirport(
+    private fun airport(
+        iata: String?,
+        icao: String? = null,
+        ident: String = "XXXX",
+        name: String = "Airport $ident",
+        country: String? = null,
+    ) = LegAirport(
         id = "oa:$ident",
-        name = "Airport $ident",
+        name = name,
         iata = iata,
         icao = icao,
         ident = ident,
         municipality = null,
-        country = null,
+        country = country,
         isHeliport = false,
     )
 
-    private val lhr = airport("LHR", "EGLL", "EGLL")
-    private val fra = airport("FRA", "EDDF", "EDDF")
+    private val lhr = airport("LHR", "EGLL", "EGLL", name = "London Heathrow Airport", country = "GB")
+    private val fra = airport("FRA", "EDDF", "EDDF", name = "Frankfurt am Main Airport", country = "DE")
+    private val lhrPlace = FlightRowPlace("LHR", "London Heathrow Airport", "GB")
+    private val fraPlace = FlightRowPlace("FRA", "Frankfurt am Main Airport", "DE")
 
     private fun end(evidence: LegEvidence, at: Long, airport: LegAirport? = null) = LegEnd(evidence, at, airport)
 
@@ -72,7 +80,7 @@ class FlightRowFormatTest : BaseTest() {
         ).toFlightRow(berlin, today)
 
         row.callsign shouldBe "DLH4AB"
-        row.route shouldBe FlightRowRoute.Ended(FlightRowAirport.Code("LHR"), FlightRowAirport.Code("FRA"))
+        row.route shouldBe FlightRowRoute.Ended(FlightRowAirport.Code(lhrPlace), FlightRowAirport.Code(fraPlace))
         row.times shouldBe FlightRowTimes.Span(
             kind = FlightRowSpanKind.OBSERVED,
             start = LocalTime.of(11, 5),
@@ -94,10 +102,24 @@ class FlightRowFormatTest : BaseTest() {
 
         leg(first, last, departure = end(LegEvidence.OBSERVED, first, noIata), arrival = end(LegEvidence.OBSERVED, last, identOnly))
             .toFlightRow(berlin, today).route shouldBe
-            FlightRowRoute.Ended(FlightRowAirport.Code("EDDM"), FlightRowAirport.Code("DE-0042"))
+            FlightRowRoute.Ended(
+                FlightRowAirport.Code(FlightRowPlace("EDDM", "Airport EDDM", null)),
+                FlightRowAirport.Code(FlightRowPlace("DE-0042", "Airport DE-0042", null)),
+            )
         leg(first, last, departure = end(LegEvidence.OBSERVED, first, blankIata))
             .toFlightRow(berlin, today).route shouldBe
-            FlightRowRoute.Ended(FlightRowAirport.Code("EDDH"), FlightRowAirport.Code("FRA"))
+            FlightRowRoute.Ended(FlightRowAirport.Code(FlightRowPlace("EDDH", "Airport EDDH", null)), FlightRowAirport.Code(fraPlace))
+    }
+
+    @Test
+    fun `a blank name or country is none`() {
+        val blank = airport("HAM", "EDDH", "EDDH", name = " ", country = " ")
+        val first = at(today, 8, 0)
+        val last = at(today, 9, 0)
+
+        leg(first, last, departure = end(LegEvidence.OBSERVED, first, blank), arrival = end(LegEvidence.OBSERVED, last, fra))
+            .toFlightRow(berlin, today).route shouldBe
+            FlightRowRoute.Ended(FlightRowAirport.Code(FlightRowPlace("HAM", null, null)), FlightRowAirport.Code(fraPlace))
     }
 
     @Test
@@ -110,7 +132,7 @@ class FlightRowFormatTest : BaseTest() {
             departure = end(LegEvidence.INFERRED, first, lhr),
             arrival = end(LegEvidence.UNOBSERVED, last, fra),
         ).toFlightRow(berlin, today)
-        row.route shouldBe FlightRowRoute.Ended(FlightRowAirport.Near("LHR"), FlightRowAirport.Near("FRA"))
+        row.route shouldBe FlightRowRoute.Ended(FlightRowAirport.Near(lhrPlace), FlightRowAirport.Near(fraPlace))
 
         leg(first, last, departure = end(LegEvidence.OBSERVED, first, null), arrival = end(LegEvidence.INFERRED, last, null))
             .toFlightRow(berlin, today).route shouldBe
@@ -118,7 +140,7 @@ class FlightRowFormatTest : BaseTest() {
 
         // An ended flight without arrival
         leg(first, last, arrival = null).toFlightRow(berlin, today).route shouldBe
-            FlightRowRoute.Ended(FlightRowAirport.Code("LHR"), FlightRowAirport.Unknown)
+            FlightRowRoute.Ended(FlightRowAirport.Code(lhrPlace), FlightRowAirport.Unknown)
     }
 
     @Test
@@ -234,7 +256,7 @@ class FlightRowFormatTest : BaseTest() {
         val takeOff = at(today, 16, 40)
         val seen = leg(first, at(today, 18, 0), departure = end(LegEvidence.OBSERVED, takeOff, fra), ongoing = true)
             .toFlightRow(berlin, today)
-        seen.route shouldBe FlightRowRoute.Ongoing(from = "FRA")
+        seen.route shouldBe FlightRowRoute.Ongoing(from = fraPlace)
         seen.times shouldBe FlightRowTimes.InFlightSince(LocalTime.of(16, 40))
 
         val inferred = leg(first, at(today, 18, 0), departure = end(LegEvidence.INFERRED, takeOff, fra), ongoing = true)

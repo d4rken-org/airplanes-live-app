@@ -45,14 +45,14 @@ class RecentFlightsSectionTest : BaseComposeTest() {
     private fun at(date: LocalDate, hour: Int, minute: Int): Long =
         date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
-    private fun airport(code: String) = LegAirport(
+    private fun airport(code: String, name: String = code, country: String? = null) = LegAirport(
         id = "oa:$code",
-        name = code,
+        name = name,
         iata = code,
         icao = null,
         ident = code,
         municipality = null,
-        country = null,
+        country = country,
         isHeliport = false,
     )
 
@@ -211,6 +211,20 @@ class RecentFlightsSectionTest : BaseComposeTest() {
         text("near MUC → ?").assertExists()
         text("Yesterday, seen ", substring = true).assertExists()
         text("2 h 56 min", substring = true).assertExists()
+    }
+
+    @Test
+    fun `airports read their code after their country's flag`() {
+        val withFlags = flown.copy(
+            departure = flown.departure.copy(airport = airport("LHR", "London Heathrow Airport", "GB")),
+            arrival = flown.arrival!!.copy(airport = airport("FRA", "Frankfurt am Main Airport", "DE")),
+        )
+        val ongoingFrom = ongoing.copy(departure = ongoing.departure.copy(airport = airport("FRA", country = "DE")))
+        setSection(RecentFlightsUiState.Flights(HEX, listOf(ongoingFrom, withFlags), revision = "r1", hasMore = false))
+
+        text("\uD83C\uDDEC\uD83C\uDDE7 LHR → \uD83C\uDDE9\uD83C\uDDEA FRA").assertExists()
+        text("from \uD83C\uDDE9\uD83C\uDDEA FRA").assertExists()
+        composeRule.onAllNodes(hasText("Heathrow", substring = true), useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

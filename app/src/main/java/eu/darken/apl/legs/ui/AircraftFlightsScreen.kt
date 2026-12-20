@@ -189,6 +189,7 @@ private fun FlightDays(
                     row = row,
                     onClick = { onFlight(MapOptions.ReplayLeg.of(flights.hex, flights.revision, row.leg)) },
                     showDay = false,
+                    fullNames = true,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
