@@ -49,48 +49,46 @@ fun DataSourceItem(
     Column(modifier = modifier.fillMaxWidth()) {
         // The icon centers on the title's first line, also when the title wraps
         val firstLineCenter = remember { IntArray(1) }
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(rowClick)
                 .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = if (hasFooter) 0.dp else 16.dp),
         ) {
-            Icon(
-                imageVector = Icons.TwoTone.Public,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(end = 16.dp)
-                    .size(24.dp)
-                    .alignBy { it.measuredHeight / 2 },
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .alignBy { firstLineCenter[0] },
-            ) {
+            Row {
+                Icon(
+                    imageVector = Icons.TwoTone.Public,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(end = 16.dp)
+                        .size(24.dp)
+                        .alignBy { it.measuredHeight / 2 },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
                     text = source.name,
                     style = MaterialTheme.typography.bodyLarge.copy(hyphens = Hyphens.Auto),
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .alignBy { firstLineCenter[0] },
                     onTextLayout = {
                         firstLineCenter[0] = ((it.getLineTop(0) + it.getLineBottom(0)) / 2).roundToInt()
                     },
                 )
-                Text(
-                    text = source.supplies,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
             }
+            Text(
+                text = source.supplies,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
         if (hasFooter) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // Icon start padding, icon and its end padding: aligned with the title
-                    .padding(start = 56.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+                    .padding(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 if (licence != null) {
                     val linkStyles = TextLinkStyles(
