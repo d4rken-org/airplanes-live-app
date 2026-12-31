@@ -120,6 +120,7 @@ import eu.darken.apl.watch.core.WatchSortMode
 import eu.darken.apl.watch.core.history.LastSighting
 import eu.darken.apl.watch.core.history.WatchActivityTimeline
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -714,20 +715,22 @@ private fun SingleWatchItem(
                     secondaryColor = secondaryColor,
                 )
 
-                WatchTypeRow(
-                    type = status.type,
-                    details = when (status) {
-                        // Without a registration the title already is the hex
-                        is AircraftWatch.Status -> listOfNotNull(
-                            "#${status.hex.uppercase()}".takeIf { item.registration != null },
-                            aircraft?.callsign?.takeIf { it.isNotBlank() },
-                        )
+                status.type?.let { type ->
+                    WatchTypeRow(
+                        type = type,
+                        details = when (status) {
+                            // Without a registration the title already is the hex
+                            is AircraftWatch.Status -> listOfNotNull(
+                                "#${status.hex.uppercase()}".takeIf { item.registration != null },
+                                aircraft?.callsign?.takeIf { it.isNotBlank() },
+                            )
 
-                        else -> listOfNotNull(aircraft?.registration, aircraft?.hex?.let { "#${it.uppercase()}" })
-                    },
-                    isSelected = isSelected,
-                    secondaryColor = secondaryColor,
-                )
+                            else -> listOfNotNull(aircraft?.registration, aircraft?.hex?.let { "#${it.uppercase()}" })
+                        },
+                        isSelected = isSelected,
+                        secondaryColor = secondaryColor,
+                    )
+                }
 
                 if (status.note.isNotBlank()) WatchNote(status.note)
 
@@ -797,10 +800,11 @@ private fun MultiWatchItem(
         val identity: @Composable () -> Unit = {
             WatchHeader(
                 // The squawk title names its type, the location title is the user's own label
-                leadingIcon = status.type.icon.takeIf { status is SquawkWatch.Status },
+                leadingIcon = status.type?.icon?.takeIf { status is SquawkWatch.Status },
                 title = when (status) {
                     is SquawkWatch.Status -> stringResource(R.string.watch_list_item_squawk_title, status.squawk.uppercase())
                     is LocationWatch.Status -> status.label
+                    is FilterWatch.Status -> status.watch.title
                     else -> "?"
                 },
                 item = item,
@@ -811,7 +815,7 @@ private fun MultiWatchItem(
 
             if (status is LocationWatch.Status) {
                 WatchTypeRow(
-                    type = status.type,
+                    type = WatchListViewModel.WatchType.LOCATION,
                     details = listOfNotNull(
                         stringResource(R.string.watch_list_item_location_radius_x, radiusText(status.radiusInMeters)),
                         altitudeBandText(status.watch.minAltitudeFt, status.watch.maxAltitudeFt),
@@ -821,7 +825,9 @@ private fun MultiWatchItem(
                 )
             }
 
-            if (status.note.isNotBlank()) WatchNote(status.note)
+            // A filter watch without a name is titled by its note
+            val noteIsTitle = status is FilterWatch.Status && status.watch.name.isNullOrBlank()
+            if (status.note.isNotBlank() && !noteIsTitle) WatchNote(status.note)
 
             if (status is LocationWatch.Status && noneAtLastCheck) NoneAtLastCheckRow(secondaryColor)
         }

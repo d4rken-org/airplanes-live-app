@@ -10,8 +10,6 @@ import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.HourAircraftState
 import eu.darken.apl.watch.core.history.HourCoverage
@@ -47,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.locationWatch
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -384,15 +383,12 @@ class WatchDetailsViewModelHourAircraftTest {
     ) = HourAircraftState.Complete(aircraft.toList(), provisional, coverage)
 
     private fun status() = LocationWatch.Status(
-        watch = LocationWatch(
-            BaseWatchEntity(
-                id = WATCH_ID,
-                watchType = LocationWatchEntity.TYPE_KEY,
-                latitude = 52.5,
-                longitude = 13.4,
-                radius = 25_000f,
-            ),
-            LocationWatchEntity(id = WATCH_ID, label = "Berlin"),
+        watch = locationWatch(
+            id = WATCH_ID,
+            latitude = 52.5,
+            longitude = 13.4,
+            radiusInMeters = 25_000f,
+            label = "Berlin",
         ),
         lastHit = null,
     )

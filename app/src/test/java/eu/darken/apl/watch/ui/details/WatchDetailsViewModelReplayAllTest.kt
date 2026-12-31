@@ -10,8 +10,6 @@ import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.history.HourAircraftState
 import eu.darken.apl.watch.core.history.HourCoverage
 import eu.darken.apl.watch.core.history.WatchActivityGrid
@@ -41,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.locationWatch
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -295,16 +294,13 @@ class WatchDetailsViewModelReplayAllTest {
     private fun slot(vararg hours: Instant) = WatchActivityGrid.Slot(WatchActivityGrid.State.ACTIVE, 1, hours.toList())
 
     private fun status() = LocationWatch.Status(
-        watch = LocationWatch(
-            BaseWatchEntity(
-                id = WATCH_ID,
-                watchType = LocationWatchEntity.TYPE_KEY,
-                latitude = 52.5,
-                longitude = 13.4,
-                radius = 25_000f,
-                definitionRevision = DEFINITION_REVISION,
-            ),
-            LocationWatchEntity(id = WATCH_ID, label = "Berlin"),
+        watch = locationWatch(
+            id = WATCH_ID,
+            latitude = 52.5,
+            longitude = 13.4,
+            radiusInMeters = 25_000f,
+            definitionRevision = DEFINITION_REVISION,
+            label = "Berlin",
         ),
         lastHit = null,
     )

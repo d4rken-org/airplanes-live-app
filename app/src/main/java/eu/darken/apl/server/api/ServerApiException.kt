@@ -160,6 +160,8 @@ object ServerCodes {
     const val CURSOR_EXPIRED = "cursor_expired"
     const val WATCH_MUTATION_BUDGET_EXCEEDED = "watch_mutation_budget_exceeded"
     const val WATCHLIST_UNAVAILABLE = "watchlist_unavailable"
+    const val WATCH_FILTERS_UNAVAILABLE = "watch_filters_unavailable"
+    const val WATCH_AIRCRAFT_EVENTS_UNAVAILABLE = "watch_aircraft_events_unavailable"
 
     const val FEEDER_NOT_MONITORED = "feeder_not_monitored"
     const val FEEDER_MONITOR_LIMIT = "feeder_monitor_limit"

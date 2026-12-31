@@ -55,6 +55,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.locationWatch
 
 class NativeMapViewModelAreaTest : BaseTest() {
 
@@ -157,17 +158,17 @@ class NativeMapViewModelAreaTest : BaseTest() {
         revision: Long = 4,
         minAltitudeFt: Int? = null,
         maxAltitudeFt: Int? = null,
-    ) = mockk<LocationWatch>(relaxed = true) {
-        every { id } returns "l1"
-        every { latitude } returns 50.77
-        every { longitude } returns 6.08
+    ) = locationWatch(
+        id = "l1",
+        latitude = 50.77,
+        longitude = 6.08,
         // Stored under an older, higher limit
-        every { radiusInMeters } returns radius
-        every { this@mockk.minAltitudeFt } returns minAltitudeFt
-        every { this@mockk.maxAltitudeFt } returns maxAltitudeFt
-        every { label } returns "Home"
-        every { definitionRevision } returns revision
-    }
+        radiusInMeters = radius,
+        minAltitudeFt = minAltitudeFt,
+        maxAltitudeFt = maxAltitudeFt,
+        label = "Home",
+        definitionRevision = revision,
+    )
 
     private val stops = listOf(2_000f, 25_000f, 250_000f)
 
@@ -175,13 +176,13 @@ class NativeMapViewModelAreaTest : BaseTest() {
 
     @Test
     fun `each area carries its watch's label`() = runTest {
-        val other = mockk<LocationWatch>(relaxed = true) {
-            every { id } returns "l2"
-            every { latitude } returns 48.35
-            every { longitude } returns 11.79
-            every { radiusInMeters } returns 25_000f
-            every { label } returns "Munich Airport"
-        }
+        val other = locationWatch(
+            id = "l2",
+            latitude = 48.35,
+            longitude = 11.79,
+            radiusInMeters = 25_000f,
+            label = "Munich Airport",
+        )
         every { watchRepo.watches } returns MutableStateFlow(listOf(zoneWatch(), other))
         val viewModel = createViewModel()
 

@@ -5,169 +5,70 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
-import androidx.room.Update
 import eu.darken.apl.common.debug.logging.log
 import eu.darken.apl.main.core.aircraft.Registration
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.db.WatchDatabase
 import kotlinx.coroutines.flow.Flow
 
+/** Updates touch only their own column, a stored filter is never written back re-encoded. */
 @Dao
 interface WatchDao {
-    @Query("SELECT * FROM watch_base WHERE id = :watchId")
-    suspend fun getBase(watchId: WatchId): BaseWatchEntity?
+    @Query("SELECT * FROM watch WHERE id = :watchId")
+    suspend fun get(watchId: WatchId): WatchEntity?
 
-    @Query("SELECT * FROM watch_aircraft WHERE id = :watchId")
-    suspend fun getAircraft(watchId: WatchId): AircraftWatchEntity?
+    @Query("SELECT * FROM watch ORDER BY id")
+    fun current(): Flow<List<WatchEntity>>
 
-    /** Only the base table drives [current], this one tells it about subtype edits. */
-    @Query("SELECT * FROM watch_aircraft")
-    fun currentAircraft(): Flow<List<AircraftWatchEntity>>
-
-    @Query("UPDATE watch_aircraft SET last_registration = :registration WHERE id = :watchId AND last_registration IS NULL")
-    suspend fun fillMissingRegistration(watchId: WatchId, registration: Registration): Int
-
-    @Query("SELECT * FROM watch_flight WHERE id = :watchId")
-    suspend fun getFlight(watchId: WatchId): FlightWatchEntity?
-
-    @Query("SELECT * FROM watch_squawk WHERE id = :watchId")
-    suspend fun getSquawk(watchId: WatchId): SquawkWatchEntity?
-
-    @Query("SELECT * FROM watch_location WHERE id = :watchId")
-    suspend fun getLocation(watchId: WatchId): LocationWatchEntity?
-
-    @Query("SELECT * FROM watch_base ORDER BY id DESC LIMIT 1")
-    fun latest(): Flow<BaseWatchEntity?>
-
-    @Query("SELECT * FROM watch_base ORDER BY id")
-    fun current(): Flow<List<BaseWatchEntity>>
-
-    @Query("SELECT * FROM watch_base ORDER BY id")
-    suspend fun getAll(): List<BaseWatchEntity>
+    @Query("SELECT * FROM watch ORDER BY id")
+    suspend fun getAll(): List<WatchEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insert(watch: BaseWatchEntity): Long
+    suspend fun insert(watch: WatchEntity): Long
 
-    @Query("DELETE FROM watch_base WHERE id = :watchId")
+    @Query("DELETE FROM watch WHERE id = :watchId")
     suspend fun delete(watchId: WatchId): Int
 
-    @Query("DELETE FROM watch_base WHERE id IN (:watchIds)")
+    @Query("DELETE FROM watch WHERE id IN (:watchIds)")
     suspend fun deleteAll(watchIds: Set<WatchId>): Int
 
-    @Update
-    suspend fun update(entity: BaseWatchEntity): Int
+    @Query("UPDATE watch SET note = :note WHERE id = :watchId")
+    suspend fun updateNote(watchId: WatchId, note: String): Int
 
     @Transaction
     suspend fun updateNoteIfDifferent(watchId: WatchId, newNote: String) {
         // Removed while its details were open
-        val entity = getBase(watchId) ?: run {
+        val entity = get(watchId) ?: run {
             log(WatchDatabase.TAG) { "updateNoteIfDifferent(): $watchId is gone, not updating." }
             return
         }
 
-        if (entity.userNote == newNote) {
-            log(WatchDatabase.TAG) { "AircraftWatchEntity note is the same, not updating." }
+        if (entity.note == newNote) {
+            log(WatchDatabase.TAG) { "updateNoteIfDifferent(): $watchId note is the same, not updating." }
             return
         }
 
-        update(entity.copy(userNote = newNote))
+        updateNote(watchId, newNote)
     }
 
-    @Query("UPDATE watch_base SET notification_enabled = :enabled WHERE id = :watchId")
+    @Query("UPDATE watch SET notification_enabled = :enabled WHERE id = :watchId")
     suspend fun updateNotification(watchId: WatchId, enabled: Boolean)
 
-    @Transaction
-    suspend fun insertAircraftWatch(base: BaseWatchEntity, aircraft: AircraftWatchEntity) {
-        insert(base)
-        insert(aircraft)
-    }
+    @Query("UPDATE watch SET name = :name WHERE id = :watchId")
+    suspend fun updateName(watchId: WatchId, name: String?)
 
-    @Transaction
-    suspend fun insertFlightWatch(base: BaseWatchEntity, flight: FlightWatchEntity) {
-        insert(base)
-        insert(flight)
-    }
+    @Query("UPDATE watch SET filter = :filter, filter_format = :filterFormat WHERE id = :watchId")
+    suspend fun updateFilter(watchId: WatchId, filter: String, filterFormat: Int)
 
-    @Transaction
-    suspend fun insertSquawkWatch(base: BaseWatchEntity, squawk: SquawkWatchEntity) {
-        insert(base)
-        insert(squawk)
-    }
+    @Query("UPDATE watch SET last_registration = :registration WHERE id = :watchId AND last_registration IS NULL")
+    suspend fun fillMissingRegistration(watchId: WatchId, registration: Registration): Int
 
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insert(aircraft: AircraftWatchEntity): Long
-
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insert(flight: FlightWatchEntity): Long
-
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insert(squawk: SquawkWatchEntity): Long
-
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun insert(location: LocationWatchEntity): Long
-
-    @Transaction
-    suspend fun insertLocationWatch(base: BaseWatchEntity, location: LocationWatchEntity) {
-        insert(base)
-        insert(location)
-    }
-
-    @Query(
-        "UPDATE watch_base SET location_latitude = :latitude, location_longitude = :longitude, " +
-                "location_radius = :radius, location_min_altitude_ft = :minAltitudeFt, " +
-                "location_max_altitude_ft = :maxAltitudeFt WHERE id = :watchId"
-    )
-    suspend fun updateLocationArea(
-        watchId: WatchId,
-        latitude: Double,
-        longitude: Double,
-        radius: Float,
-        minAltitudeFt: Int?,
-        maxAltitudeFt: Int?,
-    )
-
-    @Query("UPDATE watch_location SET label = :label WHERE id = :watchId")
-    suspend fun updateLocationLabel(watchId: WatchId, label: String)
-
-    @Transaction
-    suspend fun updateLocation(
-        watchId: WatchId,
-        latitude: Double,
-        longitude: Double,
-        radius: Float,
-        minAltitudeFt: Int?,
-        maxAltitudeFt: Int?,
-        label: String,
-    ) {
-        updateLocationArea(watchId, latitude, longitude, radius, minAltitudeFt, maxAltitudeFt)
-        updateLocationLabel(watchId, label)
-    }
-
-    @Query("UPDATE watch_base SET definition_revision = definition_revision + 1, local_generation = local_generation + 1 WHERE id = :watchId")
+    @Query("UPDATE watch SET definition_revision = definition_revision + 1, local_generation = local_generation + 1 WHERE id = :watchId")
     suspend fun startNewDefinition(watchId: WatchId)
 
-    @Query("SELECT COUNT(*) FROM watch_base")
+    @Query("UPDATE watch SET alert_settings = :alertSettings, settings_generation = settings_generation + 1 WHERE id = :watchId")
+    suspend fun updateAlertSettings(watchId: WatchId, alertSettings: String?): Int
+
+    @Query("SELECT COUNT(*) FROM watch")
     suspend fun count(): Int
-
-    @Query("SELECT EXISTS(SELECT 1 FROM watch_aircraft WHERE UPPER(TRIM(hex_code)) = :hex)")
-    suspend fun hasAircraftWatch(hex: String): Boolean
-
-    @Query("SELECT EXISTS(SELECT 1 FROM watch_flight WHERE UPPER(TRIM(callsign)) = :callsign)")
-    suspend fun hasFlightWatch(callsign: String): Boolean
-
-    @Query("SELECT EXISTS(SELECT 1 FROM watch_squawk WHERE UPPER(TRIM(code)) = :code)")
-    suspend fun hasSquawkWatch(code: String): Boolean
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM watch_location JOIN watch_base ON watch_base.id = watch_location.id " +
-                "WHERE location_latitude = :latitude AND location_longitude = :longitude AND location_radius = :radius " +
-                "AND location_min_altitude_ft IS :minAltitudeFt AND location_max_altitude_ft IS :maxAltitudeFt)"
-    )
-    suspend fun hasLocationWatch(
-        latitude: Double,
-        longitude: Double,
-        radius: Float,
-        minAltitudeFt: Int?,
-        maxAltitudeFt: Int?,
-    ): Boolean
 }

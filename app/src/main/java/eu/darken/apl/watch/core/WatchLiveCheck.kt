@@ -1,5 +1,6 @@
 package eu.darken.apl.watch.core
 
+import eu.darken.apl.common.debug.logging.Logging.Priority.WARN
 import eu.darken.apl.common.debug.logging.log
 import eu.darken.apl.common.debug.logging.logTag
 import eu.darken.apl.main.core.AircraftRepo
@@ -26,11 +27,17 @@ class WatchLiveCheck @Inject constructor(
     private val serverClock: ServerClock,
 ) {
 
+    /** A watch without [WatchCapabilities.liveCheck] is not checked, it is inconclusive. */
     suspend fun check(watch: Watch): WatchOutcome {
         log(TAG) { "check(${watch.id})" }
+        val definition = watch.toDefinition()
+        if (definition == null || !watch.capabilities(null).liveCheck) {
+            log(TAG, WARN) { "check(${watch.id}): not checkable" }
+            return WatchOutcome.Inconclusive(null)
+        }
         val operationId = newOperationId()
         val chunk = AircraftRepo.Chunk(
-            items = listOf(watch.toDefinition()),
+            items = listOf(definition),
             ownerIds = listOf(watch.id),
             operationId = operationId,
             ownerRevisions = listOf(watch.definitionRevision),

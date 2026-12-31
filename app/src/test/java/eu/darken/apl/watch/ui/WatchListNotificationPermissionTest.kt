@@ -12,8 +12,6 @@ import eu.darken.apl.watch.core.WatchLimit
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.WatchSettings
 import eu.darken.apl.watch.core.alerts.WatchMonitor
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.history.WatchHistoryRepo
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -37,6 +35,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.squawkWatch
 
 class WatchListNotificationPermissionTest : BaseTest() {
 
@@ -97,10 +96,7 @@ class WatchListNotificationPermissionTest : BaseTest() {
         return events
     }
 
-    private fun squawk(id: String, alerts: Boolean) = SquawkWatch(
-        BaseWatchEntity(id = id, watchType = SquawkWatchEntity.TYPE_KEY, notificationEnabled = alerts),
-        SquawkWatchEntity(id = id, code = "7700"),
-    )
+    private fun squawk(id: String, alerts: Boolean) = squawkWatch(id = id, notificationEnabled = alerts, code = "7700")
 
     @Test
     fun `a first load with an alert-enabled watch asks for the notification permission once`() = runTest(dispatcher) {

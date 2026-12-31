@@ -54,7 +54,6 @@ import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.watch.core.LocationWatchCreator
 import eu.darken.apl.watch.core.WatchLimit
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.DestinationWatchDetails
 import io.kotest.matchers.doubles.shouldBeLessThan
@@ -91,6 +90,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch
 import java.time.Instant
 import kotlin.time.Duration.Companion.seconds
 import eu.darken.apl.common.flight.Airport as RouteAirport
@@ -351,9 +351,7 @@ class NativeMapViewModelAirportTest : BaseTest() {
         airport = airport,
     )
 
-    private fun watch(hex: String) = mockk<AircraftWatch>(relaxed = true) {
-        every { this@mockk.hex } returns hex
-    }
+    private fun watch(hex: String) = aircraftWatch(hex = hex)
 
     private fun lastFilter(): MapAircraftProvider.Filter {
         val filters = mutableListOf<MapAircraftProvider.Filter>()

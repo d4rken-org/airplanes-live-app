@@ -1,10 +1,5 @@
 package eu.darken.apl.map.core
 
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.FlightWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
@@ -12,30 +7,25 @@ import eu.darken.apl.watch.core.types.SquawkWatch
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
+import testhelper.watch.flightWatch
+import testhelper.watch.locationWatch
+import testhelper.watch.squawkWatch
 
 class MapWatchesTest : BaseTest() {
 
     private val watches = MapWatches.from(
         listOf(
-            AircraftWatch(
-                BaseWatchEntity(id = "hex", watchType = AircraftWatchEntity.TYPE_KEY),
-                AircraftWatchEntity(id = "hex", hexCode = " 3c65a3"),
-            ),
-            FlightWatch(
-                BaseWatchEntity(id = "flight", watchType = FlightWatchEntity.TYPE_KEY),
-                FlightWatchEntity(id = "flight", callsign = "dlh453 "),
-            ),
-            SquawkWatch(
-                BaseWatchEntity(id = "squawk", watchType = SquawkWatchEntity.TYPE_KEY),
-                SquawkWatchEntity(id = "squawk", code = "0425"),
-            ),
-            SquawkWatch(
-                BaseWatchEntity(id = "blank", watchType = SquawkWatchEntity.TYPE_KEY),
-                SquawkWatchEntity(id = "blank", code = " "),
-            ),
-            LocationWatch(
-                BaseWatchEntity(id = "zone", watchType = LocationWatchEntity.TYPE_KEY, latitude = 50.0, longitude = 8.0, radius = 50_000f),
-                LocationWatchEntity(id = "zone", label = "FRA"),
+            aircraftWatch(id = "hex", hex = " 3c65a3"),
+            flightWatch(id = "flight", callsign = "dlh453 "),
+            squawkWatch(id = "squawk", code = "0425"),
+            squawkWatch(id = "blank", code = " "),
+            locationWatch(
+                id = "zone",
+                latitude = 50.0,
+                longitude = 8.0,
+                radiusInMeters = 50_000f,
+                label = "FRA",
             ),
         )
     )

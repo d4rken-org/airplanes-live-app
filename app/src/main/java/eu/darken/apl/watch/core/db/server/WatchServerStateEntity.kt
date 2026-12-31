@@ -35,12 +35,36 @@ data class WatchServerStateEntity(
     @ColumnInfo(name = "last_match_aircraft_ids") val lastMatchAircraftIds: String? = null,
     @ColumnInfo(name = "last_match_total") val lastMatchTotal: Int? = null,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+    @ColumnInfo(name = "breadth_state") val breadthState: String? = null,
+    @ColumnInfo(name = "breadth_cause") val breadthCause: String? = null,
+    @ColumnInfo(name = "breadth_candidates") val breadthCandidates: Int? = null,
+    @ColumnInfo(name = "breadth_candidate_limit") val breadthCandidateLimit: Int? = null,
+    @ColumnInfo(name = "breadth_day") val breadthDay: Long? = null,
+    @ColumnInfo(name = "breadth_hours_over_limit") val breadthHoursOverLimit: Int? = null,
+    @ColumnInfo(name = "breadth_too_broad_hours") val breadthTooBroadHours: Int? = null,
+    @ColumnInfo(name = "breadth_match_limit") val breadthMatchLimit: Int? = null,
+    /** Encoded `WatchAlertSettings` the server last reported, null while it reported none. */
+    @ColumnInfo(name = "server_alert_settings") val serverAlertSettings: String? = null,
+    @ColumnInfo(name = "sent_alert_settings") val sentAlertSettings: String? = null,
+    @ColumnInfo(name = "sent_settings_generation") val sentSettingsGeneration: Long? = null,
+    @ColumnInfo(name = "acked_settings_generation") val ackedSettingsGeneration: Long? = null,
+    @ColumnInfo(name = "upload_blocked_at") val uploadBlockedAt: Instant? = null,
+    @ColumnInfo(name = "settings_blocked_at") val settingsBlockedAt: Instant? = null,
 ) {
     companion object {
         const val UPLOAD_PENDING = "pending"
         const val UPLOAD_SYNCED = "synced"
         const val UPLOAD_REJECTED_INVALID = "rejected_invalid"
         const val UPLOAD_REJECTED_STORAGE = "rejected_storage"
+
+        /** The server takes no filter-shaped watches; nothing was refused, so it is not in [UPLOAD_REFUSED]. */
+        const val UPLOAD_FILTERS_UNAVAILABLE = "filters_unavailable"
+
+        /**
+         * First seen with a server copy this build can't decode: it might be newer than the local
+         * watch, so it is not overwritten. Not refused either, so it is not in [UPLOAD_REFUSED].
+         */
+        const val UPLOAD_NOT_COMPARABLE = "not_comparable"
 
         /** The server neither stores nor monitors a watch in these states. */
         val UPLOAD_REFUSED = setOf(UPLOAD_REJECTED_INVALID, UPLOAD_REJECTED_STORAGE)

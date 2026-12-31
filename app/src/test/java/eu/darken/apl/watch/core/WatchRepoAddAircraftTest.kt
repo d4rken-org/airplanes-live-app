@@ -10,12 +10,9 @@ import eu.darken.apl.server.api.TierPolicy
 import eu.darken.apl.server.api.Usage
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.server.WatchServerDao
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.AircraftWatch
-import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.Watch
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -36,6 +33,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch as testAircraftWatch
+import testhelper.watch.flightWatch
 import java.time.Instant
 
 class WatchRepoAddAircraftTest : BaseTest() {
@@ -64,7 +63,7 @@ class WatchRepoAddAircraftTest : BaseTest() {
         }
         coEvery { createFlight(any(), any()) } coAnswers {
             delay(10)
-            mockk<FlightWatch>(relaxed = true).also { saved.add(it) }
+            flightWatch(id = "id-${firstArg<String>()}", callsign = firstArg()).also { saved.add(it) }
         }
     }
     private val aircraftRepo = mockk<AircraftRepo>(relaxed = true).apply {
@@ -83,10 +82,7 @@ class WatchRepoAddAircraftTest : BaseTest() {
         syncScheduler = syncScheduler,
     )
 
-    private fun aircraftWatch(hex: String) = AircraftWatch(
-        base = BaseWatchEntity(id = "id-$hex", watchType = AircraftWatchEntity.TYPE_KEY),
-        specific = AircraftWatchEntity(id = "id-$hex", hexCode = hex),
-    )
+    private fun aircraftWatch(hex: String) = testAircraftWatch(id = "id-$hex", hex = hex)
 
     /** Every stored slot of the server's watch list taken, the first by [first]. */
     private fun fillStoredSlots(first: AircraftWatch) {

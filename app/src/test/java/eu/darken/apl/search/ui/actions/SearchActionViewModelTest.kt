@@ -25,8 +25,6 @@ import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.WatchLimitReachedException
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.DestinationCreateAircraftWatch
@@ -53,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch
 
 class SearchActionViewModelTest : BaseTest() {
 
@@ -123,10 +122,7 @@ class SearchActionViewModelTest : BaseTest() {
         viewModels.add(this)
     }
 
-    private fun watch(hex: String = HEX) = AircraftWatch(
-        base = BaseWatchEntity(id = "id-$hex", watchType = AircraftWatchEntity.TYPE_KEY),
-        specific = AircraftWatchEntity(id = "id-$hex", hexCode = hex),
-    )
+    private fun watch(hex: String = HEX) = aircraftWatch(id = "id-$hex", hex = hex)
 
     @Test
     fun `the eye on an unwatched aircraft adds it and names it by its registration first`() = runTest {

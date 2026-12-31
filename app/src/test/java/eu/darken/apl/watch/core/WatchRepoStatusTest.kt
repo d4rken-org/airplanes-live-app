@@ -13,8 +13,6 @@ import eu.darken.apl.server.api.Usage
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.server.WatchServerDao
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.history.WatchCheck
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.server.WatchServerStatus
@@ -31,6 +29,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 import java.time.Instant
 
 class WatchRepoStatusTest : BaseTest() {
@@ -45,10 +44,7 @@ class WatchRepoStatusTest : BaseTest() {
         coEvery { hasOtherInstallation(any()) } returns false
         coEvery { getAllStates() } answers { states }
     }
-    private val watch = AircraftWatch(
-        BaseWatchEntity(id = "w1", watchType = AircraftWatchEntity.TYPE_KEY),
-        AircraftWatchEntity(id = "w1", hexCode = "3C65A3"),
-    )
+    private val watch = aircraftWatch(id = "w1", hex = "3C65A3")
     private val db = mockk<WatchDatabase>(relaxed = true).apply {
         every { server } returns serverDao
         every { watches } returns flowOf(listOf(watch))
@@ -127,10 +123,7 @@ class WatchRepoStatusTest : BaseTest() {
     fun diagF4bHeldWatchMovedLocallyShowsNoEvidenceOfTheOldDefinition() = runTest {
         // The server's evidence is for definition 0, the local watch was moved to definition 1 and not uploaded yet
         states = listOf(held(presence = "present").copy(ackedDefinitionRevision = 0))
-        val moved = AircraftWatch(
-            BaseWatchEntity(id = "w1", watchType = AircraftWatchEntity.TYPE_KEY, definitionRevision = 1),
-            AircraftWatchEntity(id = "w1", hexCode = "3C65A3"),
-        )
+        val moved = aircraftWatch(id = "w1", definitionRevision = 1, hex = "3C65A3")
         every { db.watches } returns flowOf(listOf(moved))
         cache = mapOf("3C65A3" to mockk())
 

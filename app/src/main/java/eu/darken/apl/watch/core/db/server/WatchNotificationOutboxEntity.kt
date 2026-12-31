@@ -27,8 +27,14 @@ data class WatchNotificationOutboxEntity(
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     /** JSON of a WatchAlertAircraft, for [KIND_INDIVIDUAL] only. */
     @ColumnInfo(name = "aircraft") val aircraft: String? = null,
+    /** The per-aircraft event behind a [KIND_INDIVIDUAL] alert, [EVENT_MATCHED] for every alert of a match. */
+    @ColumnInfo(name = "event_kind", defaultValue = "matched") val eventKind: String = EVENT_MATCHED,
+    @ColumnInfo(name = "reason") val reason: String? = null,
+    @ColumnInfo(name = "cap_reached", defaultValue = "0") val capReached: Boolean = false,
 ) {
     companion object {
+        const val EVENT_MATCHED = "matched"
+
         const val KIND_INDIVIDUAL = "individual"
         const val KIND_SUMMARY = "summary"
 

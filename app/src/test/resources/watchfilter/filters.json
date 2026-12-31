@@ -1,0 +1,567 @@
+[
+  {
+    "name": "every field, already canonical",
+    "input": "{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}",
+    "expect": {"filter":{"hex":["3C6444"],"callsign":["DLH400"],"squawk":["7600","7700"],"aircraftType":["A388","B748"],"category":["A7"],"airline":["CLH","DLH"],"military":true,"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":0,"max":5000}},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}}"}
+  },
+  {
+    "name": "every field, reversed keys, lowercase, padded, duplicated",
+    "input": "{\"altitudeFt\":{\"max\":5000,\"min\":0},\"area\":{\"radiusKm\":25,\"longitude\":8.57,\"latitude\":50.03},\"military\":true,\"airline\":[\"dlh\",\" clh \",\"DLH\"],\"category\":[\"a7\"],\"aircraftType\":[\"b748\",\"A388\",\"a388\"],\"squawk\":[\"7700\",\" 7600\",\"7700\"],\"callsign\":[\" dlh400 \"],\"hex\":[\"3c6444\"]}",
+    "expect": {"filter":{"hex":["3C6444"],"callsign":["DLH400"],"squawk":["7600","7700"],"aircraftType":["A388","B748"],"category":["A7"],"airline":["CLH","DLH"],"military":true,"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":0,"max":5000}},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}}"}
+  },
+  {
+    "name": "values sort in String order",
+    "input": "{\"hex\":[\"~ABC123\",\"abc123\",\"3c6444\"]}",
+    "expect": {"filter":{"hex":["3C6444","ABC123","~ABC123"]},"canonical":"{\"filter\":{\"hex\":[\"3C6444\",\"ABC123\",\"~ABC123\"]}}"}
+  },
+  {
+    "name": "callsigns of one to eight characters",
+    "input": "{\"callsign\":[\"n123ab\",\"DLH4AB\",\"a\",\"RYR05769\"]}",
+    "expect": {"filter":{"callsign":["A","DLH4AB","N123AB","RYR05769"]},"canonical":"{\"filter\":{\"callsign\":[\"A\",\"DLH4AB\",\"N123AB\",\"RYR05769\"]}}"}
+  },
+  {
+    "name": "tab and no-break space trimmed",
+    "input": "{\"squawk\":[\"\\t7700\\u00a0\"]}",
+    "expect": {"filter":{"squawk":["7700"]},"canonical":"{\"filter\":{\"squawk\":[\"7700\"]}}"}
+  },
+  {
+    "name": "null fields are absent",
+    "input": "{\"hex\":[\"3C6444\"],\"callsign\":null,\"squawk\":null,\"military\":null,\"area\":null,\"altitudeFt\":null}",
+    "expect": {"filter":{"hex":["3C6444"]},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"]}}"}
+  },
+  {
+    "name": "area alone, radius as sent",
+    "input": "{\"area\":{\"latitude\":-33.9,\"longitude\":151.2,\"radiusKm\":0.5}}",
+    "expect": {"filter":{"area":{"latitude":-33.9,"longitude":151.2,"radiusKm":0.5}},"canonical":"{\"filter\":{\"area\":{\"latitude\":-33.9,\"longitude\":151.2,\"radiusKm\":0.5}}}"}
+  },
+  {
+    "name": "area integer and exponent tokens",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":-8,\"radiusKm\":2.5e1}}",
+    "expect": {"filter":{"area":{"latitude":50.0,"longitude":-8.0,"radiusKm":25.0}},"canonical":"{\"filter\":{\"area\":{\"latitude\":50.0,\"longitude\":-8.0,\"radiusKm\":25.0}}}"}
+  },
+  {
+    "name": "area radius at the feeder maximum",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":250}}",
+    "expect": {"filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":250.0}},"canonical":"{\"filter\":{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":250.0}}}"}
+  },
+  {
+    "name": "area at the poles and the date line",
+    "input": "{\"area\":{\"latitude\":-90,\"longitude\":180,\"radiusKm\":1}}",
+    "expect": {"filter":{"area":{"latitude":-90.0,"longitude":180.0,"radiusKm":1.0}},"canonical":"{\"filter\":{\"area\":{\"latitude\":-90.0,\"longitude\":180.0,\"radiusKm\":1.0}}}"}
+  },
+  {
+    "name": "area radius from an app Float",
+    "input": "{\"area\":{\"latitude\":52.52,\"longitude\":13.405,\"radiusKm\":3.333300048828125}}",
+    "expect": {"filter":{"area":{"latitude":52.52,"longitude":13.405,"radiusKm":3.333300048828125}},"canonical":"{\"filter\":{\"area\":{\"latitude\":52.52,\"longitude\":13.405,\"radiusKm\":3.333300048828125}}}"}
+  },
+  {
+    "name": "altitude minimum only",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":10000}}",
+    "expect": {"filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":10000}},"canonical":"{\"filter\":{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":10000}}}"}
+  },
+  {
+    "name": "altitude maximum only, null minimum",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":null,\"max\":3000}}",
+    "expect": {"filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"max":3000}},"canonical":"{\"filter\":{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"max\":3000}}}"}
+  },
+  {
+    "name": "altitude band of one value at the limits",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":60000,\"max\":60000}}",
+    "expect": {"filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":60000,"max":60000}},"canonical":"{\"filter\":{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":60000,\"max\":60000}}}"}
+  },
+  {
+    "name": "military with a category",
+    "input": "{\"category\":[\"a7\"],\"military\":true}",
+    "expect": {"filter":{"category":["A7"],"military":true},"canonical":"{\"filter\":{\"category\":[\"A7\"],\"military\":true}}"}
+  },
+  {
+    "name": "airline alone",
+    "input": "{\"airline\":[\"dlh\"]}",
+    "expect": {"filter":{"airline":["DLH"]},"canonical":"{\"filter\":{\"airline\":[\"DLH\"]}}"}
+  },
+  {
+    "name": "aircraft type of two and four characters",
+    "input": "{\"aircraftType\":[\"a3\",\"glid\"]}",
+    "expect": {"filter":{"aircraftType":["A3","GLID"]},"canonical":"{\"filter\":{\"aircraftType\":[\"A3\",\"GLID\"]}}"}
+  },
+  {
+    "name": "category edges",
+    "input": "{\"hex\":[\"3C6444\"],\"category\":[\"d7\",\"A0\"]}",
+    "expect": {"filter":{"hex":["3C6444"],"category":["A0","D7"]},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"category\":[\"A0\",\"D7\"]}}"}
+  },
+  {
+    "name": "50 values",
+    "input": "{\"squawk\":[\"0000\",\"0001\",\"0002\",\"0003\",\"0004\",\"0005\",\"0006\",\"0007\",\"0010\",\"0011\",\"0012\",\"0013\",\"0014\",\"0015\",\"0016\",\"0017\",\"0020\",\"0021\",\"0022\",\"0023\",\"0024\",\"0025\",\"0026\",\"0027\",\"0030\",\"0031\",\"0032\",\"0033\",\"0034\",\"0035\",\"0036\",\"0037\",\"0040\",\"0041\",\"0042\",\"0043\",\"0044\",\"0045\",\"0046\",\"0047\",\"0050\",\"0051\",\"0052\",\"0053\",\"0054\",\"0055\",\"0056\",\"0057\",\"0060\",\"0061\"]}",
+    "expect": {"filter":{"squawk":["0000","0001","0002","0003","0004","0005","0006","0007","0010","0011","0012","0013","0014","0015","0016","0017","0020","0021","0022","0023","0024","0025","0026","0027","0030","0031","0032","0033","0034","0035","0036","0037","0040","0041","0042","0043","0044","0045","0046","0047","0050","0051","0052","0053","0054","0055","0056","0057","0060","0061"]},"canonical":"{\"filter\":{\"squawk\":[\"0000\",\"0001\",\"0002\",\"0003\",\"0004\",\"0005\",\"0006\",\"0007\",\"0010\",\"0011\",\"0012\",\"0013\",\"0014\",\"0015\",\"0016\",\"0017\",\"0020\",\"0021\",\"0022\",\"0023\",\"0024\",\"0025\",\"0026\",\"0027\",\"0030\",\"0031\",\"0032\",\"0033\",\"0034\",\"0035\",\"0036\",\"0037\",\"0040\",\"0041\",\"0042\",\"0043\",\"0044\",\"0045\",\"0046\",\"0047\",\"0050\",\"0051\",\"0052\",\"0053\",\"0054\",\"0055\",\"0056\",\"0057\",\"0060\",\"0061\"]}}"}
+  },
+  {
+    "name": "51 values",
+    "input": "{\"squawk\":[\"0000\",\"0001\",\"0002\",\"0003\",\"0004\",\"0005\",\"0006\",\"0007\",\"0010\",\"0011\",\"0012\",\"0013\",\"0014\",\"0015\",\"0016\",\"0017\",\"0020\",\"0021\",\"0022\",\"0023\",\"0024\",\"0025\",\"0026\",\"0027\",\"0030\",\"0031\",\"0032\",\"0033\",\"0034\",\"0035\",\"0036\",\"0037\",\"0040\",\"0041\",\"0042\",\"0043\",\"0044\",\"0045\",\"0046\",\"0047\",\"0050\",\"0051\",\"0052\",\"0053\",\"0054\",\"0055\",\"0056\",\"0057\",\"0060\",\"0061\",\"0062\"]}",
+    "expect": {"error":{"reason":"too_many_values","field":"squawk"}}
+  },
+  {
+    "name": "51 duplicates collapse to one",
+    "input": "{\"squawk\":[\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\",\"7700\"]}",
+    "expect": {"filter":{"squawk":["7700"]},"canonical":"{\"filter\":{\"squawk\":[\"7700\"]}}"}
+  },
+  {
+    "name": "51 values normalizing to 50",
+    "input": "{\"squawk\":[\"0000\",\"0001\",\"0002\",\"0003\",\"0004\",\"0005\",\"0006\",\"0007\",\"0010\",\"0011\",\"0012\",\"0013\",\"0014\",\"0015\",\"0016\",\"0017\",\"0020\",\"0021\",\"0022\",\"0023\",\"0024\",\"0025\",\"0026\",\"0027\",\"0030\",\"0031\",\"0032\",\"0033\",\"0034\",\"0035\",\"0036\",\"0037\",\"0040\",\"0041\",\"0042\",\"0043\",\"0044\",\"0045\",\"0046\",\"0047\",\"0050\",\"0051\",\"0052\",\"0053\",\"0054\",\"0055\",\"0056\",\"0057\",\"0060\",\"0061\",\" 0000\"]}",
+    "expect": {"filter":{"squawk":["0000","0001","0002","0003","0004","0005","0006","0007","0010","0011","0012","0013","0014","0015","0016","0017","0020","0021","0022","0023","0024","0025","0026","0027","0030","0031","0032","0033","0034","0035","0036","0037","0040","0041","0042","0043","0044","0045","0046","0047","0050","0051","0052","0053","0054","0055","0056","0057","0060","0061"]},"canonical":"{\"filter\":{\"squawk\":[\"0000\",\"0001\",\"0002\",\"0003\",\"0004\",\"0005\",\"0006\",\"0007\",\"0010\",\"0011\",\"0012\",\"0013\",\"0014\",\"0015\",\"0016\",\"0017\",\"0020\",\"0021\",\"0022\",\"0023\",\"0024\",\"0025\",\"0026\",\"0027\",\"0030\",\"0031\",\"0032\",\"0033\",\"0034\",\"0035\",\"0036\",\"0037\",\"0040\",\"0041\",\"0042\",\"0043\",\"0044\",\"0045\",\"0046\",\"0047\",\"0050\",\"0051\",\"0052\",\"0053\",\"0054\",\"0055\",\"0056\",\"0057\",\"0060\",\"0061\"]}}"}
+  },
+  {
+    "name": "hex too short",
+    "input": "{\"hex\":[\"3C644\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"hex"}}
+  },
+  {
+    "name": "hex not hexadecimal",
+    "input": "{\"hex\":[\"GGGGGG\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"hex"}}
+  },
+  {
+    "name": "hex too long",
+    "input": "{\"hex\":[\"3C6444A\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"hex"}}
+  },
+  {
+    "name": "hex empty string",
+    "input": "{\"hex\":[\"\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"hex"}}
+  },
+  {
+    "name": "callsign with a space",
+    "input": "{\"callsign\":[\"DLH 400\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"callsign"}}
+  },
+  {
+    "name": "callsign of nine characters",
+    "input": "{\"callsign\":[\"DLH4000AB\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"callsign"}}
+  },
+  {
+    "name": "callsign with a dash",
+    "input": "{\"callsign\":[\"DLH-400\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"callsign"}}
+  },
+  {
+    "name": "squawk not octal",
+    "input": "{\"squawk\":[\"8888\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"squawk"}}
+  },
+  {
+    "name": "squawk of three digits",
+    "input": "{\"squawk\":[\"770\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"squawk"}}
+  },
+  {
+    "name": "aircraft type of one character",
+    "input": "{\"aircraftType\":[\"A\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"aircraftType"}}
+  },
+  {
+    "name": "aircraft type of five characters",
+    "input": "{\"aircraftType\":[\"A3888\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"aircraftType"}}
+  },
+  {
+    "name": "aircraft type with a dash",
+    "input": "{\"aircraftType\":[\"A-38\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"aircraftType"}}
+  },
+  {
+    "name": "category letter E",
+    "input": "{\"hex\":[\"3C6444\"],\"category\":[\"E1\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"category"}}
+  },
+  {
+    "name": "category digit 8",
+    "input": "{\"hex\":[\"3C6444\"],\"category\":[\"A8\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"category"}}
+  },
+  {
+    "name": "airline of two letters",
+    "input": "{\"airline\":[\"DL\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"airline"}}
+  },
+  {
+    "name": "airline of four characters",
+    "input": "{\"airline\":[\"DLH1\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"airline"}}
+  },
+  {
+    "name": "airline with a digit",
+    "input": "{\"airline\":[\"D1H\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"airline"}}
+  },
+  {
+    "name": "military false",
+    "input": "{\"hex\":[\"3C6444\"],\"military\":false}",
+    "expect": {"error":{"reason":"invalid_value","field":"military"}}
+  },
+  {
+    "name": "latitude above 90",
+    "input": "{\"area\":{\"latitude\":90.5,\"longitude\":8,\"radiusKm\":5}}",
+    "expect": {"error":{"reason":"invalid_value","field":"area.latitude"}}
+  },
+  {
+    "name": "longitude below -180",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":-180.5,\"radiusKm\":5}}",
+    "expect": {"error":{"reason":"invalid_value","field":"area.longitude"}}
+  },
+  {
+    "name": "radius zero",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8,\"radiusKm\":0}}",
+    "expect": {"error":{"reason":"invalid_value","field":"area.radiusKm"}}
+  },
+  {
+    "name": "radius negative",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8,\"radiusKm\":-1}}",
+    "expect": {"error":{"reason":"invalid_value","field":"area.radiusKm"}}
+  },
+  {
+    "name": "radius above the feeder maximum",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8,\"radiusKm\":250.1}}",
+    "expect": {"error":{"reason":"invalid_value","field":"area.radiusKm"}}
+  },
+  {
+    "name": "radius overflowing to infinity",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8,\"radiusKm\":1e999}}",
+    "expect": {"error":{"reason":"invalid_value","field":"area.radiusKm"}}
+  },
+  {
+    "name": "altitude minimum negative",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":-1}}",
+    "expect": {"error":{"reason":"invalid_value","field":"altitudeFt.min"}}
+  },
+  {
+    "name": "altitude maximum above 60000",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"max\":60001}}",
+    "expect": {"error":{"reason":"invalid_value","field":"altitudeFt.max"}}
+  },
+  {
+    "name": "altitude minimum above maximum",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":5000,\"max\":4999}}",
+    "expect": {"error":{"reason":"invalid_value","field":"altitudeFt"}}
+  },
+  {
+    "name": "altitude beyond Int",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":99999999999}}",
+    "expect": {"error":{"reason":"invalid_value","field":"altitudeFt.min"}}
+  },
+  {
+    "name": "quoted area number",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8,\"radiusKm\":\"25\"}}",
+    "expect": {"error":{"reason":"invalid_token","field":"area.radiusKm"}}
+  },
+  {
+    "name": "quoted boolean",
+    "input": "{\"military\":\"true\"}",
+    "expect": {"error":{"reason":"invalid_token","field":"military"}}
+  },
+  {
+    "name": "military as a number",
+    "input": "{\"military\":1}",
+    "expect": {"error":{"reason":"invalid_token","field":"military"}}
+  },
+  {
+    "name": "altitude with a fraction",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"max\":5000.0}}",
+    "expect": {"error":{"reason":"invalid_token","field":"altitudeFt.max"}}
+  },
+  {
+    "name": "altitude with an exponent",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":5e3}}",
+    "expect": {"error":{"reason":"invalid_token","field":"altitudeFt.min"}}
+  },
+  {
+    "name": "quoted altitude",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":\"1000\"}}",
+    "expect": {"error":{"reason":"invalid_token","field":"altitudeFt.min"}}
+  },
+  {
+    "name": "number in a list",
+    "input": "{\"squawk\":[7700]}",
+    "expect": {"error":{"reason":"invalid_token","field":"squawk"}}
+  },
+  {
+    "name": "null in a list",
+    "input": "{\"squawk\":[null]}",
+    "expect": {"error":{"reason":"invalid_token","field":"squawk"}}
+  },
+  {
+    "name": "string instead of a list",
+    "input": "{\"squawk\":\"7700\"}",
+    "expect": {"error":{"reason":"invalid_token","field":"squawk"}}
+  },
+  {
+    "name": "object in a list",
+    "input": "{\"hex\":[{\"value\":\"3C6444\"}]}",
+    "expect": {"error":{"reason":"invalid_token","field":"hex"}}
+  },
+  {
+    "name": "area as a list",
+    "input": "{\"area\":[50,8,25]}",
+    "expect": {"error":{"reason":"invalid_token","field":"area"}}
+  },
+  {
+    "name": "altitude as a number",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":5000}",
+    "expect": {"error":{"reason":"invalid_token","field":"altitudeFt"}}
+  },
+  {
+    "name": "area without radius",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8}}",
+    "expect": {"error":{"reason":"missing_member","field":"area.radiusKm"}}
+  },
+  {
+    "name": "empty area",
+    "input": "{\"area\":{}}",
+    "expect": {"error":{"reason":"missing_member","field":"area.latitude"}}
+  },
+  {
+    "name": "area with a null longitude",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":null,\"radiusKm\":5}}",
+    "expect": {"error":{"reason":"missing_member","field":"area.longitude"}}
+  },
+  {
+    "name": "empty list",
+    "input": "{\"hex\":[]}",
+    "expect": {"error":{"reason":"empty","field":"hex"}}
+  },
+  {
+    "name": "empty altitude",
+    "input": "{\"hex\":[\"3C6444\"],\"altitudeFt\":{}}",
+    "expect": {"error":{"reason":"empty","field":"altitudeFt"}}
+  },
+  {
+    "name": "altitude with null sides",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":null,\"max\":null}}",
+    "expect": {"error":{"reason":"empty","field":"altitudeFt"}}
+  },
+  {
+    "name": "ground speed is not a field",
+    "input": "{\"hex\":[\"3C6444\"],\"groundSpeedKnots\":{\"min\":100}}",
+    "expect": {"error":{"reason":"unknown_key","field":"groundSpeedKnots"}}
+  },
+  {
+    "name": "null-valued unknown key",
+    "input": "{\"hex\":[\"3C6444\"],\"registration\":null}",
+    "expect": {"error":{"reason":"unknown_key","field":"registration"}}
+  },
+  {
+    "name": "key case matters",
+    "input": "{\"Hex\":[\"3C6444\"]}",
+    "expect": {"error":{"reason":"unknown_key","field":"Hex"}}
+  },
+  {
+    "name": "unknown area key",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8,\"radiusKm\":5,\"radius\":5}}",
+    "expect": {"error":{"reason":"unknown_key","field":"area.radius"}}
+  },
+  {
+    "name": "unknown altitude key",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"min\":0,\"maximum\":5}}",
+    "expect": {"error":{"reason":"unknown_key","field":"altitudeFt.maximum"}}
+  },
+  {
+    "name": "unknown key with a null value in area",
+    "input": "{\"area\":{\"latitude\":50,\"longitude\":8,\"radiusKm\":5,\"centre\":null}}",
+    "expect": {"error":{"reason":"unknown_key","field":"area.centre"}}
+  },
+  {
+    "name": "list",
+    "input": "[]",
+    "expect": {"error":{"reason":"not_object"}}
+  },
+  {
+    "name": "string",
+    "input": "\"hex\"",
+    "expect": {"error":{"reason":"not_object"}}
+  },
+  {
+    "name": "null",
+    "input": "null",
+    "expect": {"error":{"reason":"not_object"}}
+  },
+  {
+    "name": "empty object",
+    "input": "{}",
+    "expect": {"error":{"reason":"no_indexable_field"}}
+  },
+  {
+    "name": "only nulls",
+    "input": "{\"hex\":null,\"area\":null}",
+    "expect": {"error":{"reason":"no_indexable_field"}}
+  },
+  {
+    "name": "category alone",
+    "input": "{\"category\":[\"A7\"]}",
+    "expect": {"error":{"reason":"no_indexable_field"}}
+  },
+  {
+    "name": "category and altitude",
+    "input": "{\"category\":[\"A7\"],\"altitudeFt\":{\"min\":0}}",
+    "expect": {"error":{"reason":"no_indexable_field"}}
+  },
+  {
+    "name": "not an object before anything",
+    "input": "[{\"zz\":1}]",
+    "expect": {"error":{"reason":"not_object"}}
+  },
+  {
+    "name": "top-level keys in String order",
+    "input": "{\"zulu\":1,\"hex\":[\"3C6444\"],\"alpha\":1}",
+    "expect": {"error":{"reason":"unknown_key","field":"alpha"}}
+  },
+  {
+    "name": "top-level unknown key before an area one",
+    "input": "{\"area\":{\"aaa\":1},\"zz\":1}",
+    "expect": {"error":{"reason":"unknown_key","field":"zz"}}
+  },
+  {
+    "name": "area unknown key before an altitude one",
+    "input": "{\"altitudeFt\":{\"aaa\":1},\"area\":{\"zzz\":1}}",
+    "expect": {"error":{"reason":"unknown_key","field":"area.zzz"}}
+  },
+  {
+    "name": "unknown key before token errors",
+    "input": "{\"squawk\":[7700],\"zz\":1}",
+    "expect": {"error":{"reason":"unknown_key","field":"zz"}}
+  },
+  {
+    "name": "unknown key before no indexable field",
+    "input": "{\"category\":[\"A7\"],\"bogus\":true}",
+    "expect": {"error":{"reason":"unknown_key","field":"bogus"}}
+  },
+  {
+    "name": "field order beats submitted order",
+    "input": "{\"squawk\":[\"8888\"],\"hex\":[\"XYZ\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"hex"}}
+  },
+  {
+    "name": "an earlier field's value before a later field's token",
+    "input": "{\"altitudeFt\":{\"min\":\"0\"},\"hex\":[\"XYZ\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"hex"}}
+  },
+  {
+    "name": "an earlier field's token before a later field's value",
+    "input": "{\"callsign\":[\"DLH 400\"],\"hex\":[7]}",
+    "expect": {"error":{"reason":"invalid_token","field":"hex"}}
+  },
+  {
+    "name": "token before value within a list",
+    "input": "{\"hex\":[\"XYZ\",7]}",
+    "expect": {"error":{"reason":"invalid_token","field":"hex"}}
+  },
+  {
+    "name": "area token before a missing member",
+    "input": "{\"area\":{\"latitude\":\"50\"},\"hex\":[\"3C6444\"]}",
+    "expect": {"error":{"reason":"invalid_token","field":"area.latitude"}}
+  },
+  {
+    "name": "area member tokens in member order",
+    "input": "{\"area\":{\"radiusKm\":\"5\",\"latitude\":\"50\",\"longitude\":8}}",
+    "expect": {"error":{"reason":"invalid_token","field":"area.latitude"}}
+  },
+  {
+    "name": "area missing member before a value",
+    "input": "{\"area\":{\"radiusKm\":0,\"latitude\":91}}",
+    "expect": {"error":{"reason":"missing_member","field":"area.longitude"}}
+  },
+  {
+    "name": "area values in member order",
+    "input": "{\"area\":{\"radiusKm\":0,\"latitude\":91,\"longitude\":8}}",
+    "expect": {"error":{"reason":"invalid_value","field":"area.latitude"}}
+  },
+  {
+    "name": "altitude token before an earlier member's value",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"max\":\"1\",\"min\":99999999999}}",
+    "expect": {"error":{"reason":"invalid_token","field":"altitudeFt.max"}}
+  },
+  {
+    "name": "altitude minimum value before maximum value",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"altitudeFt\":{\"max\":99999999999,\"min\":-5}}",
+    "expect": {"error":{"reason":"invalid_value","field":"altitudeFt.min"}}
+  },
+  {
+    "name": "an earlier field's empty list before a later value",
+    "input": "{\"squawk\":[\"8888\"],\"hex\":[]}",
+    "expect": {"error":{"reason":"empty","field":"hex"}}
+  },
+  {
+    "name": "an earlier field's bound before a later value",
+    "input": "{\"callsign\":[\"DLH 400\"],\"hex\":[\"000000\",\"000001\",\"000002\",\"000003\",\"000004\",\"000005\",\"000006\",\"000007\",\"000008\",\"000009\",\"00000A\",\"00000B\",\"00000C\",\"00000D\",\"00000E\",\"00000F\",\"000010\",\"000011\",\"000012\",\"000013\",\"000014\",\"000015\",\"000016\",\"000017\",\"000018\",\"000019\",\"00001A\",\"00001B\",\"00001C\",\"00001D\",\"00001E\",\"00001F\",\"000020\",\"000021\",\"000022\",\"000023\",\"000024\",\"000025\",\"000026\",\"000027\",\"000028\",\"000029\",\"00002A\",\"00002B\",\"00002C\",\"00002D\",\"00002E\",\"00002F\",\"000030\",\"000031\",\"000032\"]}",
+    "expect": {"error":{"reason":"too_many_values","field":"hex"}}
+  },
+  {
+    "name": "an invalid value before no indexable field",
+    "input": "{\"category\":[\"E1\"]}",
+    "expect": {"error":{"reason":"invalid_value","field":"category"}}
+  },
+  {
+    "name": "military false before an area error",
+    "input": "{\"area\":{\"latitude\":91,\"longitude\":8,\"radiusKm\":5},\"military\":false}",
+    "expect": {"error":{"reason":"invalid_value","field":"military"}}
+  },
+  {
+    "name": "free lacks squawk, airline and area",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25},\"airline\":[\"DLH\"],\"squawk\":[\"7700\"]}",
+    "tier": "free",
+    "expect": {"filter":{"squawk":["7700"],"airline":["DLH"],"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0}},"canonical":"{\"filter\":{\"squawk\":[\"7700\"],\"airline\":[\"DLH\"],\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0}}}","lacks":["squawk","airline","area"]}
+  },
+  {
+    "name": "free hex only lacks nothing",
+    "input": "{\"hex\":[\"3C6444\"]}",
+    "tier": "free",
+    "expect": {"filter":{"hex":["3C6444"]},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"]}}","lacks":[]}
+  },
+  {
+    "name": "free hex and callsign lack nothing",
+    "input": "{\"callsign\":[\"DLH400\"],\"hex\":[\"3C6444\"]}",
+    "tier": "free",
+    "expect": {"filter":{"hex":["3C6444"],"callsign":["DLH400"]},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"]}}","lacks":[]}
+  },
+  {
+    "name": "free lacks a refinement",
+    "input": "{\"hex\":[\"3C6444\"],\"category\":[\"A7\"]}",
+    "tier": "free",
+    "expect": {"filter":{"hex":["3C6444"],"category":["A7"]},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"category\":[\"A7\"]}}","lacks":["category"]}
+  },
+  {
+    "name": "free lacks every paid field in order",
+    "input": "{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}",
+    "tier": "free",
+    "expect": {"filter":{"hex":["3C6444"],"callsign":["DLH400"],"squawk":["7600","7700"],"aircraftType":["A388","B748"],"category":["A7"],"airline":["CLH","DLH"],"military":true,"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":0,"max":5000}},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}}","lacks":["squawk","aircraftType","category","airline","military","area","altitudeFt"]}
+  },
+  {
+    "name": "free with an invalid paid-only filter",
+    "input": "{\"squawk\":[\"8888\"]}",
+    "tier": "free",
+    "expect": {"error":{"reason":"invalid_value","field":"squawk"}}
+  },
+  {
+    "name": "feeder radius 250 is allowed",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":250}}",
+    "tier": "feeder",
+    "expect": {"filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":250.0}},"canonical":"{\"filter\":{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":250.0}}}","lacks":[]}
+  },
+  {
+    "name": "feeder radius 250.1 is invalid",
+    "input": "{\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":250.1}}",
+    "tier": "feeder",
+    "expect": {"error":{"reason":"invalid_value","field":"area.radiusKm"}}
+  },
+  {
+    "name": "feeder allows every field",
+    "input": "{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}",
+    "tier": "feeder",
+    "expect": {"filter":{"hex":["3C6444"],"callsign":["DLH400"],"squawk":["7600","7700"],"aircraftType":["A388","B748"],"category":["A7"],"airline":["CLH","DLH"],"military":true,"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":0,"max":5000}},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}}","lacks":[]}
+  },
+  {
+    "name": "subscriber allows every field",
+    "input": "{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}",
+    "tier": "subscriber",
+    "expect": {"filter":{"hex":["3C6444"],"callsign":["DLH400"],"squawk":["7600","7700"],"aircraftType":["A388","B748"],"category":["A7"],"airline":["CLH","DLH"],"military":true,"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":0,"max":5000}},"canonical":"{\"filter\":{\"hex\":[\"3C6444\"],\"callsign\":[\"DLH400\"],\"squawk\":[\"7600\",\"7700\"],\"aircraftType\":[\"A388\",\"B748\"],\"category\":[\"A7\"],\"airline\":[\"CLH\",\"DLH\"],\"military\":true,\"area\":{\"latitude\":50.03,\"longitude\":8.57,\"radiusKm\":25.0},\"altitudeFt\":{\"min\":0,\"max\":5000}}}","lacks":[]}
+  }
+]

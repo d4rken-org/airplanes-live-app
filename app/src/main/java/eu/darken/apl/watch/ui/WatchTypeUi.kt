@@ -9,6 +9,7 @@ import androidx.compose.material.icons.twotone.Tag
 import androidx.compose.ui.graphics.vector.ImageVector
 import eu.darken.apl.R
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -32,10 +33,16 @@ val WatchType.shortLabelRes: Int
         WatchType.LOCATION -> R.string.watch_type_location_label
     }
 
-val Watch.Status.type: WatchType
+/** Null for a watch none of the four types describes. */
+val Watch.Status.type: WatchType?
     get() = when (this) {
         is FlightWatch.Status -> WatchType.FLIGHT
         is AircraftWatch.Status -> WatchType.AIRCRAFT
         is SquawkWatch.Status -> WatchType.SQUAWK
         is LocationWatch.Status -> WatchType.LOCATION
+        is FilterWatch.Status -> null
     }
+
+/** A filter watch has no value to show as its title: its name, else its note, else "?". */
+val FilterWatch.title: String
+    get() = name?.takeIf { it.isNotBlank() } ?: note.takeIf { it.isNotBlank() } ?: "?"

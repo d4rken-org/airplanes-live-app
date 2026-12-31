@@ -1,5 +1,6 @@
 package eu.darken.apl.watch.core.server
 
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.common.http.HttpModule
@@ -12,29 +13,35 @@ import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.api.Allowance
 import eu.darken.apl.server.api.RequestLimits
 import eu.darken.apl.server.api.RequestRate
+import eu.darken.apl.server.api.SelectionRequest
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.ServerEndpoint
 import eu.darken.apl.server.api.TierPolicy
 import eu.darken.apl.server.api.Usage
-import eu.darken.apl.server.api.WatchEvent
 import eu.darken.apl.server.api.WatchEventAircraft
-import eu.darken.apl.server.api.WatchEventsResponse
-import eu.darken.apl.server.api.WatchListLimits
-import eu.darken.apl.server.api.WatchListResponse
+import eu.darken.apl.server.api.WatchListBreadth
 import eu.darken.apl.server.api.WatchListWatch
-import eu.darken.apl.server.api.WatchMutationResponse
-import eu.darken.apl.server.api.WatchRollup
-import eu.darken.apl.server.api.WatchRollupsResponse
 import eu.darken.apl.server.api.WatchUpsertRequest
 import eu.darken.apl.server.session.SessionManager
+import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.alerts.WatchAlertAircraft
 import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.db.WatchRoomDb
 import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity
 import eu.darken.apl.watch.core.db.server.WatchServerRollupEntity
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
 import eu.darken.apl.watch.core.db.server.WatchServerSyncEntity
 import eu.darken.apl.watch.core.db.server.WatchServerTombstoneEntity
+import eu.darken.apl.watch.core.db.types.WatchEntity
+import eu.darken.apl.watch.core.filter.WatchAlertSettings
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.EVENTS_PATH
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.LIST_PATH
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.NO_SETTINGS
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.ROLLUPS_PATH
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.SELECTION_PATH
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.WATCHES_PATH
+import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.types.Watch
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -55,11 +62,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -68,9 +75,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelper.TestCompatibilityStore
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.OPAQUE_FILTER
+import testhelper.watch.filterWatchRow
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
-import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = android.app.Application::class)
@@ -110,7 +119,7 @@ class WatchListSyncTest {
         context.deleteDatabase("watch")
         db = WatchDatabase(context)
 
-        fake = FakeWatchListServer(json)
+        fake = FakeWatchListServer(json, NOW)
         mockWebServer = MockWebServer().apply {
             dispatcher = fake
             start()
@@ -158,9 +167,12 @@ class WatchListSyncTest {
         watchList: Boolean = true,
         maxActive: Int? = 10,
         maxStored: Int? = 50,
+        filters: Boolean = false,
+        aircraftEvents: Boolean = false,
+        fetchedAt: Instant = NOW,
     ) = AccessState(
         installationId = installationId,
-        fetchedAt = NOW,
+        fetchedAt = fetchedAt,
         tier = AccessState.Tier.FEEDER,
         restricted = false,
         allowanceScope = "principal",
@@ -183,7 +195,11 @@ class WatchListSyncTest {
             watch = Allowance(1000, 0, 0, 1000),
         ),
         installationRequests = RequestLimits(RequestRate(1.0, 3), RequestRate(1.0, 3), RequestRate(1.0, 3), 3),
-        aircraftOperations = if (watchList) listOf(AccessState.OPERATION_WATCHLIST) else emptyList(),
+        aircraftOperations = listOfNotNull(
+            AccessState.OPERATION_WATCHLIST.takeIf { watchList },
+            AccessState.OPERATION_WATCH_FILTERS.takeIf { filters },
+            AccessState.OPERATION_WATCH_AIRCRAFT_EVENTS.takeIf { aircraftEvents },
+        ),
     )
 
     private fun upserts(): List<Pair<String, WatchUpsertRequest>> = fake.calls
@@ -2305,372 +2321,947 @@ class WatchListSyncTest {
         result2.backfillNotBefore shouldBe rollupHold
     }
 
-    private fun problem(status: Int, code: String, retryAfterHeader: String? = null) = MockResponse()
-        .setResponseCode(status)
-        .setHeader("Content-Type", "application/problem+json")
-        .apply { retryAfterHeader?.let { setHeader("Retry-After", it) } }
-        .setBody("""{"type":"about:blank","title":"x","status":$status,"detail":"detail","code":"$code"}""")
-
-    /** A watch list server that keeps its state in memory and answers by the API rules. */
-    private inner class FakeWatchListServer(private val json: Json) : Dispatcher() {
-
-        inner class Call(val method: String, val path: String, val body: String)
-
-        val calls = CopyOnWriteArrayList<Call>()
-        var revision = 0L
-        var state = "active"
-        var cursor = 0L
-        /** The first this many watches that take a slot are active, in creation order; the others are paused. */
-        var maxActive = 10
-        var maxStored = 50
-        private val allowedTypes = setOf("hex", "callsign", "squawk", "location")
-
-        /** Wider areas take no slot, like the access's maximum location radius. */
-        var maxRadiusKm = 250.0
-
-        /** The backfill a create or a definition change answers with. */
-        var newBackfill = "done"
-
-        /** In creation order. */
-        val watches = mutableListOf<WatchListWatch>()
-
-        /** Runs before the regular handling, a non-null answer replaces it. */
-        var intercept: (Call) -> MockResponse? = { null }
-        private var nextWatchId = 1
-
-        val events = mutableListOf<WatchEvent>()
-        var eventPageSize = Int.MAX_VALUE
-
-        /** Polls from before this seq are answered as an expired cursor. */
-        var expiredBefore: Long? = null
-
-        val rollups = mutableListOf<WatchRollup>()
-        var rollupSeq = 0L
-        var rollupPageSize = Int.MAX_VALUE
-
-        /** Rollup polls from before this seq, except from the start, are answered as an expired cursor. */
-        var rollupsExpiredBefore: Long? = null
-
-        /** Stores the next copy of a rollup hour; it replaces an earlier copy with the same identity. */
-        fun rollup(
-            remote: WatchListWatch,
-            hour: Instant,
-            count: Int,
-            coverage: String,
-            source: String = "live",
-            final: Boolean = true,
-            lastSeenAt: Instant? = null,
-            lastSeenCallsign: String? = null,
-        ): WatchRollup {
-            val rollup = WatchRollup(
-                seq = ++rollupSeq,
-                watchId = remote.watchId,
-                localId = remote.localId,
-                revision = remote.revision,
-                hour = hour.toEpochMilli(),
-                source = source,
-                evaluationBasis = "recent_messages",
-                aircraftCount = count,
-                coverage = coverage,
-                coveredMinutes = if (coverage == "full") 60 else null,
-                isFinal = final,
-                lastSeenAt = lastSeenAt?.toEpochMilli(),
-                lastSeenAircraftId = lastSeenAt?.let { remote.value },
-                lastSeenCallsign = lastSeenCallsign,
-            )
-            rollups.removeAll {
-                it.watchId == rollup.watchId && it.revision == rollup.revision &&
-                        it.hour == rollup.hour && it.source == rollup.source
-            }
-            rollups += rollup
-            return rollup
+    /** A watch the sync can't send yet: a filter without a legacy definition, or one kept opaque by the upgrade. */
+    private suspend fun unsendable(opaque: Boolean, note: String): Watch = created {
+        val row = if (opaque) {
+            filterWatchRow(filter = OPAQUE_FILTER, filterFormat = WatchEntity.FORMAT_UNCONVERTED, note = note)
+        } else {
+            filterWatchRow(note = note)
         }
+        db.importing { insert(row) }
+    }
 
-        /** Adds the next event; the list's cursor follows it. */
-        fun event(
-            kind: String,
-            remote: WatchListWatch,
-            observedAt: Instant = NOW,
-            revision: Int = remote.revision,
-            aircraftIds: List<String> = listOf(remote.value ?: "3C65A3"),
-            callsign: String? = null,
-            aircraft: WatchEventAircraft? = null,
-        ): WatchEvent {
-            val event = WatchEvent(
-                seq = cursor + 1,
-                kind = kind,
-                observedAt = observedAt.toEpochMilli(),
-                watchId = remote.watchId,
-                localId = remote.localId,
-                revision = revision,
-                aircraftIds = if (kind == "matched") aircraftIds else null,
-                totalMatching = if (kind == "matched") aircraftIds.size else null,
-                callsign = if (kind == "matched") callsign else null,
-                aircraft = if (kind == "matched") aircraft else null,
-            )
-            events += event
-            cursor = event.seq
-            return event
-        }
-
-        fun gap(): WatchEvent {
-            val event = WatchEvent(
-                seq = cursor + 1,
-                kind = "coverage_gap",
-                observedAt = NOW.toEpochMilli(),
-                gapFrom = NOW.minus(Duration.ofMinutes(5)).toEpochMilli(),
-                gapUntil = NOW.toEpochMilli(),
-            )
-            events += event
-            cursor = event.seq
-            return event
-        }
-
-        fun seedLocation(
-            localId: String,
-            latitude: Double,
-            longitude: Double,
-            radiusKm: Double,
-            minAltitudeFt: Int?,
-            maxAltitudeFt: Int?,
-        ): WatchListWatch {
-            watches += WatchListWatch(
-                localId = localId,
-                watchId = "server-${nextWatchId++}",
-                type = "location",
-                latitude = latitude,
-                longitude = longitude,
-                radiusKm = radiusKm,
-                minAltitudeFt = minAltitudeFt,
-                maxAltitudeFt = maxAltitudeFt,
-                revision = 1,
-                status = "active",
-                createdAt = NOW.toEpochMilli(),
-                updatedAt = NOW.toEpochMilli(),
-                presence = "unknown",
-                eventSeq = 0,
-                backfill = "done",
-            )
-            restatus()
-            revision++
-            return watches.last()
-        }
-
-        fun seed(localId: String, hex: String, presence: String): WatchListWatch {
-            val watch = WatchListWatch(
-                localId = localId,
-                watchId = "server-${nextWatchId++}",
-                type = "hex",
-                value = hex,
-                revision = 1,
-                status = "active",
-                createdAt = NOW.toEpochMilli(),
-                updatedAt = NOW.toEpochMilli(),
-                presence = presence,
-                eventSeq = 0,
-                backfill = "done",
-            )
-            watches += watch
-            restatus()
-            revision++
-            return watches.last()
-        }
-
-        @Synchronized
-        override fun dispatch(request: RecordedRequest): MockResponse {
-            val call = Call(request.method!!, request.path!!, request.body.readUtf8())
-            calls += call
-            intercept(call)?.let { return it }
-            return when {
-                call.method == "GET" && call.path == LIST_PATH -> ok(list())
-                call.method == "GET" && call.path.startsWith(EVENTS_PATH) -> pollEvents(call.path)
-                call.method == "GET" && call.path.startsWith(ROLLUPS_PATH) -> pollRollups(call.path)
-                call.method == "PUT" && call.path.startsWith(WATCHES_PATH) -> {
-                    upsert(call.path.removePrefix(WATCHES_PATH), json.decodeFromString(call.body))
-                }
-
-                call.method == "DELETE" && call.path.startsWith(WATCHES_PATH) -> {
-                    if (watches.removeAll { it.localId == call.path.removePrefix(WATCHES_PATH) }) {
-                        restatus()
-                        revision++
-                    }
-                    MockResponse().setResponseCode(204)
-                }
-
-                else -> MockResponse().setResponseCode(404)
-            }
-        }
-
-        private fun WatchListWatch.takesSlot(): Boolean =
-            type in allowedTypes && (type != "location" || (radiusKm ?: 0.0) <= maxRadiusKm)
-
-        /** Derives the active and limit-paused statuses, a watch paused for another reason is left alone. */
-        private fun restatus(): Boolean {
-            var active = 0
-            var changed = false
-            watches.indices.forEach { index ->
-                val watch = watches[index]
-                if (watch.status != "active" && watch.pauseReason !in DERIVED_PAUSES) return@forEach
-                val pauseReason = when {
-                    !watch.takesSlot() -> "tier"
-                    active < maxActive -> {
-                        active++
-                        null
-                    }
-
-                    else -> "over_limit"
-                }
-                val status = if (pauseReason == null) "active" else "paused"
-                if (watch.status != status || watch.pauseReason != pauseReason) {
-                    watches[index] = watch.copy(status = status, pauseReason = pauseReason)
-                    changed = true
-                }
-            }
-            return changed
-        }
-
-        /** A status change no mutation announced, e.g. after a lower [maxActive], raises the revision too. */
-        private fun settle() {
-            if (restatus()) revision++
-        }
-
-        private fun list(): WatchListResponse {
-            settle()
-            return WatchListResponse(
-                serverTime = NOW.toEpochMilli(),
-                revision = revision,
-                state = state,
-                limits = WatchListLimits(maxActiveWatches = maxActive, maxStoredWatches = maxStored),
-                watches = if (state == "expired") emptyList() else watches.toList(),
-                cursor = cursor,
-            )
-        }
-
-        private fun pollEvents(path: String): MockResponse {
-            settle()
-            val url = "http://fake$path".toHttpUrl()
-            val after = url.queryParameter("after")!!.toLong()
-            val limit = url.queryParameter("limit")?.toInt() ?: 200
-            expiredBefore?.let { if (after < it) return problem(410, "cursor_expired") }
-            val pending = events.filter { it.seq > after }.sortedBy { it.seq }
-            val page = pending.take(minOf(limit, eventPageSize))
-            val body = WatchEventsResponse(
-                serverTime = NOW.toEpochMilli(),
-                events = page,
-                cursor = page.lastOrNull()?.seq ?: after,
-                hasMore = pending.size > page.size,
-                listRevision = revision,
-            )
-            return MockResponse()
-                .setHeader("Content-Type", "application/json")
-                .setBody(json.encodeToString(WatchEventsResponse.serializer(), body))
-        }
-
-        private fun pollRollups(path: String): MockResponse {
-            val url = "http://fake$path".toHttpUrl()
-            val after = url.queryParameter("after")!!.toLong()
-            val limit = url.queryParameter("limit")?.toInt() ?: 500
-            rollupsExpiredBefore?.let { if (after != 0L && after < it) return problem(410, "cursor_expired") }
-            val pending = rollups.filter { it.seq > after }.sortedBy { it.seq }
-            val page = pending.take(minOf(limit, rollupPageSize))
-            val body = WatchRollupsResponse(
-                serverTime = NOW.toEpochMilli(),
-                rollups = page,
-                cursor = page.lastOrNull()?.seq ?: after,
-                hasMore = pending.size > page.size,
-            )
-            return MockResponse()
-                .setHeader("Content-Type", "application/json")
-                .setBody(json.encodeToString(WatchRollupsResponse.serializer(), body))
-        }
-
-        private fun WatchListWatch.sameDefinition(body: WatchUpsertRequest): Boolean {
-            if (type != body.type) return false
-            return if (type == "location") {
-                latitude == body.latitude && longitude == body.longitude && radiusKm == body.radiusKm &&
-                        minAltitudeFt == body.minAltitudeFt && maxAltitudeFt == body.maxAltitudeFt
-            } else {
-                value?.trim()?.uppercase() == body.value?.trim()?.uppercase()
-            }
-        }
-
-        private fun upsert(localId: String, body: WatchUpsertRequest): MockResponse {
-            if (state == "expired") {
-                watches.clear()
-                state = "active"
-            }
-            val index = watches.indexOfFirst { it.localId == localId }
-            if (index >= 0) {
-                if (watches[index].sameDefinition(body)) {
-                    settle()
-                    return ok(WatchMutationResponse(revision, watches[index]))
-                }
-                val existing = watches[index]
-                if (body.expectedWatchRevision != existing.revision) return problem(409, "revision_conflict")
-                val updated = existing.copy(
-                    type = body.type,
-                    value = body.value,
-                    latitude = body.latitude,
-                    longitude = body.longitude,
-                    radiusKm = body.radiusKm,
-                    minAltitudeFt = body.minAltitudeFt,
-                    maxAltitudeFt = body.maxAltitudeFt,
-                    revision = existing.revision + 1,
-                    presence = "unknown",
-                    eventSeq = 0,
-                    backfill = newBackfill,
+    @Test
+    fun `a watch the sync can't send is never uploaded, deleted or orphaned and leaves no work behind`() =
+        runBlocking<Unit> {
+            val aircraft = created { db.createAircraft("3C65A3", "") }
+            db.updateNotification(aircraft.id, true)
+            val filterNew = unsendable(opaque = false, note = "filter, new")
+            val opaqueNew = unsendable(opaque = true, note = "opaque, new")
+            val filterHeld = unsendable(opaque = false, note = "filter, held")
+            val opaqueHeld = unsendable(opaque = true, note = "opaque, held")
+            val remoteFilter = fake.seed(filterHeld.id, "3C65B0", presence = "absent")
+            val remoteOpaque = fake.seed(opaqueHeld.id, "3C65B1", presence = "present")
+            // As the upgrade keeps the server state of a watch it could not convert
+            db.server.upsertState(
+                WatchServerStateEntity(
+                    watchId = opaqueHeld.id,
+                    installationId = INSTALLATION_A,
+                    serverWatchId = remoteOpaque.watchId,
+                    serverRevision = 1,
+                    uploadState = WatchServerStateEntity.UPLOAD_SYNCED,
+                    sentGeneration = 0,
+                    ackedDefinitionRevision = 0,
+                    updatedAt = NOW,
                 )
-                watches[index] = updated
-                restatus()
-                revision++
-                return ok(WatchMutationResponse(revision, watches[index]))
-            }
-            if (body.expectedWatchRevision != null) return problem(404, "watch_not_found")
-            if (watches.size >= maxStored) return problem(409, "stored_watch_limit")
-            val created = WatchListWatch(
-                localId = localId,
-                watchId = "server-${nextWatchId++}",
-                type = body.type,
-                value = body.value,
-                latitude = body.latitude,
-                longitude = body.longitude,
-                radiusKm = body.radiusKm,
-                minAltitudeFt = body.minAltitudeFt,
-                maxAltitudeFt = body.maxAltitudeFt,
-                revision = 1,
-                status = "active",
-                createdAt = NOW.toEpochMilli(),
-                updatedAt = NOW.toEpochMilli(),
-                presence = body.baseline ?: "unknown",
-                eventSeq = 0,
-                backfill = newBackfill,
             )
-            watches += created
-            restatus()
-            revision++
-            return ok(WatchMutationResponse(revision, watches.last()), status = 201)
+
+            sync.run("first") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            upserts().map { it.first } shouldBe listOf(aircraft.id)
+            fake.calls.none { it.method == "DELETE" } shouldBe true
+            db.server.getTombstones(INSTALLATION_A).shouldBeEmpty()
+            fake.watches.map { it.localId }.toSet() shouldBe setOf(filterHeld.id, opaqueHeld.id, aircraft.id)
+
+            db.server.getState(filterNew.id) shouldBe null
+            db.server.getState(opaqueNew.id) shouldBe null
+            db.server.getState(opaqueHeld.id)!!.apply {
+                serverWatchId shouldBe remoteOpaque.watchId
+                uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+                ackedDefinitionRevision shouldBe 0L
+                sentGeneration shouldBe 0L
+                presence shouldBe "present"
+            }
+            db.server.getState(filterHeld.id)!!.apply {
+                serverWatchId shouldBe remoteFilter.watchId
+                ackedDefinitionRevision shouldBe null
+                presence shouldBe "absent"
+            }
+            db.server.getState(aircraft.id)!!.uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+
+            // The server's list holds no copy without a local watch, so a reread changes nothing
+            sync.requestReread()
+            val matched = fake.event("matched", remoteOf(aircraft))
+            val before = fake.calls.size
+            sync.run("second") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            requests(before) shouldBe listOf("GET" to LIST_PATH)
+            db.server.getTombstones(INSTALLATION_A).shouldBeEmpty()
+            fake.watches.map { it.localId }.toSet() shouldBe setOf(filterHeld.id, opaqueHeld.id, aircraft.id)
+            db.server.getState(opaqueHeld.id)!!.uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+            db.server.getState(aircraft.id)!!.lastMatchSeq shouldBe matched.seq
+            coVerify(exactly = 1) {
+                alerts.postAlert(match { it.id == aircraft.id }, listOf("3C65A3"), 1, any(), any(), any())
+            }
         }
 
-        private fun ok(body: WatchListResponse) = MockResponse()
-            .setHeader("Content-Type", "application/json")
-            .setBody(json.encodeToString(WatchListResponse.serializer(), body))
+    @Test
+    fun `an edit of another watch still uploads while a watch the sync can't send is held`() = runBlocking<Unit> {
+        val area = created { db.createLocation(50.0, 8.5, 5_000f, null, null, "Home", "") }
+        val opaque = unsendable(opaque = true, note = "")
+        fake.seed(opaque.id, "3C65B1", presence = "unknown")
+        sync.run("setup") shouldBe WatchListSync.Result.Done(moreWork = false)
 
-        private fun ok(body: WatchMutationResponse, status: Int = 200) = MockResponse()
-            .setResponseCode(status)
-            .setHeader("Content-Type", "application/json")
-            .setBody(json.encodeToString(WatchMutationResponse.serializer(), body))
+        db.updateLocation(area.id, 51.0, 8.5, 5_000f, null, null, "Home")
+        sync.run("edit") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        upserts().map { it.first } shouldBe listOf(area.id, area.id)
+        upserts().last().second.latitude shouldBe 51.0
+        fake.watches.map { it.localId }.toSet() shouldBe setOf(area.id, opaque.id)
+        db.server.getState(area.id)!!.apply {
+            uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+            ackedDefinitionRevision shouldBe 1L
+        }
+    }
+
+    /** Path and raw body of every upsert, as the server reads them. */
+    private fun rawUpserts(from: Int = 0) = fake.calls.drop(from)
+        .filter { it.method == "PUT" && it.path.startsWith(WATCHES_PATH) }
+        .map { it.path.removePrefix(WATCHES_PATH) to it.body }
+
+    private suspend fun filterWatchOf(filter: String): Watch = created { db.importing { insert(filterWatchRow(filter = filter)) } }
+
+    private fun obj(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
+
+    /** Stands in for an editor of filter watches, which the app doesn't have yet. */
+    private suspend fun editFilter(id: WatchId, filter: String) {
+        val other = Room.databaseBuilder(context, WatchRoomDb::class.java, "watch").build()
+        try {
+            other.watches().updateFilter(id, filter, WatchFilterCodec.FORMAT_VERSION)
+            other.watches().startNewDefinition(id)
+        } finally {
+            other.close()
+        }
+    }
+
+    private fun WatchServerStateEntity.breadth() = WatchListBreadth(
+        state = breadthState,
+        cause = breadthCause,
+        candidates = breadthCandidates,
+        candidateLimit = breadthCandidateLimit,
+        day = breadthDay,
+        hoursOverLimit = breadthHoursOverLimit,
+        tooBroadHours = breadthTooBroadHours,
+        matchLimit = breadthMatchLimit,
+    )
+
+    @Test
+    fun `legacy-equivalent watches upload the legacy bodies byte for byte, also while the server offers filters`() =
+        runBlocking<Unit> {
+            accessState.value = access(filters = true)
+            fake.filtersOn = true
+            val aircraft = created { db.createAircraft("3C65A3", "") }
+            val flight = created { db.createFlight("DLH123", "") }
+            val squawk = created { db.createSquawk("7700", "") }
+            val area = created { db.createLocation(50.0, 8.5, 3_333.3f, 1000, null, "Home", "") }
+            val legacyFilter = filterWatchOf("""{"area":{"latitude":50.0,"longitude":8.5,"radiusKm":5.0},"altitudeFt":{"max":5000}}""")
+
+            sync.run("create") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            rawUpserts() shouldBe listOf(
+                aircraft.id to """{"type":"hex","value":"3C65A3"}""",
+                flight.id to """{"type":"callsign","value":"DLH123"}""",
+                squawk.id to """{"type":"squawk","value":"7700"}""",
+                area.id to """{"type":"location","latitude":50.0,"longitude":8.5,"radiusKm":3.333300048828125,"minAltitudeFt":1000}""",
+                legacyFilter.id to """{"type":"location","latitude":50.0,"longitude":8.5,"radiusKm":5.0,"maxAltitudeFt":5000}""",
+            )
+
+            db.updateLocation(area.id, 51.0, 8.5, 3_333.3f, 1000, 2000, "Home")
+            val before = fake.calls.size
+            sync.run("edit") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            rawUpserts(before) shouldBe listOf(
+                area.id to """{"type":"location","latitude":51.0,"longitude":8.5,"radiusKm":3.333300048828125,"minAltitudeFt":1000,"maxAltitudeFt":2000,"expectedWatchRevision":1}""",
+            )
+            fake.watches.map { it.type }.toSet() shouldBe setOf("hex", "callsign", "squawk", "location")
+        }
+
+    @Test
+    fun `a filter without a legacy definition goes in the filter shape only while the server offers filters`() =
+        runBlocking<Unit> {
+            val squawks = filterWatchOf(SQUAWKS)
+            val held = filterWatchOf(SQUAWK_AREA)
+            val aircraft = created { db.createAircraft("3C65A3", "") }
+            db.updateNotification(aircraft.id, true)
+            val remoteHeld = fake.seedFilter(held.id, obj("""{"squawk":["7500"]}"""), presence = "absent")
+
+            sync.run("without filters") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            upserts().map { it.first } shouldBe listOf(aircraft.id)
+            db.server.getState(squawks.id) shouldBe null
+            db.server.getState(held.id)!!.apply {
+                serverWatchId shouldBe remoteHeld.watchId
+                ackedDefinitionRevision shouldBe null
+                presence shouldBe "absent"
+            }
+
+            // The server's filter copy survives a list read, and the other watch's events still apply
+            val matched = fake.event("matched", remoteOf(aircraft))
+            sync.requestReread()
+            sync.run("reread") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            upserts().map { it.first } shouldBe listOf(aircraft.id)
+            fake.calls.none { it.method == "DELETE" } shouldBe true
+            db.server.getTombstones(INSTALLATION_A).shouldBeEmpty()
+            fake.watches.map { it.localId }.toSet() shouldBe setOf(held.id, aircraft.id)
+            db.server.getState(aircraft.id)!!.lastMatchSeq shouldBe matched.seq
+
+            accessState.value = access(filters = true)
+            fake.filtersOn = true
+            val before = fake.calls.size
+            sync.run("with filters") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            rawUpserts(before) shouldBe listOf(
+                squawks.id to """{"filter":{"squawk":["7600","7700"]}}""",
+                held.id to """{"filter":$SQUAWK_AREA,"expectedWatchRevision":1}""",
+            )
+            listOf(squawks, held).forEach { watch ->
+                db.server.getState(watch.id)!!.apply {
+                    uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+                    ackedDefinitionRevision shouldBe 0L
+                }
+                remoteOf(watch).apply {
+                    type shouldBe "filter"
+                    value shouldBe null
+                }
+            }
+        }
+
+    @Test
+    fun `a filter refused as unavailable waits for a newer policy that offers filters`() = runBlocking<Unit> {
+        // The policy still lists filters while the server already stopped taking them
+        accessState.value = access(filters = true)
+        val squawks = filterWatchOf(SQUAWKS)
+        val aircraft = created { db.createAircraft("3C65A3", "") }
+        val remote = fake.seedFilter(squawks.id, obj("""{"squawk":["7500"]}"""), presence = "present")
+
+        sync.run("refused") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        upserts().map { it.first } shouldBe listOf(squawks.id, aircraft.id)
+        db.server.getState(squawks.id)!!.apply {
+            uploadState shouldBe WatchServerStateEntity.UPLOAD_FILTERS_UNAVAILABLE
+            uploadBlockedAt shouldBe NOW
+            serverWatchId shouldBe remote.watchId
+            serverRevision shouldBe 1L
+            ackedDefinitionRevision shouldBe null
+            presence shouldBe "present"
+        }
+        db.server.getTombstones(INSTALLATION_A).shouldBeEmpty()
+        fake.calls.none { it.method == "DELETE" } shouldBe true
+        fake.watches.single { it.localId == squawks.id } shouldBe remote
+        db.server.getState(aircraft.id)!!.uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+        coVerify(exactly = 1) { accessRepo.refreshThrottled(any()) }
+
+        val second = fake.calls.size
+        sync.requestReread()
+        sync.run("same policy") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        requests(second) shouldBe listOf("GET" to LIST_PATH)
+        db.server.getState(squawks.id)!!.apply {
+            uploadState shouldBe WatchServerStateEntity.UPLOAD_FILTERS_UNAVAILABLE
+            uploadBlockedAt shouldBe NOW
+        }
+
+        accessState.value = access(filters = true, fetchedAt = NOW.plusSeconds(60))
+        fake.filtersOn = true
+        val third = fake.calls.size
+        sync.run("newer policy") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        rawUpserts(third) shouldBe listOf(
+            squawks.id to """{"filter":{"squawk":["7600","7700"]},"expectedWatchRevision":1}""",
+        )
+        db.server.getState(squawks.id)!!.apply {
+            uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+            uploadBlockedAt shouldBe null
+            ackedDefinitionRevision shouldBe 0L
+        }
+    }
+
+    @Test
+    fun `a blocked filter edited to a legacy definition uploads at once in the legacy shape`() = runBlocking<Unit> {
+        accessState.value = access(filters = true)
+        val watch = filterWatchOf(SQUAWKS)
+
+        sync.run("refused") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        db.server.getState(watch.id)!!.uploadState shouldBe WatchServerStateEntity.UPLOAD_FILTERS_UNAVAILABLE
+        fake.watches.shouldBeEmpty()
+
+        editFilter(watch.id, """{"squawk":["7700"]}""")
+        val before = fake.calls.size
+        sync.run("legacy now") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        rawUpserts(before) shouldBe listOf(watch.id to """{"type":"squawk","value":"7700"}""")
+        db.server.getState(watch.id)!!.apply {
+            uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+            uploadBlockedAt shouldBe null
+            ackedDefinitionRevision shouldBe 1L
+        }
+    }
+
+    @Test
+    fun `a server copy of the same filter is the same definition in either shape`() = runBlocking<Unit> {
+        accessState.value = access(filters = true)
+        fake.filtersOn = true
+        val squawks = filterWatchOf(SQUAWKS)
+        val legacyRemote = created { db.createAircraft("3C65A3", "") }
+        val filterRemote = created { db.createAircraft("3C65A4", "") }
+        // Not in canonical order, the server's copy still decodes to the same filter
+        fake.seedFilter(squawks.id, obj("""{"squawk":["7700","7600"]}"""))
+        fake.seed(legacyRemote.id, "3C65A3", presence = "absent")
+        fake.seedFilter(filterRemote.id, obj("""{"hex":["3C65A4"]}"""))
+
+        sync.run("test") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        fake.calls.none { it.method == "PUT" || it.method == "DELETE" } shouldBe true
+        listOf(squawks, legacyRemote, filterRemote).forEach { watch ->
+            db.server.getState(watch.id)!!.apply {
+                uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+                ackedDefinitionRevision shouldBe 0L
+            }
+        }
+    }
+
+    @Test
+    fun `a server filter this build can't decode and a local filter it can't decode are left as they are`() =
+        runBlocking<Unit> {
+            accessState.value = access(filters = true)
+            fake.filtersOn = true
+            val squawks = filterWatchOf(SQUAWKS)
+            val opaque = unsendable(opaque = true, note = "")
+            val remoteSquawks = fake.seedFilter(
+                squawks.id,
+                obj("""{"squawk":["7600","7700"],"newerField":["X"]}"""),
+                presence = "present",
+            )
+            val remoteOpaque = fake.seedFilter(opaque.id, obj(SQUAWKS))
+            listOf(squawks.id to remoteSquawks, opaque.id to remoteOpaque).forEach { (id, remote) ->
+                db.server.upsertState(
+                    WatchServerStateEntity(
+                        watchId = id,
+                        installationId = INSTALLATION_A,
+                        serverWatchId = remote.watchId,
+                        serverRevision = 1,
+                        uploadState = WatchServerStateEntity.UPLOAD_SYNCED,
+                        sentGeneration = 0,
+                        ackedDefinitionRevision = 0,
+                        updatedAt = NOW,
+                    )
+                )
+            }
+
+            sync.run("first") shouldBe WatchListSync.Result.Done(moreWork = false)
+            sync.requestReread()
+            sync.run("reread") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            fake.calls.none { it.method == "PUT" || it.method == "DELETE" } shouldBe true
+            db.server.getTombstones(INSTALLATION_A).shouldBeEmpty()
+            fake.watches shouldBe listOf(remoteSquawks, remoteOpaque)
+            listOf(squawks.id to remoteSquawks, opaque.id to remoteOpaque).forEach { (id, remote) ->
+                db.server.getState(id)!!.apply {
+                    serverWatchId shouldBe remote.watchId
+                    uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+                    ackedDefinitionRevision shouldBe 0L
+                }
+            }
+            db.server.getState(squawks.id)!!.presence shouldBe "present"
+        }
+
+    @Test
+    fun `a server filter this build can't decode is never overwritten by a watch without a stored state`() =
+        runBlocking<Unit> {
+            accessState.value = access(filters = true)
+            fake.filtersOn = true
+            val squawks = filterWatchOf(SQUAWKS)
+            val remote = fake.seedFilter(squawks.id, obj("""{"squawk":["7600","7700"],"newerField":["X"]}"""))
+
+            sync.run("first") shouldBe WatchListSync.Result.Done(moreWork = false)
+            sync.requestReread()
+            sync.run("second") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            fake.calls.none { it.method == "PUT" || it.method == "DELETE" } shouldBe true
+            fake.watches shouldBe listOf(remote)
+            db.server.getState(squawks.id)!!.apply {
+                serverWatchId shouldBe remote.watchId
+                uploadState shouldBe WatchServerStateEntity.UPLOAD_NOT_COMPARABLE
+                ackedDefinitionRevision shouldBe null
+            }
+
+            // Once the server's copy compares again, an outdated one is edited as usual
+            val index = fake.watches.indexOfFirst { it.localId == squawks.id }
+            fake.watches[index] = fake.watches[index].copy(filter = obj("""{"squawk":["7500"]}"""))
+            sync.requestReread()
+            sync.run("comparable") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            rawUpserts() shouldBe listOf(squawks.id to """{"filter":$SQUAWKS,"expectedWatchRevision":1}""")
+            db.server.getState(squawks.id)!!.apply {
+                uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+                ackedDefinitionRevision shouldBe 0L
+            }
+        }
+
+    @Test
+    fun `the breadth is taken from every list read and cleared when the server omits it`() = runBlocking<Unit> {
+        accessState.value = access(filters = true)
+        fake.filtersOn = true
+        val watch = filterWatchOf(SQUAWK_AREA)
+        sync.run("setup") shouldBe WatchListSync.Result.Done(moreWork = false)
+        db.server.getState(watch.id)!!.breadth() shouldBe WatchListBreadth()
+
+        listOf(PENDING_BREADTH, OK_BREADTH, CANDIDATES_BREADTH, DAY_BREADTH, null).forEach { breadth ->
+            fake.setBreadth(watch.id, breadth)
+            sync.requestReread()
+            sync.run("reread") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            db.server.getState(watch.id)!!.apply {
+                breadth() shouldBe (breadth ?: WatchListBreadth())
+                serverRevision shouldBe 1L
+            }
+        }
+        upserts().map { it.first } shouldBe listOf(watch.id)
+    }
+
+    @Test
+    fun `the breadth of a mutation answer is stored and a local definition change clears it`() = runBlocking<Unit> {
+        accessState.value = access(filters = true)
+        fake.filtersOn = true
+        sync.run("setup") shouldBe WatchListSync.Result.Done(moreWork = false)
+        // Leaves the mutation answers as the only source of breadth
+        fake.intercept = { call ->
+            if (call.method == "GET" && call.path == LIST_PATH) {
+                problem(429, "installation_rate_exceeded", retryAfterHeader = "30")
+            } else {
+                null
+            }
+        }
+        fake.newBreadth = CANDIDATES_BREADTH
+        val watch = filterWatchOf(SQUAWK_AREA)
+        val before = fake.calls.size
+
+        sync.run("create")
+
+        requests(before) shouldBe listOf("PUT" to WATCHES_PATH + watch.id, "GET" to LIST_PATH)
+        db.server.getState(watch.id)!!.breadth() shouldBe CANDIDATES_BREADTH
+
+        db.updateLocation(watch.id, 51.0, 8.5, 5_000f, null, null, "")
+
+        db.server.getState(watch.id)!!.breadth() shouldBe WatchListBreadth()
+
+        fake.newBreadth = DAY_BREADTH
+        sync.run("edit")
+
+        upserts().map { it.first } shouldBe listOf(watch.id, watch.id)
+        db.server.getState(watch.id)!!.apply {
+            breadth() shouldBe DAY_BREADTH
+            ackedDefinitionRevision shouldBe 1L
+        }
+    }
+
+    @Test
+    fun `a pause reason the app doesn't know is stored as the server sent it`() = runBlocking<Unit> {
+        accessState.value = access(filters = true)
+        fake.filtersOn = true
+        val watch = filterWatchOf(SQUAWKS)
+        sync.run("setup") shouldBe WatchListSync.Result.Done(moreWork = false)
+        val index = fake.watches.indexOfFirst { it.localId == watch.id }
+        fake.watches[index] = fake.watches[index].copy(status = "paused", pauseReason = "too_broad")
+
+        sync.requestReread()
+        sync.run("reread") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        db.server.getState(watch.id)!!.apply {
+            status shouldBe "paused"
+            pauseReason shouldBe "too_broad"
+        }
+    }
+
+    @Test
+    fun `a capped rollup count is stored as capped`() = runBlocking<Unit> {
+        val (watch) = synced("3C65A3")
+        fake.rollup(remoteOf(watch), NOW.minus(Duration.ofHours(2)), count = 1000, coverage = "full", countCapped = true)
+        fake.rollup(remoteOf(watch), NOW.minus(Duration.ofHours(1)), count = 3, coverage = "full")
+
+        sync.run("rollups") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        storedRollups().map { it.aircraftCount to it.countCapped } shouldBe listOf(1000 to true, 3 to false)
+    }
+
+    private fun selections(from: Int = 0): List<SelectionRequest> = fake.calls.drop(from)
+        .filter { it.method == "PUT" && it.path == SELECTION_PATH }
+        .map { json.decodeFromString<SelectionRequest>(it.body) }
+
+    /** The alert settings a selection carries, by local id. */
+    private fun SelectionRequest.settings(): Map<String, String> =
+        watches.mapNotNull { entry -> entry.alertSettings?.let { entry.localId to it.toString() } }.toMap()
+
+    private fun aircraftEventsOn(fetchedAt: Instant = NOW) {
+        accessState.value = access(aircraftEvents = true, fetchedAt = fetchedAt)
+        fake.aircraftEventsOn = true
+    }
+
+    private fun replaceRemote(localId: String, change: (WatchListWatch) -> WatchListWatch) {
+        val index = fake.watches.indexOfFirst { it.localId == localId }
+        fake.watches[index] = change(fake.watches[index])
+    }
+
+    @Test
+    fun `default alert settings are never uploaded, whether the server omits or reports them`() = runBlocking<Unit> {
+        accessState.value = access(aircraftEvents = true)
+        val aircraft = created { db.createAircraft("3C65A3", "") }
+        val other = created { db.createAircraft("3C65A4", "") }
+        fake.seed(aircraft.id, "3C65A3", presence = "absent")
+        fake.seed(other.id, "3C65A4", presence = "absent")
+
+        // The server serves no aircraft events, so it omits the settings
+        sync.run("omitted") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        listOf(aircraft, other).forEach { watch ->
+            db.server.getState(watch.id)!!.apply {
+                uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+                serverAlertSettings shouldBe null
+                ackedSettingsGeneration shouldBe null
+            }
+        }
+
+        fake.aircraftEventsOn = true
+        sync.requestReread()
+        sync.run("reported") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        listOf(aircraft, other).forEach { watch ->
+            db.server.getState(watch.id)!!.apply {
+                serverAlertSettings shouldBe NO_SETTINGS
+                ackedSettingsGeneration shouldBe 0L
+            }
+        }
+
+        fake.aircraftEventsOn = false
+        sync.requestReread()
+        sync.run("omitted again") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        db.server.getState(aircraft.id)!!.apply {
+            serverAlertSettings shouldBe null
+            ackedSettingsGeneration shouldBe 0L
+        }
+        selections().shouldBeEmpty()
+        fake.calls.none { it.method == "PUT" || it.method == "DELETE" } shouldBe true
+    }
+
+    @Test
+    fun `a settings change goes in one selection that names every listed watch in the server's order`() =
+        runBlocking<Unit> {
+            aircraftEventsOn()
+            val opaque = unsendable(opaque = true, note = "")
+            fake.seed(opaque.id, "3C65B1", presence = "absent")
+            val changed = created { db.createAircraft("3C65A3", "") }
+            val disabled = created { db.createAircraft("3C65A4", "") }
+            sync.run("setup") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            replaceRemote(disabled.id) { it.copy(enabled = false, status = "paused", pauseReason = "user") }
+            // Moved first by a selection of another client
+            val moved = fake.watches.removeAt(fake.watches.indexOfFirst { it.localId == changed.id })
+            fake.watches.add(0, moved)
+            // A server watch without a local one, its tombstone is still pending when the selection goes
+            fake.seed("orphan", "3C65FF", presence = "absent")
+            val order = fake.watches.map { it.localId }
+            val listRevision = fake.revision
+            db.updateAlertSettings(changed.id, MATCHED)
+            val before = fake.calls.size
+
+            // The orphan's deletion is left to the next run
+            sync.run("settings") shouldBe WatchListSync.Result.Done(moreWork = true)
+
+            requests(before) shouldBe listOf("GET" to LIST_PATH, "PUT" to SELECTION_PATH)
+            fake.calls.single { it.path == SELECTION_PATH }.body shouldBe
+                    """{"expectedListRevision":$listRevision,"watches":[""" +
+                    """{"localId":"${changed.id}","enabled":true,"alertSettings":$MATCHED_SETTINGS},""" +
+                    """{"localId":"${opaque.id}","enabled":true},""" +
+                    """{"localId":"${disabled.id}","enabled":false},""" +
+                    """{"localId":"orphan","enabled":true}]}"""
+            selections().single().watches.map { it.localId } shouldBe order
+            remoteOf(localWatches().getValue(changed.id)).alertSettings shouldBe obj(MATCHED_SETTINGS)
+            db.server.getState(changed.id)!!.apply {
+                serverAlertSettings shouldBe MATCHED_SETTINGS
+                sentSettingsGeneration shouldBe 1L
+                sentAlertSettings shouldBe MATCHED_SETTINGS
+                ackedSettingsGeneration shouldBe 1L
+                settingsBlockedAt shouldBe null
+            }
+            syncState().listRevision shouldBe fake.revision
+
+            val second = fake.calls.size
+            sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            // The delete's answer carries no list revision, the events page has the list read again
+            requests(second) shouldBe listOf("DELETE" to WATCHES_PATH + "orphan", "GET" to LIST_PATH)
+            selections().size shouldBe 1
+        }
+
+    @Test
+    fun `alert settings wait for a policy that offers aircraft events`() = runBlocking<Unit> {
+        val (watch) = synced("3C65A3")
+        db.updateAlertSettings(watch.id, MATCHED)
+
+        sync.run("without") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        selections().shouldBeEmpty()
+        db.server.getState(watch.id)!!.ackedSettingsGeneration shouldBe null
+
+        aircraftEventsOn(fetchedAt = NOW.plusSeconds(60))
+        sync.run("with") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        selections().single().settings() shouldBe mapOf(watch.id to MATCHED_SETTINGS)
+        db.server.getState(watch.id)!!.ackedSettingsGeneration shouldBe 1L
+    }
+
+    @Test
+    fun `a settings change made while its selection is in flight stays pending`() = runBlocking<Unit> {
+        aircraftEventsOn()
+        val (watch) = synced("3C65A3")
+        db.updateAlertSettings(watch.id, MATCHED)
+        val left = WatchAlertSettings(setOf(WatchAlertSettings.AircraftEvent.LEFT))
+        fake.intercept = { call ->
+            if (call.path == SELECTION_PATH) {
+                fake.intercept = { null }
+                runBlocking { db.updateAlertSettings(watch.id, left) }
+            }
+            null
+        }
+
+        sync.run("in flight") shouldBe WatchListSync.Result.Done(moreWork = true)
+
+        db.server.getState(watch.id)!!.apply {
+            serverAlertSettings shouldBe MATCHED_SETTINGS
+            ackedSettingsGeneration shouldBe 1L
+        }
+        localWatches().getValue(watch.id).settingsGeneration shouldBe 2L
+
+        sync.run("follow-up") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        selections().map { it.settings() } shouldBe listOf(
+            mapOf(watch.id to MATCHED_SETTINGS),
+            mapOf(watch.id to """{"aircraftEvents":["left"]}"""),
+        )
+        db.server.getState(watch.id)!!.ackedSettingsGeneration shouldBe 2L
+    }
+
+    @Test
+    fun `a conflicting selection is rebuilt from a new list read and sent once more`() = runBlocking<Unit> {
+        aircraftEventsOn()
+        val (watch) = synced("3C65A3")
+        db.updateAlertSettings(watch.id, MATCHED)
+        fake.intercept = { call ->
+            if (call.path == SELECTION_PATH) {
+                fake.intercept = { null }
+                fake.revision++
+                problem(409, "revision_conflict")
+            } else {
+                null
+            }
+        }
+        val first = fake.revision
+        val before = fake.calls.size
+
+        sync.run("conflict") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        requests(before) shouldBe listOf(
+            "GET" to LIST_PATH,
+            "PUT" to SELECTION_PATH,
+            "GET" to LIST_PATH,
+            "PUT" to SELECTION_PATH,
+        )
+        selections().map { it.expectedListRevision } shouldBe listOf(first, first + 1)
+        db.server.getState(watch.id)!!.ackedSettingsGeneration shouldBe 1L
+    }
+
+    @Test
+    fun `a selection whose answer was lost is acknowledged from the list read after the conflict`() =
+        runBlocking<Unit> {
+            aircraftEventsOn()
+            val (watch) = synced("3C65A3")
+            db.updateAlertSettings(watch.id, MATCHED)
+            // Committed, then answered as the retry after a lost answer would be
+            fake.intercept = { call ->
+                if (call.path == SELECTION_PATH) {
+                    fake.intercept = { null }
+                    fake.select(call)
+                    problem(409, "revision_conflict")
+                } else {
+                    null
+                }
+            }
+            val before = fake.calls.size
+
+            sync.run("lost") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            requests(before) shouldBe listOf("GET" to LIST_PATH, "PUT" to SELECTION_PATH, "GET" to LIST_PATH)
+            db.server.getState(watch.id)!!.apply {
+                serverAlertSettings shouldBe MATCHED_SETTINGS
+                ackedSettingsGeneration shouldBe 1L
+            }
+
+            sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
+            selections().size shouldBe 1
+        }
+
+    @Test
+    fun `a selection committed while a match is outstanding and whose answer was lost alerts the match once`() =
+        runBlocking<Unit> {
+            aircraftEventsOn()
+            val (watch) = synced("3C65A3")
+            db.updateAlertSettings(watch.id, MATCHED)
+            val matched = fake.event("matched", remoteOf(watch))
+            // The server's list already shows the match the events poll has not read yet
+            replaceRemote(watch.id) { it.copy(presence = "present", eventSeq = matched.seq) }
+            // Committed, then the connection drops before the answer arrives
+            fake.intercept = { call ->
+                if (call.path == SELECTION_PATH) {
+                    fake.intercept = { null }
+                    fake.select(call).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+                } else {
+                    null
+                }
+            }
+
+            shouldThrow<IOException> { sync.run("lost") }
+
+            selections().size shouldBe 1
+            remoteOf(watch).alertSettings shouldBe obj(MATCHED_SETTINGS)
+
+            sync.run("recovery") shouldBe WatchListSync.Result.Done(moreWork = false)
+            sync.run("next") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            selections().size shouldBe 1
+            db.server.getState(watch.id)!!.apply {
+                serverAlertSettings shouldBe MATCHED_SETTINGS
+                ackedSettingsGeneration shouldBe 1L
+                lastMatchSeq shouldBe matched.seq
+            }
+            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), any()) }
+            coVerify(exactly = 1) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
+        }
+
+    @Test
+    fun `a selection that conflicts twice is left to a later run without failing this one`() = runBlocking<Unit> {
+        aircraftEventsOn()
+        val (watch) = synced("3C65A3")
+        db.updateAlertSettings(watch.id, MATCHED)
+        fake.intercept = { call -> if (call.path == SELECTION_PATH) problem(409, "revision_conflict") else null }
+        val matched = fake.event("matched", remoteOf(watch))
+
+        sync.run("conflicts") shouldBe WatchListSync.Result.Done(moreWork = true)
+
+        selections().size shouldBe 2
+        db.server.getState(watch.id)!!.apply {
+            ackedSettingsGeneration shouldBe 0L
+            eventSeq shouldBe matched.seq
+        }
+        localWatches().getValue(watch.id).alertSettings shouldBe MATCHED_SETTINGS
+    }
+
+    @Test
+    fun `alert settings refused as unavailable wait for a newer policy and hold back nothing else`() =
+        runBlocking<Unit> {
+            // The policy still lists aircraft events while the server already stopped serving them
+            accessState.value = access(aircraftEvents = true)
+            val (watch) = synced("3C65A3")
+            db.updateAlertSettings(watch.id, MATCHED)
+            val added = created { db.createAircraft("3C65A4", "") }
+            val matched = fake.event("matched", remoteOf(watch))
+            val before = fake.calls.size
+
+            sync.run("refused") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            requests(before) shouldBe listOf(
+                "PUT" to WATCHES_PATH + added.id,
+                "GET" to LIST_PATH,
+                "PUT" to SELECTION_PATH,
+            )
+            db.server.getState(watch.id)!!.apply {
+                settingsBlockedAt shouldBe NOW
+                ackedSettingsGeneration shouldBe null
+                serverWatchId shouldBe remoteOf(watch).watchId
+                uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+                eventSeq shouldBe matched.seq
+            }
+            localWatches().getValue(watch.id).alertSettings shouldBe MATCHED_SETTINGS
+            db.server.getState(added.id)!!.uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+            db.server.getTombstones(INSTALLATION_A).shouldBeEmpty()
+            fake.calls.none { it.method == "DELETE" } shouldBe true
+            coVerify(exactly = 1) { accessRepo.refreshThrottled(any()) }
+            coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any(), any()) }
+
+            sync.run("same policy") shouldBe WatchListSync.Result.Done(moreWork = false)
+            selections().size shouldBe 1
+
+            aircraftEventsOn(fetchedAt = NOW.plusSeconds(60))
+            sync.run("newer policy") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            selections().last().settings() shouldBe mapOf(watch.id to MATCHED_SETTINGS)
+            db.server.getState(watch.id)!!.ackedSettingsGeneration shouldBe 1L
+        }
+
+    @Test
+    fun `a selection refused as invalid keeps the watch on the server and its settings pending`() = runBlocking<Unit> {
+        aircraftEventsOn()
+        val (watch) = synced("3C65A3")
+        db.updateAlertSettings(watch.id, MATCHED)
+        fake.intercept = { call -> if (call.path == SELECTION_PATH) problem(400, "invalid_request") else null }
+
+        sync.run("invalid") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        db.server.getState(watch.id)!!.apply {
+            settingsBlockedAt shouldBe NOW
+            ackedSettingsGeneration shouldBe 0L
+            serverWatchId shouldBe remoteOf(watch).watchId
+            uploadState shouldBe WatchServerStateEntity.UPLOAD_SYNCED
+        }
+        localWatches().getValue(watch.id).alertSettings shouldBe MATCHED_SETTINGS
+        db.server.getTombstones(INSTALLATION_A).shouldBeEmpty()
+        fake.calls.none { it.method == "DELETE" } shouldBe true
+        fake.watches.map { it.localId } shouldBe listOf(watch.id)
+    }
+
+    private suspend fun selectionAnswerWithNewerPresence(conflict: Boolean) {
+        aircraftEventsOn()
+        val (watch) = synced("3C65A3")
+        db.updateAlertSettings(watch.id, MATCHED)
+        val matched = fake.event("matched", remoteOf(watch))
+        // The server's list already shows the match the events poll has not read yet
+        replaceRemote(watch.id) { it.copy(presence = "present", eventSeq = matched.seq) }
+        if (conflict) {
+            fake.intercept = { call ->
+                if (call.path == SELECTION_PATH) {
+                    fake.intercept = { null }
+                    fake.revision++
+                    problem(409, "revision_conflict")
+                } else {
+                    null
+                }
+            }
+        }
+
+        sync.run("select") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        selections().size shouldBe if (conflict) 2 else 1
+        db.server.getState(watch.id)!!.apply {
+            presence shouldBe "present"
+            eventSeq shouldBe matched.seq
+            lastMatchSeq shouldBe matched.seq
+            ackedSettingsGeneration shouldBe 1L
+        }
+        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, listOf("3C65A3"), 1, any(), any(), any()) }
+    }
+
+    @Test
+    fun `a selection answer with a presence the events poll has not applied leaves the match to alert`() =
+        runBlocking<Unit> { selectionAnswerWithNewerPresence(conflict = false) }
+
+    @Test
+    fun `a list read after a conflicting selection leaves the match to alert`() =
+        runBlocking<Unit> { selectionAnswerWithNewerPresence(conflict = true) }
+
+    @Test
+    fun `a presence match alerts every notifying watch whatever its alert settings, aircraft events alert none`() =
+        runBlocking<Unit> {
+            aircraftEventsOn()
+            val (pending, acknowledged) = synced("3C65A3", "3C65A4")
+            db.updateAlertSettings(acknowledged.id, MATCHED)
+            sync.run("acknowledge") shouldBe WatchListSync.Result.Done(moreWork = false)
+            db.server.getState(acknowledged.id)!!.ackedSettingsGeneration shouldBe 1L
+
+            db.updateAlertSettings(pending.id, MATCHED)
+            accessState.value = access(aircraftEvents = false)
+            val pendingMatch = fake.event("matched", remoteOf(pending))
+            fake.event("aircraft_matched", remoteOf(pending))
+            val acknowledgedMatch = fake.event("matched", remoteOf(acknowledged))
+            fake.event("aircraft_matched", remoteOf(acknowledged))
+            fake.event("aircraft_unmatched", remoteOf(acknowledged))
+
+            sync.run("events") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+            db.server.getState(pending.id)!!.apply {
+                ackedSettingsGeneration shouldBe 0L
+                presence shouldBe "present"
+                eventSeq shouldBe pendingMatch.seq
+            }
+            db.server.getState(acknowledged.id)!!.apply {
+                ackedSettingsGeneration shouldBe 1L
+                presence shouldBe "present"
+                eventSeq shouldBe acknowledgedMatch.seq
+            }
+            coVerify(exactly = 1) { alerts.postAlert(match { it.id == pending.id }, any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) {
+                alerts.postAlert(match { it.id == acknowledged.id }, any(), any(), any(), any(), any())
+            }
+            coVerify(exactly = 2) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) { alerts.postSummary(any(), any()) }
+        }
+
+    @Test
+    fun `a watch created again on the server has its alert settings sent again`() = runBlocking<Unit> {
+        aircraftEventsOn()
+        val (watch) = synced("3C65A3")
+        db.updateAlertSettings(watch.id, MATCHED)
+        sync.run("settings") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        // Gone from the server while it serves no aircraft events: the new copy is created without settings
+        accessState.value = access(aircraftEvents = false)
+        fake.aircraftEventsOn = false
+        fake.watches.removeAll { it.localId == watch.id }
+        fake.revision++
+        sync.requestReread()
+        sync.run("vanished") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        upserts().map { it.first } shouldBe listOf(watch.id, watch.id)
+        db.server.getState(watch.id)!!.apply {
+            serverWatchId shouldBe remoteOf(watch).watchId
+            serverAlertSettings shouldBe null
+            ackedSettingsGeneration shouldBe null
+        }
+
+        aircraftEventsOn(fetchedAt = NOW.plusSeconds(60))
+        sync.run("resend") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        selections().map { it.settings() } shouldBe List(2) { mapOf(watch.id to MATCHED_SETTINGS) }
+        db.server.getState(watch.id)!!.ackedSettingsGeneration shouldBe 1L
+
+        // Listed under another server watch, which starts with none
+        replaceRemote(watch.id) { it.copy(watchId = "server-recreated", alertSettings = null) }
+        fake.revision++
+        sync.requestReread()
+        sync.run("recreated") shouldBe WatchListSync.Result.Done(moreWork = false)
+
+        selections().size shouldBe 3
+        remoteOf(watch).alertSettings shouldBe obj(MATCHED_SETTINGS)
+        db.server.getState(watch.id)!!.apply {
+            serverWatchId shouldBe "server-recreated"
+            ackedSettingsGeneration shouldBe 1L
+        }
     }
 
     companion object {
         private val NOW: Instant = Instant.parse("2026-10-18T12:00:00Z")
         private const val INSTALLATION_A = "installation-a"
         private const val INSTALLATION_B = "installation-b"
-        private const val LIST_PATH = "/api/v1/watchlist"
-        private const val WATCHES_PATH = "/api/v1/watchlist/watches/"
-        private const val EVENTS_PATH = "/api/v1/watchlist/events"
-        private const val ROLLUPS_PATH = "/api/v1/watchlist/rollups"
 
-        /** The pause reasons the fake derives from the slots itself. */
-        private val DERIVED_PAUSES = setOf("over_limit", "tier")
+        private const val MATCHED_SETTINGS = """{"aircraftEvents":["matched"]}"""
+        private val MATCHED = WatchAlertSettings(setOf(WatchAlertSettings.AircraftEvent.MATCHED))
+
+        /** Filters without a legacy definition, in canonical form. */
+        private const val SQUAWKS = """{"squawk":["7600","7700"]}"""
+        private const val SQUAWK_AREA = """{"squawk":["7700"],"area":{"latitude":50.0,"longitude":8.5,"radiusKm":5.0}}"""
+
+        private val PENDING_BREADTH = WatchListBreadth(state = "pending")
+        private val OK_BREADTH = WatchListBreadth(state = "ok")
+        private val CANDIDATES_BREADTH =
+            WatchListBreadth(state = "too_broad", cause = "candidates", candidates = 1234, candidateLimit = 1000)
+        private val DAY_BREADTH = WatchListBreadth(
+            state = "too_broad",
+            cause = "runtime",
+            day = 20_000,
+            hoursOverLimit = 3,
+            tooBroadHours = 5,
+            matchLimit = 200,
+        )
     }
 }

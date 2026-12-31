@@ -3,6 +3,7 @@ package eu.darken.apl.watch.core
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.filter.WatchAlertSettings
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
 import io.mockk.coEvery
@@ -79,12 +80,27 @@ class WatchRepoSyncTest : BaseTest() {
     }
 
     @Test
-    fun `a note or notification change needs no sync`() = runTest {
+    fun `a note change needs no sync`() = runTest {
         val repo = create()
 
         repo.updateNote("a", "note")
-        repo.setNotification("a", true)
 
         verify(exactly = 0) { scheduler.requestSync(any()) }
+    }
+
+    @Test
+    fun `a notification or alert settings change requests a sync after it is stored`() = runTest {
+        val repo = create()
+        val settings = WatchAlertSettings(setOf(WatchAlertSettings.AircraftEvent.MATCHED))
+
+        repo.setNotification("a", true)
+        repo.setAlertSettings("b", settings)
+
+        coVerifyOrder {
+            db.updateNotification("a", true)
+            scheduler.requestSync(any())
+            db.updateAlertSettings("b", settings)
+            scheduler.requestSync(any())
+        }
     }
 }

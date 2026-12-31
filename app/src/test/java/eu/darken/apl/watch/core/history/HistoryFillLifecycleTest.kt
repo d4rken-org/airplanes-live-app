@@ -9,8 +9,6 @@ import eu.darken.apl.watch.core.WatchSettings
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.BACKFILL_PENDING
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_SYNCED
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.server.BackfillFollowUpPeriod
 import eu.darken.apl.watch.core.server.WatchBackfillFollowUp
 import eu.darken.apl.watch.core.server.WatchListSync.PendingBackfill
@@ -31,6 +29,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 import java.io.File
 import java.time.Instant
 import java.util.UUID
@@ -80,10 +79,7 @@ class HistoryFillLifecycleTest : BaseTest() {
         return WatchBackfillFollowUp(settings)
     }
 
-    private fun watch(id: String) = AircraftWatch(
-        BaseWatchEntity(id = id, watchType = AircraftWatchEntity.TYPE_KEY, definitionRevision = REVISION),
-        AircraftWatchEntity(id = id, hexCode = "3C65A3"),
-    )
+    private fun watch(id: String) = aircraftWatch(id = id, definitionRevision = REVISION, hex = "3C65A3")
 
     private fun row(watch: Watch, backfill: String) = WatchServerStateEntity(
         watchId = watch.id,

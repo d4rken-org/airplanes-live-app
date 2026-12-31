@@ -29,6 +29,7 @@ import eu.darken.apl.main.core.aircraft.Registration
 import eu.darken.apl.main.ui.MainActivity
 import eu.darken.apl.watch.core.server.WatchServerAlerts
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -87,6 +88,8 @@ class WatchAlertNotifications @Inject constructor(
             is FlightWatch -> CHANNEL_FLIGHT_ID
             is LocationWatch -> CHANNEL_LOCATION_ID
             is SquawkWatch -> CHANNEL_SQUAWK_ID
+            // Like a location watch, it matches whichever aircraft meet it
+            is FilterWatch -> CHANNEL_LOCATION_ID
         }
 
     private fun getBuilder(channelId: String) = NotificationCompat.Builder(context, channelId).apply {

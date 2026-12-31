@@ -30,11 +30,6 @@ import eu.darken.apl.server.status.ServerStatus
 import eu.darken.apl.server.status.ServerStatusTracker
 import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.FlightWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.FlightWatch
@@ -69,6 +64,10 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch
+import testhelper.watch.flightWatch
+import testhelper.watch.locationWatch
+import testhelper.watch.squawkWatch
 import java.io.IOException
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -259,15 +258,12 @@ class MainActivityVMTest : BaseTest() {
         tracked: Set<Aircraft> = emptySet(),
         server: WatchServerStatus? = null,
     ) = LocationWatch.Status(
-        watch = LocationWatch(
-            BaseWatchEntity(
-                id = LOCATION_ID,
-                watchType = LocationWatchEntity.TYPE_KEY,
-                latitude = 52.5,
-                longitude = 13.4,
-                radius = 25_000f,
-            ),
-            LocationWatchEntity(id = LOCATION_ID, label = "Berlin"),
+        watch = locationWatch(
+            id = LOCATION_ID,
+            latitude = 52.5,
+            longitude = 13.4,
+            radiusInMeters = 25_000f,
+            label = "Berlin",
         ),
         lastHit = null,
         tracked = tracked,
@@ -278,29 +274,20 @@ class MainActivityVMTest : BaseTest() {
         tracked: Set<Aircraft> = emptySet(),
         server: WatchServerStatus? = null,
     ) = SquawkWatch.Status(
-        watch = SquawkWatch(
-            BaseWatchEntity(id = SQUAWK_ID, watchType = SquawkWatchEntity.TYPE_KEY),
-            SquawkWatchEntity(id = SQUAWK_ID, code = "7700"),
-        ),
+        watch = squawkWatch(id = SQUAWK_ID, code = "7700"),
         lastHit = null,
         tracked = tracked,
         server = server,
     )
 
     private fun aircraftStatus(server: WatchServerStatus? = null) = AircraftWatch.Status(
-        watch = AircraftWatch(
-            BaseWatchEntity(id = AIRCRAFT_ID, watchType = AircraftWatchEntity.TYPE_KEY),
-            AircraftWatchEntity(id = AIRCRAFT_ID, hexCode = "4B1814"),
-        ),
+        watch = aircraftWatch(id = AIRCRAFT_ID, hex = "4B1814"),
         lastHit = null,
         server = server,
     )
 
     private fun flightStatus(server: WatchServerStatus? = null) = FlightWatch.Status(
-        watch = FlightWatch(
-            BaseWatchEntity(id = FLIGHT_ID, watchType = FlightWatchEntity.TYPE_KEY),
-            FlightWatchEntity(id = FLIGHT_ID, callsign = "DLH4AB"),
-        ),
+        watch = flightWatch(id = FLIGHT_ID, callsign = "DLH4AB"),
         lastHit = null,
         server = server,
     )

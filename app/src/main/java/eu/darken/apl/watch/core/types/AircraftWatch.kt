@@ -4,36 +4,46 @@ import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.core.aircraft.Registration
 import eu.darken.apl.watch.core.WatchId
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
+import eu.darken.apl.watch.core.db.types.WatchEntity
+import eu.darken.apl.watch.core.filter.WatchFilter
+import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.history.WatchCheck
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import java.time.Instant
 
-
+/** Built by [Watch.from] for a filter of exactly one hex. */
 data class AircraftWatch(
-    private val base: BaseWatchEntity,
-    private val specific: AircraftWatchEntity,
+    private val row: WatchEntity,
+    private val decoded: WatchFilter,
 ) : Watch {
     override val id: WatchId
-        get() = base.id
+        get() = row.id
     override val addedAt: Instant
-        get() = base.createdAt
+        get() = row.createdAt
     override val note: String
-        get() = base.userNote
+        get() = row.note
     override val isNotificationEnabled: Boolean
-        get() = base.notificationEnabled
+        get() = row.notificationEnabled
 
     override val definitionRevision: Long
-        get() = base.definitionRevision
+        get() = row.definitionRevision
     override val localGeneration: Long
-        get() = base.localGeneration
+        get() = row.localGeneration
+
+    override val name: String?
+        get() = row.name
+    override val filter: WatchFilterCodec.StoredResult
+        get() = WatchFilterCodec.StoredResult.Decoded(decoded)
+    override val alertSettings: String?
+        get() = row.alertSettings
+    override val settingsGeneration: Long
+        get() = row.settingsGeneration
 
     val hex: AircraftHex
-        get() = specific.hexCode
+        get() = decoded.hex.single()
 
     val lastRegistration: Registration?
-        get() = specific.lastRegistration
+        get() = row.lastRegistration
 
     fun matches(ac: Aircraft): Boolean {
         return ac.hex.uppercase() == hex.uppercase()

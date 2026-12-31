@@ -7,14 +7,13 @@ import eu.darken.apl.server.api.RequestLimits
 import eu.darken.apl.server.api.RequestRate
 import eu.darken.apl.server.api.TierPolicy
 import eu.darken.apl.server.api.Usage
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.server.WatchServerStatus.PauseReason
 import eu.darken.apl.watch.core.types.AircraftWatch
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 import java.time.Instant
 
 class OverLimitBannerTest : BaseTest() {
@@ -68,10 +67,7 @@ class OverLimitBannerTest : BaseTest() {
     }
 
     private fun status(id: String, server: WatchServerStatus?) = AircraftWatch.Status(
-        watch = AircraftWatch(
-            BaseWatchEntity(id = id, watchType = AircraftWatchEntity.TYPE_KEY),
-            AircraftWatchEntity(id = id, hexCode = "3C65A3"),
-        ),
+        watch = aircraftWatch(id = id, hex = "3C65A3"),
         lastHit = null,
         server = server,
     )

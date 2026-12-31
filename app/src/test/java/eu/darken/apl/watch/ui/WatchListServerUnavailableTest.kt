@@ -11,8 +11,6 @@ import eu.darken.apl.watch.core.WatchLimit
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.WatchSettings
 import eu.darken.apl.watch.core.WatchSortMode
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.history.WatchHistoryRepo
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -38,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.squawkWatch
 
 class WatchListServerUnavailableTest : BaseTest() {
 
@@ -115,10 +114,7 @@ class WatchListServerUnavailableTest : BaseTest() {
     }
 
     private fun squawk(id: String) = SquawkWatch.Status(
-        watch = SquawkWatch(
-            BaseWatchEntity(id = id, watchType = SquawkWatchEntity.TYPE_KEY),
-            SquawkWatchEntity(id = id, code = "7700"),
-        ),
+        watch = squawkWatch(id = id, code = "7700"),
         lastHit = null,
     )
 

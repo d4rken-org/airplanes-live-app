@@ -1,7 +1,6 @@
 package eu.darken.apl.watch.ui
 
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
+import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
 import eu.darken.apl.watch.core.history.WatchCheck
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.server.WatchServerStatus.PauseReason
@@ -9,6 +8,7 @@ import eu.darken.apl.watch.core.types.AircraftWatch
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 import java.time.Instant
 
 class WatchServerLabelTest : BaseTest() {
@@ -61,6 +61,24 @@ class WatchServerLabelTest : BaseTest() {
     }
 
     @Test
+    fun `a stored pause reason the app doesn't know is labelled as not checked`() {
+        listOf("too_broad", "some_future_reason").forEach { reason ->
+            val stored = WatchServerStateEntity(
+                watchId = "a1",
+                installationId = "installation-a",
+                serverWatchId = "server-1",
+                serverRevision = 1,
+                uploadState = WatchServerStateEntity.UPLOAD_SYNCED,
+                status = "paused",
+                pauseReason = reason,
+                updatedAt = Instant.EPOCH,
+            )
+
+            WatchServerLabel.of(status(server = WatchServerStatus.from(stored)), true) shouldBe WatchServerLabel.NOT_CHECKED
+        }
+    }
+
+    @Test
     fun `a refused upload is labelled while the server does not hold the watch`() {
         WatchServerLabel.of(status(server = refused(WatchServerStatus.Rejection.INVALID)), true) shouldBe
                 WatchServerLabel.REJECTED_INVALID
@@ -93,10 +111,7 @@ class WatchServerLabelTest : BaseTest() {
     }
 
     private fun status(server: WatchServerStatus? = null) = AircraftWatch.Status(
-        watch = AircraftWatch(
-            BaseWatchEntity(id = "a1", watchType = AircraftWatchEntity.TYPE_KEY),
-            AircraftWatchEntity(id = "a1", hexCode = "3C65A3"),
-        ),
+        watch = aircraftWatch(id = "a1", hex = "3C65A3"),
         lastHit = null,
         server = server,
     )

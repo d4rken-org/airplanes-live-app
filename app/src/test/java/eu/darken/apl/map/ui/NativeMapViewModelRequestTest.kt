@@ -37,7 +37,6 @@ import eu.darken.apl.server.status.ServerStatus
 import eu.darken.apl.server.status.ServerStatusTracker
 import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.Watch
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -72,6 +71,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -254,9 +254,7 @@ class NativeMapViewModelRequestTest : BaseTest() {
         withTimeoutOrNull(1_000) { viewModel.events.first() } shouldBe null
     }
 
-    private fun watch(hex: String) = mockk<AircraftWatch>(relaxed = true) {
-        every { this@mockk.hex } returns hex
-    }
+    private fun watch(hex: String) = aircraftWatch(hex = hex)
 
     @Test
     fun `a map opened for a place starts there`() = runTest {

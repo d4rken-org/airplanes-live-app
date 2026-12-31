@@ -50,6 +50,7 @@ import eu.darken.apl.watch.core.LocationRadiusException
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchLiveCheck
 import eu.darken.apl.watch.core.WatchRepo
+import eu.darken.apl.watch.core.capabilities
 import eu.darken.apl.watch.core.history.HistoryFill
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.HourAircraftState
@@ -64,6 +65,7 @@ import eu.darken.apl.watch.core.server.WatchBackfillFollowUp
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -174,10 +176,9 @@ class WatchDetailsViewModel @Inject constructor(
         }
         .onStart { emit(ChartState.Loading) }
 
-    /** Only squawk and location watches count aircraft, the others are either seen or not. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val counts: Flow<ChartState<WatchCountChartData>?> = status
-        .map { it.id to it.isCounting }
+        .map { it.id to it.watch.capabilities(null).counts }
         .distinctUntilChanged()
         .flatMapLatest { (id, counting) ->
             if (!counting) flowOf(null)
@@ -196,7 +197,11 @@ class WatchDetailsViewModel @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val live: Flow<LiveCheck?> = status
-        .map { alert -> alert.watch.takeIf { alert.isCounting && alert.server?.let { it.isHeld && it.presence == WatchServerStatus.Presence.PRESENT } == true } }
+        .map { alert ->
+            val capabilities = alert.watch.capabilities(null)
+            val present = alert.server?.let { it.isHeld && it.presence == WatchServerStatus.Presence.PRESENT } == true
+            alert.watch.takeIf { capabilities.counts && capabilities.liveCheck && present }
+        }
         .distinctUntilChanged { old, new -> old?.id == new?.id && old?.definitionRevision == new?.definitionRevision }
         .transformLatest { watch ->
             if (watch == null) {
@@ -257,6 +262,7 @@ class WatchDetailsViewModel @Inject constructor(
                 is FlightWatch.Status -> alert.tracked.firstOrNull() ?: aircraftRepo.findByCallsign(alert.callsign)
                 is SquawkWatch.Status -> null
                 is LocationWatch.Status -> null
+                is FilterWatch.Status -> null
             }
         }
         .distinctUntilChanged()
@@ -303,10 +309,10 @@ class WatchDetailsViewModel @Inject constructor(
         val pickable: Boolean get() = lists || replays
     }
 
-    private val hourAccess: Flow<HourAccess> = combine(
-        status.map { it.id to (it is LocationWatch.Status) }.distinctUntilChanged(),
-        accessRepo.state.map { (it?.offersWatchHourAircraft == true) to (it?.hasHistoryAreaTracks == true) }.distinctUntilChanged(),
-    ) { (id, isLocation), (lists, replays) -> HourAccess(id, lists = isLocation && lists, replays = isLocation && replays) }
+    private val hourAccess: Flow<HourAccess> = combine(status.map { it.watch }, accessRepo.state) { watch, access ->
+        val capabilities = watch.capabilities(access)
+        HourAccess(watch.id, lists = capabilities.hourList, replays = capabilities.areaReplay)
+    }
         .distinctUntilChanged()
         .onEach { if (!it.pickable) selectedHours.value = emptyList() }
 
@@ -319,10 +325,9 @@ class WatchDetailsViewModel @Inject constructor(
         .distinctUntilChanged()
 
     /** Seen hours of an aircraft watch open on the map where there is aircraft history, also as an upsell. */
-    private val hourReplay: Flow<Boolean> = combine(
-        status.map { it is AircraftWatch.Status }.distinctUntilChanged(),
-        accessRepo.state.map { it?.hasHistoryTracks == true }.distinctUntilChanged(),
-    ) { isAircraft, hasHistory -> isAircraft && hasHistory }
+    private val hourReplay: Flow<Boolean> = combine(status.map { it.watch }, accessRepo.state) { watch, access ->
+        watch.capabilities(access).directReplay
+    }
         .distinctUntilChanged()
 
     private data class HourLoad(val hours: List<Instant>, val aircraft: HourAircraftState?, val access: HourAccess)
@@ -646,6 +651,8 @@ class WatchDetailsViewModel @Inject constructor(
                     )
                 }
             }
+
+            is FilterWatch.Status -> return@launch
         }
         navTo(DestinationMap(mapOptions = mapOptions))
     }
@@ -656,7 +663,7 @@ class WatchDetailsViewModel @Inject constructor(
             is AircraftWatch.Status -> DestinationSearch(targetHexes = listOf(watchStatus.hex))
             is FlightWatch.Status -> DestinationSearch(targetCallsigns = listOf(watchStatus.callsign))
             is SquawkWatch.Status -> DestinationSearch(targetSquawks = listOf(watchStatus.squawk))
-            is LocationWatch.Status -> return@launch
+            is LocationWatch.Status, is FilterWatch.Status -> return@launch
         }
         navTo(destination)
     }
@@ -829,7 +836,3 @@ class WatchDetailsViewModel @Inject constructor(
         private val CLOCK_TICK: Duration = Duration.ofSeconds(30)
     }
 }
-
-/** Squawk and location watches count the aircraft they match, the others match one aircraft. */
-internal val Watch.Status.isCounting: Boolean
-    get() = this is SquawkWatch.Status || this is LocationWatch.Status

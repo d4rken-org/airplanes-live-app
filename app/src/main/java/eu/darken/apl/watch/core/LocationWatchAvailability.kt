@@ -2,7 +2,7 @@ package eu.darken.apl.watch.core
 
 import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.session.SessionState
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
+import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
 
 enum class LocationWatchAvailability {
     AVAILABLE,
@@ -19,6 +19,6 @@ fun locationWatchAvailability(access: AccessState?, session: SessionState): Loca
     if (session !is SessionState.Active) return LocationWatchAvailability.SESSION_UNUSABLE
     if (access?.restricted == true) return LocationWatchAvailability.RESTRICTED
     if (access == null || access.installationId != session.installationId) return LocationWatchAvailability.NOT_LOADED
-    if (!access.allowsWatchType(LocationWatchEntity.TYPE_KEY)) return LocationWatchAvailability.TIER_EXCLUDED
+    if (!access.allowsWatchType(LegacyWatchTypes.LOCATION)) return LocationWatchAvailability.TIER_EXCLUDED
     return LocationWatchAvailability.AVAILABLE
 }

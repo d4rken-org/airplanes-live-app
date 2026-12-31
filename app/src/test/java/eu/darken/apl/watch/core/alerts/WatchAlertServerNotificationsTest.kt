@@ -14,8 +14,6 @@ import eu.darken.apl.common.units.DistanceUnitSetting
 import eu.darken.apl.main.core.AircraftRepo
 import eu.darken.apl.main.core.GeneralSettings
 import eu.darken.apl.watch.core.db.WatchDatabase
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.types.AircraftWatch
 import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
@@ -41,6 +39,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch as testAircraftWatch
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -132,10 +131,7 @@ class WatchAlertServerNotificationsTest {
 
     private fun photo() = WatchAlertPhoto(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888), "Jane Doe")
 
-    private fun aircraftWatch(hex: String = "3c65a3", lastRegistration: String? = null) = AircraftWatch(
-        BaseWatchEntity(id = "aircraft", watchType = AircraftWatchEntity.TYPE_KEY),
-        AircraftWatchEntity(id = "aircraft", hexCode = hex, lastRegistration = lastRegistration),
-    )
+    private fun aircraftWatch(hex: String = "3c65a3", lastRegistration: String? = null) = testAircraftWatch(id = "aircraft", hex = hex, lastRegistration = lastRegistration)
 
     private suspend fun location() = db.createLocation(
         latitude = 52.5,

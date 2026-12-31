@@ -12,9 +12,6 @@ import eu.darken.apl.server.access.AccessState
 import eu.darken.apl.server.access.replayPolicy
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.history.WatchActivityGrid
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.AircraftWatch
@@ -41,6 +38,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch
+import testhelper.watch.locationWatch
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -266,23 +265,17 @@ class WatchDetailsViewModelHourReplayTest {
         WatchActivityGrid.Slot(state, 1, hours.toList())
 
     private fun aircraftStatus() = AircraftWatch.Status(
-        watch = AircraftWatch(
-            BaseWatchEntity(id = AIRCRAFT_ID, watchType = AircraftWatchEntity.TYPE_KEY),
-            AircraftWatchEntity(id = AIRCRAFT_ID, hexCode = HEX),
-        ),
+        watch = aircraftWatch(id = AIRCRAFT_ID, hex = HEX),
         lastHit = null,
     )
 
     private fun locationStatus() = LocationWatch.Status(
-        watch = LocationWatch(
-            BaseWatchEntity(
-                id = LOCATION_ID,
-                watchType = LocationWatchEntity.TYPE_KEY,
-                latitude = 52.5,
-                longitude = 13.4,
-                radius = 25_000f,
-            ),
-            LocationWatchEntity(id = LOCATION_ID, label = "Berlin"),
+        watch = locationWatch(
+            id = LOCATION_ID,
+            latitude = 52.5,
+            longitude = 13.4,
+            radiusInMeters = 25_000f,
+            label = "Berlin",
         ),
         lastHit = null,
     )

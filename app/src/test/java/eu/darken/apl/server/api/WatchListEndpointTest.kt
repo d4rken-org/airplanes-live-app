@@ -9,6 +9,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
@@ -97,6 +98,7 @@ class WatchListEndpointTest : BaseTest() {
             type = "hex",
             value = "3C65A3",
             revision = 1,
+            enabled = true,
             status = "active",
             createdAt = 1_759_000_000_000L,
             updatedAt = 1_759_000_000_000L,
@@ -147,6 +149,7 @@ class WatchListEndpointTest : BaseTest() {
             radiusKm shouldBe 5.0
             minAltitudeFt shouldBe 1_000
             maxAltitudeFt shouldBe 10_000
+            enabled shouldBe true
             status shouldBe "paused"
             pauseReason shouldBe "lease"
             presence shouldBe "present"
@@ -286,6 +289,74 @@ class WatchListEndpointTest : BaseTest() {
         error.status shouldBe 502
         error.retryAfterSeconds.shouldBeNull()
         error.detail.shouldBeNull()
+    }
+
+    @Test
+    fun `a selection names every watch and carries alert settings only where it changes them`() = runTest {
+        mockWebServer.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "serverTime": 1760000000000,
+                  "revision": 8,
+                  "state": "active",
+                  "limits": {"maxActiveWatches": 10, "maxStoredWatches": 50},
+                  "watches": [
+                    {"localId": "local-1", "watchId": "watch-1", "type": "hex", "value": "3C65A3",
+                     "revision": 1, "enabled": true, "status": "active",
+                     "createdAt": 1759000000000, "updatedAt": 1759000000000,
+                     "presence": "unknown", "eventSeq": 0, "backfill": "done",
+                     "alertSettings": {"aircraftEvents": []}},
+                    {"localId": "local-2", "watchId": "watch-2", "type": "squawk", "value": "7700",
+                     "revision": 2, "enabled": false, "status": "paused", "pauseReason": "user",
+                     "createdAt": 1759000000000, "updatedAt": 1759000000000,
+                     "presence": "absent", "eventSeq": 3, "backfill": "done",
+                     "alertSettings": {"aircraftEvents": ["lost", "matched"]}}
+                  ],
+                  "cursor": 12
+                }
+                """.trimIndent()
+            )
+        )
+        val settings = ServerModule.serverJson().parseToJsonElement("""{"aircraftEvents":["lost","matched"]}""")
+
+        val response = endpoint.putSelection(
+            "token-value",
+            SelectionRequest(
+                expectedListRevision = 7,
+                watches = listOf(
+                    SelectionEntry(localId = "local-1", enabled = true),
+                    SelectionEntry(localId = "local-2", enabled = false, alertSettings = settings.jsonObject),
+                ),
+            ),
+        )
+
+        val request = mockWebServer.takeRequest()
+        request.shouldHit("PUT", "/api/v1/watchlist/selection")
+        request.body.readUtf8() shouldBe """{"expectedListRevision":7,"watches":[""" +
+                """{"localId":"local-1","enabled":true},""" +
+                """{"localId":"local-2","enabled":false,"alertSettings":{"aircraftEvents":["lost","matched"]}}]}"""
+        response.revision shouldBe 8L
+        response.cursor shouldBe 12L
+        response.watches.map { it.localId to it.enabled } shouldBe listOf("local-1" to true, "local-2" to false)
+        response.watches.map { it.alertSettings.toString() } shouldBe
+                listOf("""{"aircraftEvents":[]}""", """{"aircraftEvents":["lost","matched"]}""")
+    }
+
+    @Test
+    fun `selection failures carry the problem`() = runTest {
+        enqueueProblem(409, ServerCodes.REVISION_CONFLICT)
+        enqueueProblem(400, ServerCodes.INVALID_REQUEST)
+        enqueueProblem(403, ServerCodes.WATCH_AIRCRAFT_EVENTS_UNAVAILABLE)
+        enqueueProblem(429, ServerCodes.WATCH_MUTATION_BUDGET_EXCEEDED, retryAfterSeconds = 30)
+
+        val request = SelectionRequest(expectedListRevision = 1, watches = listOf(SelectionEntry("local-1", true)))
+        suspend fun select() = shouldThrow<ServerApiException> { endpoint.putSelection("token-value", request) }
+
+        select().shouldMatch(409, ServerCodes.REVISION_CONFLICT)
+        select().shouldMatch(400, ServerCodes.INVALID_REQUEST)
+        select().shouldMatch(403, ServerCodes.WATCH_AIRCRAFT_EVENTS_UNAVAILABLE)
+        select().shouldMatch(429, ServerCodes.WATCH_MUTATION_BUDGET_EXCEEDED, retryAfterSeconds = 30L)
     }
 
     @Test

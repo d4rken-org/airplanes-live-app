@@ -6,8 +6,6 @@ import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOA
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_REJECTED_INVALID
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_REJECTED_STORAGE
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_SYNCED
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.server.BackfillFollowUpPeriod
 import eu.darken.apl.watch.core.server.WatchListSync.PendingBackfill
 import eu.darken.apl.watch.core.server.WatchServerMode
@@ -15,6 +13,7 @@ import eu.darken.apl.watch.core.types.AircraftWatch
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 import java.time.Instant
 
 class HistoryFillTest : BaseTest() {
@@ -23,15 +22,7 @@ class HistoryFillTest : BaseTest() {
     private val openAt = since.plusSeconds(60)
     private val closedAt = since.plusSeconds(871)
 
-    private fun watch(definitionRevision: Long, note: String = "") = AircraftWatch(
-        BaseWatchEntity(
-            id = WATCH_ID,
-            watchType = AircraftWatchEntity.TYPE_KEY,
-            userNote = note,
-            definitionRevision = definitionRevision,
-        ),
-        AircraftWatchEntity(id = WATCH_ID, hexCode = "3C65A3"),
-    )
+    private fun watch(definitionRevision: Long, note: String = "") = aircraftWatch(id = WATCH_ID, note = note, definitionRevision = definitionRevision, hex = "3C65A3")
 
     private fun row(
         acked: Long?,

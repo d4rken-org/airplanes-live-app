@@ -45,14 +45,11 @@ import eu.darken.apl.server.api.AirportSearchResultDto
 import eu.darken.apl.server.api.AirportSummaryDto
 import eu.darken.apl.server.api.FeederMonitorLatest
 import eu.darken.apl.server.api.LinkedFeeder
-import eu.darken.apl.watch.core.WatchId
+import eu.darken.apl.server.api.WatchDefinition
 import eu.darken.apl.watch.core.WatchLimit
 import eu.darken.apl.watch.core.WatchSortMode
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.FlightWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
+import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
+import eu.darken.apl.watch.core.db.types.WatchEntity
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.HourAircraftState
 import eu.darken.apl.watch.core.history.HourCoverage
@@ -64,6 +61,7 @@ import eu.darken.apl.watch.core.history.WatchCountChartData
 import eu.darken.apl.watch.core.makeWatchId
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -286,11 +284,21 @@ private fun recorded(watch: Watch, count: (Instant) -> Int): (Instant) -> Int? =
     else count(hour)
 }
 
-private fun baseEntity(id: WatchId, type: String, age: Duration, notify: Boolean) = BaseWatchEntity(
-    id = id,
-    createdAt = fixedTime.minus(age),
-    watchType = type,
-    notificationEnabled = notify,
+private fun watchOf(
+    definition: WatchDefinition,
+    age: Duration,
+    notify: Boolean,
+    name: String? = null,
+    lastRegistration: String? = null,
+) = Watch.from(
+    WatchEntity.legacy(
+        definition = definition,
+        id = makeWatchId(),
+        createdAt = fixedTime.minus(age),
+        name = name,
+        notificationEnabled = notify,
+        lastRegistration = lastRegistration,
+    )
 )
 
 /** A watch the server holds and checks. */
@@ -310,12 +318,12 @@ private fun checked(watch: Watch, present: Boolean, matchedAt: Instant, matched:
 
 private val lastCheckAt = fixedTime.minusSeconds(30)
 
-private val aircraftWatch = makeWatchId().let { id ->
-    AircraftWatch(
-        base = baseEntity(id, AircraftWatchEntity.TYPE_KEY, Duration.ofDays(20), notify = true),
-        specific = AircraftWatchEntity(id = id, hexCode = mockAircraft1.hex, lastRegistration = mockAircraft1.registration),
-    )
-}
+private val aircraftWatch = watchOf(
+    LegacyWatchTypes.aircraft(mockAircraft1.hex),
+    Duration.ofDays(20),
+    notify = true,
+    lastRegistration = mockAircraft1.registration,
+) as AircraftWatch
 private val aircraftWatchStatus = checked(aircraftWatch, present = true, lastCheckAt, listOf(mockAircraft1)).let {
     AircraftWatch.Status(watch = aircraftWatch, lastHit = it.lastMatch, tracked = setOf(mockAircraft1), server = it)
 }
@@ -327,12 +335,7 @@ private fun aircraftWatchCount(hour: Instant): Int {
     return if (outbound == (utc.hour in 9..21)) 1 else 0
 }
 
-private val flightWatch = makeWatchId().let { id ->
-    FlightWatch(
-        base = baseEntity(id, FlightWatchEntity.TYPE_KEY, Duration.ofDays(30), notify = false),
-        specific = FlightWatchEntity(id = id, callsign = "BAW902"),
-    )
-}
+private val flightWatch = watchOf(LegacyWatchTypes.flight("BAW902"), Duration.ofDays(30), notify = false) as FlightWatch
 private val flightWatchLastSeen = Instant.parse("2026-01-15T08:52:00Z")
 private val flightWatchStatus = checked(
     flightWatch,
@@ -344,12 +347,7 @@ private val flightWatchStatus = checked(
 /** London to Frankfurt every morning. */
 private fun flightWatchCount(hour: Instant): Int = if (hour.atZone(ZoneOffset.UTC).hour in 7..8) 1 else 0
 
-private val squawkWatch = makeWatchId().let { id ->
-    SquawkWatch(
-        base = baseEntity(id, SquawkWatchEntity.TYPE_KEY, Duration.ofDays(40), notify = true),
-        specific = SquawkWatchEntity(id = id, code = "7700"),
-    )
-}
+private val squawkWatch = watchOf(LegacyWatchTypes.squawk("7700"), Duration.ofDays(40), notify = true) as SquawkWatch
 private val squawkWatchTracked = setOf(
     mockAircraft2.copy(squawk = squawkWatch.code),
     mockAircraft3.copy(squawk = squawkWatch.code),
@@ -364,16 +362,12 @@ private fun squawkWatchCount(hour: Instant): Int {
 }
 
 // Bad Homburg, north of Frankfurt
-private val homeWatch = makeWatchId().let { id ->
-    LocationWatch(
-        base = baseEntity(id, LocationWatchEntity.TYPE_KEY, Duration.ofDays(12), notify = true).copy(
-            latitude = 50.2270,
-            longitude = 8.6180,
-            radius = 5_000f,
-        ),
-        specific = LocationWatchEntity(id = id, label = "Home"),
-    )
-}
+private val homeWatch = watchOf(
+    LegacyWatchTypes.location(50.2270, 8.6180, 5_000f, minAltitudeFt = null, maxAltitudeFt = null),
+    Duration.ofDays(12),
+    notify = true,
+    name = "Home",
+) as LocationWatch
 private val homeTracked = setOf(
     FakeAircraft(
         hex = "3C49C3",
@@ -463,7 +457,7 @@ internal fun WatchContent() {
                 serverLabel = serverLabel,
             )
 
-            is SquawkWatch.Status -> WatchListViewModel.WatchItem.Multi(
+            is SquawkWatch.Status, is FilterWatch.Status -> WatchListViewModel.WatchItem.Multi(
                 status = status,
                 ourLocation = ourLocation,
                 activity = activity[status.id],
