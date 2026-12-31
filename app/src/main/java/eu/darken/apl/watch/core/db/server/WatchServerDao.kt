@@ -29,6 +29,13 @@ interface WatchServerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertState(state: WatchServerStateEntity)
 
+    @Query(
+        "UPDATE watch_server_state SET breadth_state = NULL, breadth_cause = NULL, breadth_candidates = NULL, " +
+                "breadth_candidate_limit = NULL, breadth_day = NULL, breadth_hours_over_limit = NULL, " +
+                "breadth_too_broad_hours = NULL, breadth_match_limit = NULL WHERE watch_id = :watchId"
+    )
+    suspend fun clearBreadth(watchId: WatchId): Int
+
     @Query("DELETE FROM watch_server_state WHERE watch_id = :watchId")
     suspend fun deleteState(watchId: WatchId): Int
 
@@ -60,6 +67,24 @@ interface WatchServerDao {
                 "OR EXISTS(SELECT 1 FROM watch_server_tombstones WHERE installation_id != :installationId)"
     )
     fun otherInstallation(installationId: String): Flow<Boolean>
+
+    /**
+     * Whether a refusal under a policy fetched before [fetchedAt] still holds back an upload ([filters]) or
+     * alert settings that are still pending ([aircraftEvents]).
+     */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM watch_server_state s JOIN watch w ON w.id = s.watch_id " +
+                "WHERE s.installation_id = :installationId AND (" +
+                "(:filters AND s.upload_state = 'filters_unavailable' AND s.upload_blocked_at < :fetchedAt) OR " +
+                "(:aircraftEvents AND s.settings_blocked_at < :fetchedAt AND w.settings_generation > 0 " +
+                "AND (s.acked_settings_generation IS NULL OR s.acked_settings_generation != w.settings_generation))))"
+    )
+    suspend fun hasBlockedBefore(
+        installationId: String,
+        fetchedAt: Instant,
+        filters: Boolean,
+        aircraftEvents: Boolean,
+    ): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSync(sync: WatchServerSyncEntity)

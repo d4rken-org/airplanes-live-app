@@ -6,8 +6,6 @@ import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.history.HistoryFill
 import eu.darken.apl.watch.core.server.BackfillFollowUpPeriod
 import eu.darken.apl.watch.core.server.WatchBackfillFollowUp
@@ -35,6 +33,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.locationWatch
 import java.time.Instant
 
 // Location watches carry android.location.Location
@@ -148,16 +147,13 @@ class WatchDetailsViewModelHistoryFillTest {
     }
 
     private fun status(revision: Long) = LocationWatch.Status(
-        watch = LocationWatch(
-            BaseWatchEntity(
-                id = WATCH_ID,
-                watchType = LocationWatchEntity.TYPE_KEY,
-                latitude = 52.5,
-                longitude = 13.4,
-                radius = 25_000f,
-                definitionRevision = revision,
-            ),
-            LocationWatchEntity(id = WATCH_ID, label = "Berlin"),
+        watch = locationWatch(
+            id = WATCH_ID,
+            latitude = 52.5,
+            longitude = 13.4,
+            radiusInMeters = 25_000f,
+            definitionRevision = revision,
+            label = "Berlin",
         ),
         lastHit = null,
     )

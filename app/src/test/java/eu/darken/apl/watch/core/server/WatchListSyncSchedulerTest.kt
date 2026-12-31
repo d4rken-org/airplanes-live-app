@@ -9,11 +9,16 @@ import eu.darken.apl.common.datastore.createValue
 import eu.darken.apl.common.serialization.SerializationModule
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
+import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.server.access.replayPolicy
 import eu.darken.apl.watch.core.WatchSettings
+import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.db.server.WatchServerDao
 import eu.darken.apl.watch.core.server.WatchListSync.PendingBackfill
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -21,8 +26,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
@@ -74,12 +83,27 @@ class WatchListSyncSchedulerTest : BaseTest() {
         WatchBackfillFollowUp(settings)
     }
 
+    /** When a run last saw the filter or the alert settings upload refused, null while nothing is refused. */
+    private var filtersBlockedAt: Instant? = null
+    private var settingsBlockedAt: Instant? = null
+
+    private val watchDb = mockk<WatchDatabase>().apply {
+        val dao = mockk<WatchServerDao>()
+        coEvery { dao.hasBlockedBefore(any(), any(), any(), any()) } answers {
+            val fetchedAt = secondArg<Instant>()
+            thirdArg<Boolean>() && filtersBlockedAt?.isBefore(fetchedAt) == true ||
+                    arg<Boolean>(3) && settingsBlockedAt?.isBefore(fetchedAt) == true
+        }
+        every { server } returns dao
+    }
+
     private val scheduler = WatchListSyncScheduler(
         appScope = CoroutineScope(Dispatchers.Unconfined),
         workManager = workManager,
         serverClock = serverClock,
         accessRepo = mockk<AccessRepo>(relaxed = true),
         backfillFollowUp = backfillFollowUp,
+        watchDb = watchDb,
     )
 
     private val keyA = PendingBackfill(watchId = "watch-a", serverWatchId = "srv-a", revision = 1)
@@ -237,7 +261,157 @@ class WatchListSyncSchedulerTest : BaseTest() {
         verify(exactly = 0) { workManager.cancelUniqueWork(any()) }
     }
 
+    @Test
+    fun `a policy that starts offering filter watches requests one sync, its later refreshes none`() = runTest {
+        val access = MutableStateFlow<AccessState?>(policy(INSTALLATION_A, filters = false, at = 0))
+        WatchListSyncScheduler(
+            appScope = backgroundScope,
+            workManager = workManager,
+            serverClock = serverClock,
+            accessRepo = mockk<AccessRepo>(relaxed = true).apply { every { state } returns access },
+            backfillFollowUp = backfillFollowUp,
+            watchDb = watchDb,
+        ).setup()
+        fun syncRequests() = enqueued.count { it.first == SYNC }
+        fun refresh(installationId: String, filters: Boolean, at: Long) {
+            access.value = policy(installationId, filters, at)
+            runCurrent()
+        }
+        runCurrent()
+        syncRequests() shouldBe 1
+
+        refresh(INSTALLATION_A, filters = false, at = 1)
+        syncRequests() shouldBe 1
+
+        refresh(INSTALLATION_A, filters = true, at = 2)
+        syncRequests() shouldBe 2
+
+        refresh(INSTALLATION_A, filters = true, at = 3)
+        refresh(INSTALLATION_A, filters = true, at = 4)
+        syncRequests() shouldBe 2
+
+        // A new installation already gets its run for the watch list
+        refresh(INSTALLATION_B, filters = true, at = 5)
+        syncRequests() shouldBe 3
+    }
+
+    @Test
+    fun `a policy that starts offering aircraft events requests one sync, its later refreshes none`() = runTest {
+        val access = MutableStateFlow<AccessState?>(policy(INSTALLATION_A, filters = false, at = 0))
+        WatchListSyncScheduler(
+            appScope = backgroundScope,
+            workManager = workManager,
+            serverClock = serverClock,
+            accessRepo = mockk<AccessRepo>(relaxed = true).apply { every { state } returns access },
+            backfillFollowUp = backfillFollowUp,
+            watchDb = watchDb,
+        ).setup()
+        fun syncRequests() = enqueued.count { it.first == SYNC }
+        fun refresh(installationId: String, events: Boolean, at: Long) {
+            access.value = policy(installationId, filters = false, at = at, aircraftEvents = events)
+            runCurrent()
+        }
+        runCurrent()
+        syncRequests() shouldBe 1
+
+        refresh(INSTALLATION_A, events = false, at = 1)
+        syncRequests() shouldBe 1
+
+        refresh(INSTALLATION_A, events = true, at = 2)
+        syncRequests() shouldBe 2
+
+        refresh(INSTALLATION_A, events = true, at = 3)
+        syncRequests() shouldBe 2
+
+        // Withdrawn and offered again
+        refresh(INSTALLATION_A, events = false, at = 4)
+        syncRequests() shouldBe 2
+        refresh(INSTALLATION_A, events = true, at = 5)
+        syncRequests() shouldBe 3
+    }
+
+    private fun TestScope.policyRefreshes(initial: AccessState): (AccessState) -> Unit {
+        val access = MutableStateFlow<AccessState?>(initial)
+        WatchListSyncScheduler(
+            appScope = backgroundScope,
+            workManager = workManager,
+            serverClock = serverClock,
+            accessRepo = mockk<AccessRepo>(relaxed = true).apply { every { state } returns access },
+            backfillFollowUp = backfillFollowUp,
+            watchDb = watchDb,
+        ).setup()
+        runCurrent()
+        return { next ->
+            access.value = next
+            runCurrent()
+        }
+    }
+
+    @Test
+    fun `a newer policy that still offers filters requests one sync while a filter upload is refused`() = runTest {
+        val refresh = policyRefreshes(policy(INSTALLATION_A, filters = true, at = 0))
+        fun syncRequests() = enqueued.count { it.first == SYNC }
+        syncRequests() shouldBe 1
+
+        refresh(policy(INSTALLATION_A, filters = true, at = 1))
+        syncRequests() shouldBe 1
+
+        // Refused under the policy fetched at 1, which still listed filters
+        filtersBlockedAt = NOW.plusSeconds(1)
+        refresh(policy(INSTALLATION_A, filters = true, at = 2))
+        syncRequests() shouldBe 2
+
+        // The run it requested uploaded the watch
+        filtersBlockedAt = null
+        refresh(policy(INSTALLATION_A, filters = true, at = 3))
+        syncRequests() shouldBe 2
+    }
+
+    @Test
+    fun `a newer policy that still offers aircraft events requests one sync while alert settings are refused`() =
+        runTest {
+            val refresh = policyRefreshes(policy(INSTALLATION_A, filters = false, at = 0, aircraftEvents = true))
+            fun syncRequests() = enqueued.count { it.first == SYNC }
+            syncRequests() shouldBe 1
+
+            settingsBlockedAt = NOW
+            // A refresh fetched at the same time releases nothing
+            refresh(policy(INSTALLATION_A, filters = false, at = 0, aircraftEvents = true).copy(restricted = true))
+            syncRequests() shouldBe 1
+
+            refresh(policy(INSTALLATION_A, filters = false, at = 1, aircraftEvents = true))
+            syncRequests() shouldBe 2
+
+            settingsBlockedAt = null
+            refresh(policy(INSTALLATION_A, filters = false, at = 2, aircraftEvents = true))
+            syncRequests() shouldBe 2
+        }
+
+    @Test
+    fun `a refused upload alone requests no sync for a policy that doesn't offer it`() = runTest {
+        filtersBlockedAt = NOW
+        settingsBlockedAt = NOW
+        val refresh = policyRefreshes(policy(INSTALLATION_A, filters = false, at = 0))
+        fun syncRequests() = enqueued.count { it.first == SYNC }
+        syncRequests() shouldBe 1
+
+        refresh(policy(INSTALLATION_A, filters = false, at = 1))
+        syncRequests() shouldBe 1
+    }
+
+    private fun policy(installationId: String, filters: Boolean, at: Long, aircraftEvents: Boolean = false): AccessState {
+        val operations = listOfNotNull(
+            AccessState.OPERATION_WATCHLIST,
+            AccessState.OPERATION_WATCH_FILTERS.takeIf { filters },
+            AccessState.OPERATION_WATCH_AIRCRAFT_EVENTS.takeIf { aircraftEvents },
+        )
+        return replayPolicy(*operations.toTypedArray(), installationId = installationId)
+            .copy(fetchedAt = NOW.plusSeconds(at))
+    }
+
     companion object {
+        private const val INSTALLATION_A = "installation-a"
+        private const val INSTALLATION_B = "installation-b"
         private const val SYNC = "watch.list.sync"
         private const val DEADLINE = "watch.list.sync.deadline"
         private val NOW: Instant = Instant.parse("2026-10-18T12:00:00Z")

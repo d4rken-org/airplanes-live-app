@@ -7,6 +7,7 @@ import eu.darken.apl.common.units.text
 import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.core.aircraft.Registration
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -104,6 +105,14 @@ data class WatchAlertContent(
                         )
                     }
                 }
+
+                is FilterWatch -> {
+                    titleName = firstName
+                    resources.getString(
+                        R.string.watch_notification_alert_aircraft_spotted_msg,
+                        firstName ?: watch.note.trim().ifEmpty { "?" },
+                    )
+                }
             }
 
             // Without a note, what the watch list card shows as the watch's title
@@ -116,6 +125,7 @@ data class WatchAlertContent(
                 is FlightWatch -> note ?: watch.callsign.trim().uppercase()
                 is SquawkWatch -> note
                     ?: resources.getString(R.string.watch_list_item_squawk_title, watch.code.uppercase())
+                is FilterWatch -> note ?: "?"
             }
 
             val secondary = when (watch) {

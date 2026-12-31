@@ -11,8 +11,6 @@ import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.watch.core.WatchLiveCheck
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.history.WatchCheck
 import eu.darken.apl.watch.core.history.WatchHistoryRepo
 import eu.darken.apl.watch.core.server.WatchServerMode
@@ -48,6 +46,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.locationWatch
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -405,17 +404,14 @@ class WatchDetailsViewModelLiveCheckTest {
         lastMatch: WatchCheck? = null,
         tracked: Set<Aircraft> = emptySet(),
     ) = LocationWatch.Status(
-        watch = LocationWatch(
-            BaseWatchEntity(
-                id = WATCH_ID,
-                watchType = LocationWatchEntity.TYPE_KEY,
-                latitude = 52.5,
-                longitude = 13.4,
-                radius = 25_000f,
-                definitionRevision = revision,
-                userNote = note,
-            ),
-            LocationWatchEntity(id = WATCH_ID, label = "Berlin"),
+        watch = locationWatch(
+            id = WATCH_ID,
+            latitude = 52.5,
+            longitude = 13.4,
+            radiusInMeters = 25_000f,
+            definitionRevision = revision,
+            note = note,
+            label = "Berlin",
         ),
         lastHit = lastMatch,
         tracked = tracked,

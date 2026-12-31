@@ -4,8 +4,6 @@ import eu.darken.apl.common.compose.preview.FakeAircraft
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchSortMode
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.history.WatchActivityTimeline
 import eu.darken.apl.watch.core.history.WatchActivityTimeline.Cell
 import eu.darken.apl.watch.core.history.WatchCheck
@@ -16,6 +14,7 @@ import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 import java.time.Instant
 
 class WatchListSortTest : BaseTest() {
@@ -102,10 +101,7 @@ class WatchListSortTest : BaseTest() {
     ): AircraftWatch.Status {
         val lastHit = lastHitAt?.let { WatchCheck(watchId = id, checkAt = Instant.ofEpochSecond(it), aircraftCount = 1) }
         return AircraftWatch.Status(
-            watch = AircraftWatch(
-                BaseWatchEntity(id = id, watchType = AircraftWatchEntity.TYPE_KEY, createdAt = Instant.ofEpochSecond(addedAt)),
-                AircraftWatchEntity(id = id, hexCode = "3C65A3"),
-            ),
+            watch = aircraftWatch(id = id, createdAt = Instant.ofEpochSecond(addedAt), hex = "3C65A3"),
             lastHit = lastHit,
             tracked = tracked,
             server = WatchServerStatus(

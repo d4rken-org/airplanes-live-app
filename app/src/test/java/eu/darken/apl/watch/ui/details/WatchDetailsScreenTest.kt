@@ -41,8 +41,6 @@ import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.Quantity
 import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.common.units.text
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.history.HistoryFill
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.HourAircraftState
@@ -58,6 +56,7 @@ import eu.darken.apl.watch.ui.preview.mockLocationWatchStatus
 import io.kotest.matchers.shouldBe
 import org.junit.Test
 import testhelper.BaseComposeTest
+import testhelper.watch.locationWatch
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -162,16 +161,14 @@ class WatchDetailsScreenTest : BaseComposeTest() {
     private fun withBand(minFt: Int?, maxFt: Int?): LocationWatch.Status {
         val watch = baseStatus.watch
         return baseStatus.copy(
-            watch = watch.copy(
-                base = BaseWatchEntity(
-                    id = watch.id,
-                    watchType = LocationWatchEntity.TYPE_KEY,
-                    latitude = watch.latitude,
-                    longitude = watch.longitude,
-                    radius = watch.radiusInMeters,
-                    minAltitudeFt = minFt,
-                    maxAltitudeFt = maxFt,
-                ),
+            watch = locationWatch(
+                id = watch.id,
+                latitude = watch.latitude,
+                longitude = watch.longitude,
+                radiusInMeters = watch.radiusInMeters,
+                minAltitudeFt = minFt,
+                maxAltitudeFt = maxFt,
+                label = watch.label,
             ),
         )
     }

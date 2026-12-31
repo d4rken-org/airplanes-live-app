@@ -1,0 +1,127 @@
+[
+  {
+    "name": "app hex",
+    "definition": {"type":"hex","value":"3C6444"},
+    "expect": {"shape":"legacy","filter":{"hex":["3C6444"]}}
+  },
+  {
+    "name": "app non-ICAO hex",
+    "definition": {"type":"hex","value":"~A1B2C3"},
+    "expect": {"shape":"legacy","filter":{"hex":["~A1B2C3"]}}
+  },
+  {
+    "name": "app callsign",
+    "definition": {"type":"callsign","value":"DLH400"},
+    "expect": {"shape":"legacy","filter":{"callsign":["DLH400"]}}
+  },
+  {
+    "name": "app squawk",
+    "definition": {"type":"squawk","value":"7700"},
+    "expect": {"shape":"legacy","filter":{"squawk":["7700"]}}
+  },
+  {
+    "name": "app location from 3333.3f metres",
+    "definition": {"type":"location","latitude":52.52,"longitude":13.405,"radiusKm":3.333300048828125},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":52.52,"longitude":13.405,"radiusKm":3.333300048828125}}}
+  },
+  {
+    "name": "app location from 25000f metres with a band",
+    "definition": {"type":"location","latitude":50.03,"longitude":8.57,"radiusKm":25.0,"minAltitudeFt":0,"maxAltitudeFt":5000},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0},"altitudeFt":{"min":0,"max":5000}}}
+  },
+  {
+    "name": "app location from 2500.7f metres with a minimum",
+    "definition": {"type":"location","latitude":-33.9,"longitude":151.2,"radiusKm":2.500699951171875,"minAltitudeFt":10000},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":-33.9,"longitude":151.2,"radiusKm":2.500699951171875},"altitudeFt":{"min":10000}}}
+  },
+  {
+    "name": "app location from 1234.5f metres with a maximum",
+    "definition": {"type":"location","latitude":40.6413,"longitude":-73.7781,"radiusKm":1.2345,"maxAltitudeFt":3000},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":40.6413,"longitude":-73.7781,"radiusKm":1.2345},"altitudeFt":{"max":3000}}}
+  },
+  {
+    "name": "app location from 100.1f metres",
+    "definition": {"type":"location","latitude":0.0,"longitude":0.0,"radiusKm":0.1000999984741211},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":0.0,"longitude":0.0,"radiusKm":0.1000999984741211}}}
+  },
+  {
+    "name": "app location from 250000f metres",
+    "definition": {"type":"location","latitude":50.03,"longitude":8.57,"radiusKm":250.0},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":250.0}}}
+  },
+  {
+    "name": "location with a null value",
+    "definition": {"type":"location","value":null,"latitude":50.03,"longitude":8.57,"radiusKm":25},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0}}}
+  },
+  {
+    "name": "location with null band keys",
+    "definition": {"type":"location","latitude":50.03,"longitude":8.57,"radiusKm":25,"minAltitudeFt":null,"maxAltitudeFt":null},
+    "expect": {"shape":"legacy","filter":{"area":{"latitude":50.03,"longitude":8.57,"radiusKm":25.0}}}
+  },
+  {
+    "name": "untrimmed lowercase hex",
+    "definition": {"type":" Hex ","value":" 3c6444 "},
+    "expect": {"shape":"legacy","filter":{"hex":["3C6444"]}}
+  },
+  {
+    "name": "uppercase type and lowercase callsign",
+    "definition": {"type":"CALLSIGN","value":"dlh400 "},
+    "expect": {"shape":"legacy","filter":{"callsign":["DLH400"]}}
+  },
+  {
+    "name": "squawk with spaces",
+    "definition": {"type":"squawk","value":" 7600 "},
+    "expect": {"shape":"legacy","filter":{"squawk":["7600"]}}
+  },
+  {
+    "name": "null filter is legacy",
+    "definition": {"type":"hex","value":"3C6444","filter":null},
+    "expect": {"shape":"legacy","filter":{"hex":["3C6444"]}}
+  },
+  {
+    "name": "unknown legacy keys stay ignored",
+    "definition": {"type":"hex","value":"3C6444","note":"x"},
+    "expect": {"shape":"legacy","filter":{"hex":["3C6444"]}}
+  },
+  {
+    "name": "filter",
+    "definition": {"filter":{"squawk":["7700"," 7600"]}},
+    "expect": {"shape":"filter","filter":{"squawk":["7600","7700"]}}
+  },
+  {
+    "name": "null legacy keys beside a filter",
+    "definition": {"filter":{"hex":["3c6444"]},"type":null,"value":null,"latitude":null,"longitude":null,"radiusKm":null,"minAltitudeFt":null,"maxAltitudeFt":null},
+    "expect": {"shape":"filter","filter":{"hex":["3C6444"]}}
+  },
+  {
+    "name": "type beside a filter",
+    "definition": {"type":"hex","filter":{"hex":["3C6444"]}},
+    "expect": {"error":{"reason":"mixed_shape"}}
+  },
+  {
+    "name": "radius beside a filter",
+    "definition": {"filter":{"area":{"latitude":50,"longitude":8,"radiusKm":5}},"radiusKm":5},
+    "expect": {"error":{"reason":"mixed_shape"}}
+  },
+  {
+    "name": "band beside a filter",
+    "definition": {"filter":{"hex":["3C6444"]},"maxAltitudeFt":5000},
+    "expect": {"error":{"reason":"mixed_shape"}}
+  },
+  {
+    "name": "mixed shape before filter errors",
+    "definition": {"filter":{"bogus":1},"value":"3C6444"},
+    "expect": {"error":{"reason":"mixed_shape"}}
+  },
+  {
+    "name": "filter not an object",
+    "definition": {"filter":[]},
+    "expect": {"error":{"reason":"not_object"}}
+  },
+  {
+    "name": "invalid filter",
+    "definition": {"filter":{"squawk":["8888"]}},
+    "expect": {"error":{"reason":"invalid_value","field":"squawk"}}
+  }
+]

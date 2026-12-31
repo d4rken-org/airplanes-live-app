@@ -12,6 +12,8 @@ import eu.darken.apl.common.debug.logging.log
 import eu.darken.apl.common.debug.logging.logTag
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
+import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.watch.core.db.WatchDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -30,11 +32,16 @@ class WatchListSyncScheduler @Inject constructor(
     private val serverClock: ServerClock,
     private val accessRepo: AccessRepo,
     private val backfillFollowUp: WatchBackfillFollowUp,
+    private val watchDb: WatchDatabase,
 ) {
 
     private var isInit = false
 
-    /** A run on start and for every installation the watch list becomes available to. */
+    /**
+     * A run on start, for every installation the watch list becomes available to, and when the policy of
+     * the same installation starts offering filter watches or aircraft events, or a newer one still offers
+     * what a run saw refused: what was held back for them can go then.
+     */
     fun setup() {
         log(TAG) { "setup()" }
         require(!isInit)
@@ -47,6 +54,51 @@ class WatchListSyncScheduler @Inject constructor(
                 .filterNotNull()
                 .collect { requestSync("access") }
         }
+
+        syncWhenOffered("watch-filters") { it.offersWatchFilters }
+        syncWhenOffered("watch-aircraft-events") { it.offersWatchAircraftEvents }
+        syncWhenStillOffered()
+    }
+
+    /**
+     * A refusal can come while the policy still lists the operation; the refresh it triggers may publish
+     * a newer policy that lists it too, which no false-to-true change announces.
+     */
+    private fun syncWhenStillOffered() = appScope.launch {
+        var previous: AccessState? = null
+        accessRepo.state
+            .filterNotNull()
+            .collect { current ->
+                val before = previous
+                previous = current
+                if (before == null || before.installationId != current.installationId) return@collect
+                if (!current.fetchedAt.isAfter(before.fetchedAt)) return@collect
+                val filters = before.offersWatchFilters && current.offersWatchFilters
+                val aircraftEvents = before.offersWatchAircraftEvents && current.offersWatchAircraftEvents
+                if (!filters && !aircraftEvents) return@collect
+                val blocked = watchDb.server.hasBlockedBefore(
+                    installationId = current.installationId,
+                    fetchedAt = current.fetchedAt,
+                    filters = filters,
+                    aircraftEvents = aircraftEvents,
+                )
+                if (blocked) requestSync("capability-refresh")
+            }
+    }
+
+    private fun syncWhenOffered(reason: String, offers: (AccessState) -> Boolean) = appScope.launch {
+        var previous: Pair<String, Boolean>? = null
+        accessRepo.state
+            .filterNotNull()
+            .map { it.installationId to offers(it) }
+            .distinctUntilChanged()
+            .collect { current ->
+                val before = previous
+                previous = current
+                if (before != null && before.first == current.first && !before.second && current.second) {
+                    requestSync(reason)
+                }
+            }
     }
 
     fun requestSync(reason: String) {

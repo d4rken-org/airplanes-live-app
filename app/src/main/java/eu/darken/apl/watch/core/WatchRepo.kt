@@ -12,11 +12,13 @@ import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.core.aircraft.Callsign
 import eu.darken.apl.main.core.aircraft.SquawkCode
 import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.filter.WatchAlertSettings
 import eu.darken.apl.watch.core.history.WatchCheck
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -61,7 +63,10 @@ class WatchRepo @Inject constructor(
         val status = mutableSetOf<Watch.Status>()
         watches
             .map { watch ->
-                val server = mode.serverStatus(watch)
+                // The server's evidence about a filter this build can't read says nothing about this watch
+                val server = mode.serverStatus(watch)?.let {
+                    if (watch.decodedFilter == null) it.copy(presence = null, lastMatch = null) else it
+                }
                 // Only the server monitors watches, the app has no evidence of its own about one it does not hold
                 val lastHit: WatchCheck? = server?.takeIf { it.isHeld }?.lastMatch
                 val tracked: Set<Aircraft> = if (server?.isHeld == true && server.presence == WatchServerStatus.Presence.PRESENT) {
@@ -74,6 +79,7 @@ class WatchRepo @Inject constructor(
                     is FlightWatch -> FlightWatch.Status(watch, lastHit, tracked, server)
                     is SquawkWatch -> SquawkWatch.Status(watch, lastHit, tracked, server)
                     is LocationWatch -> LocationWatch.Status(watch, lastHit, tracked, server)
+                    is FilterWatch -> FilterWatch.Status(watch, lastHit, tracked, server)
                 }
             }
             .run {
@@ -134,7 +140,7 @@ class WatchRepo @Inject constructor(
         }
     }
 
-    // counterpart: WatchDao.hasAircraftWatch
+    // counterpart: BackupRepo.restoreBackup
     suspend fun findAircraft(hex: AircraftHex): AircraftWatch? = db.watches.first()
         .filterIsInstance<AircraftWatch>()
         .firstOrNull { it.hex.trim().equals(hex.trim(), ignoreCase = true) }
@@ -206,6 +212,13 @@ class WatchRepo @Inject constructor(
     suspend fun setNotification(id: WatchId, boolean: Boolean) {
         log(TAG) { "setNotification($id,$boolean)" }
         db.updateNotification(id, boolean)
+        syncScheduler.requestSync("notification")
+    }
+
+    suspend fun setAlertSettings(id: WatchId, settings: WatchAlertSettings) {
+        log(TAG) { "setAlertSettings($id, $settings)" }
+        db.updateAlertSettings(id, settings)
+        syncScheduler.requestSync("alert-settings")
     }
 
     suspend fun updateLocation(

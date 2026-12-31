@@ -10,8 +10,6 @@ import eu.darken.apl.server.api.Usage
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.server.WatchServerDao
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.types.AircraftWatch
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -23,6 +21,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 import java.time.Instant
 
 class WatchServerModeTest : BaseTest() {
@@ -37,10 +36,7 @@ class WatchServerModeTest : BaseTest() {
     }
     private val serverMode = WatchServerMode(accessRepo, watchDb)
 
-    private fun watch(id: String = "w1") = AircraftWatch(
-        BaseWatchEntity(id = id, watchType = AircraftWatchEntity.TYPE_KEY),
-        AircraftWatchEntity(id = id, hexCode = "3C65A3"),
-    )
+    private fun watch(id: String = "w1") = aircraftWatch(id = id, hex = "3C65A3")
 
     private fun state(
         id: String = "w1",

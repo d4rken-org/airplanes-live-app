@@ -3,6 +3,7 @@ package eu.darken.apl.watch.ui
 import androidx.annotation.StringRes
 import eu.darken.apl.R
 import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.watch.core.decodedFilter
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import eu.darken.apl.watch.core.types.Watch
 import java.time.Instant
@@ -36,6 +37,8 @@ enum class WatchServerLabel(@StringRes val textRes: Int) {
                     WatchServerStatus.PauseReason.USER, null -> NOT_CHECKED
                 }
             }
+            // A filter this build can't read is never uploaded, so it waits for nothing
+            if (status.watch.decodedFilter == null) return NOT_CHECKED
             if (server?.isHeld != true) {
                 return when (server?.rejection) {
                     WatchServerStatus.Rejection.INVALID -> REJECTED_INVALID

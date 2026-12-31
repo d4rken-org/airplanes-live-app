@@ -31,4 +31,6 @@ data class WatchServerRollupEntity(
     @ColumnInfo(name = "last_seen_at") val lastSeenAt: Instant? = null,
     @ColumnInfo(name = "last_seen_aircraft_id") val lastSeenAircraftId: String? = null,
     @ColumnInfo(name = "last_seen_callsign") val lastSeenCallsign: String? = null,
+    /** The server reported [aircraftCount] as a lower bound. */
+    @ColumnInfo(name = "count_capped", defaultValue = "0") val countCapped: Boolean = false,
 )

@@ -67,6 +67,19 @@ class AccessStateTest : BaseTest() {
     }
 
     @Test
+    fun `filter watches and aircraft events are offered only when the server lists them`() {
+        val both = stateOf(
+            accessResponse(limitsExtra = "", operations = """["watchlist", "watch_filters", "watch_aircraft_events"]""")
+        )
+        val neither = stateOf(accessResponse(limitsExtra = "", operations = """["watchlist"]"""))
+
+        both.offersWatchFilters shouldBe true
+        both.offersWatchAircraftEvents shouldBe true
+        neither.offersWatchFilters shouldBe false
+        neither.offersWatchAircraftEvents shouldBe false
+    }
+
+    @Test
     fun `route lookup is offered when the server lists the operation`() {
         val state = stateOf(accessResponse(limitsExtra = "", operations = """["search", "map", "route"]"""))
 

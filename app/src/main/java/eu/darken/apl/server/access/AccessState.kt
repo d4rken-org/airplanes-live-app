@@ -89,6 +89,13 @@ data class AccessState(
     val offersWatchList: Boolean
         get() = OPERATION_WATCHLIST in aircraftOperations
 
+    /** The server takes watches in the filter shape. */
+    val offersWatchFilters: Boolean
+        get() = OPERATION_WATCH_FILTERS in aircraftOperations
+
+    val offersWatchAircraftEvents: Boolean
+        get() = OPERATION_WATCH_AIRCRAFT_EVENTS in aircraftOperations
+
     val offersWatchHourAircraft: Boolean
         get() = OPERATION_WATCHLIST_AIRCRAFT in aircraftOperations
 
@@ -149,6 +156,8 @@ data class AccessState(
         const val OPERATION_HISTORY_LEG_COUNT = "history_leg_count"
         const val OPERATION_WATCHLIST = "watchlist"
         const val OPERATION_WATCHLIST_AIRCRAFT = "watchlist_aircraft"
+        const val OPERATION_WATCH_FILTERS = "watch_filters"
+        const val OPERATION_WATCH_AIRCRAFT_EVENTS = "watch_aircraft_events"
         const val OPERATION_ROUTE = "route"
         const val OPERATION_PREDICTED_PATH = "predicted_path"
         const val OPERATION_FEEDER_MONITOR = "feeder_monitor"

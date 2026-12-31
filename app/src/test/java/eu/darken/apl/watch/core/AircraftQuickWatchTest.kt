@@ -1,7 +1,5 @@
 package eu.darken.apl.watch.core
 
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
 import eu.darken.apl.watch.core.types.AircraftWatch
 import io.kotest.matchers.shouldBe
 import io.mockk.coEvery
@@ -10,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
 
 class AircraftQuickWatchTest : BaseTest() {
 
@@ -17,10 +16,7 @@ class AircraftQuickWatchTest : BaseTest() {
     private var now = 10_000L
     private val quickWatch = AircraftQuickWatch(watchRepo, clock = { now })
 
-    private val watch = AircraftWatch(
-        base = BaseWatchEntity(id = "id-AAAAAA", watchType = AircraftWatchEntity.TYPE_KEY),
-        specific = AircraftWatchEntity(id = "id-AAAAAA", hexCode = "AAAAAA"),
-    )
+    private val watch = aircraftWatch(id = "id-AAAAAA", hex = "AAAAAA")
 
     @Test
     fun `an unwatched aircraft is added`() = runTest {

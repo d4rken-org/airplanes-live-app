@@ -11,10 +11,6 @@ import eu.darken.apl.server.api.Usage
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.server.WatchServerDao
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.LocationWatch
@@ -39,6 +35,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.aircraftWatch
+import testhelper.watch.locationWatch
+import testhelper.watch.squawkWatch
 import java.time.Instant
 
 class WatchRepoLimitTest : BaseTest() {
@@ -98,26 +97,11 @@ class WatchRepoLimitTest : BaseTest() {
         }
     }
 
-    private fun aircraft(id: String, hex: String = "3C65A3") = AircraftWatch(
-        BaseWatchEntity(id = id, watchType = AircraftWatchEntity.TYPE_KEY),
-        AircraftWatchEntity(id = id, hexCode = hex),
-    )
+    private fun aircraft(id: String, hex: String = "3C65A3") = aircraftWatch(id = id, hex = hex)
 
-    private fun squawk(id: String) = SquawkWatch(
-        BaseWatchEntity(id = id, watchType = SquawkWatchEntity.TYPE_KEY),
-        SquawkWatchEntity(id = id, code = "7700"),
-    )
+    private fun squawk(id: String) = squawkWatch(id = id, code = "7700")
 
-    private fun location(id: String, radiusKm: Int) = LocationWatch(
-        BaseWatchEntity(
-            id = id,
-            watchType = LocationWatchEntity.TYPE_KEY,
-            latitude = 50.0,
-            longitude = 8.5,
-            radius = radiusKm * 1000f,
-        ),
-        LocationWatchEntity(id = id, label = id),
-    )
+    private fun location(id: String, radiusKm: Int) = locationWatch(id = id, latitude = 50.0, longitude = 8.5, radiusInMeters = radiusKm * 1000f, label = id)
 
     private fun refused(id: String, uploadState: String) = WatchServerStateEntity(
         watchId = id,

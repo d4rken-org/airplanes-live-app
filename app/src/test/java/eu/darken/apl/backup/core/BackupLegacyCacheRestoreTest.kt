@@ -4,13 +4,13 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.common.serialization.SerializationModule
 import eu.darken.apl.watch.core.db.WatchDatabase
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
+import eu.darken.apl.watch.core.types.AircraftWatch
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
-import io.mockk.coEvery
 import io.mockk.mockk
-import io.mockk.slot
 import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,21 +29,30 @@ class BackupLegacyCacheRestoreTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val uri = Uri.parse("content://eu.darken.apl.test/backup.zip")
 
-    private val imported = slot<AircraftWatchEntity>()
-    private val watchDatabase = mockk<WatchDatabase>(relaxed = true) {
-        coEvery { hasAircraftWatch(any()) } returns false
-        coEvery { importAircraft(any(), capture(imported)) } returns mockk()
+    private lateinit var watchDatabase: WatchDatabase
+    private lateinit var repo: BackupRepo
+
+    @Before
+    fun setup() {
+        context.deleteDatabase("watch")
+        watchDatabase = WatchDatabase(context)
+        repo = BackupRepo(
+            context = context,
+            watchDatabase = watchDatabase,
+            feederSettings = mockk(relaxed = true),
+            json = SerializationModule().json(),
+            dispatcherProvider = TestDispatcherProvider(),
+            serverMode = mockk(relaxed = true),
+            syncScheduler = mockk(relaxed = true),
+        )
     }
 
-    private val repo = BackupRepo(
-        context = context,
-        watchDatabase = watchDatabase,
-        feederSettings = mockk(relaxed = true),
-        json = SerializationModule().json(),
-        dispatcherProvider = TestDispatcherProvider(),
-        serverMode = mockk(relaxed = true),
-        syncScheduler = mockk(relaxed = true),
-    )
+    @After
+    fun teardown() {
+        context.deleteDatabase("watch")
+    }
+
+    private suspend fun imported(): AircraftWatch = watchDatabase.snapshot().single() as AircraftWatch
 
     private suspend fun read(content: String): BackupRepo.RestorePreview {
         val zip = ByteArrayOutputStream().also { bytes ->
@@ -68,8 +77,8 @@ class BackupLegacyCacheRestoreTest {
 
         result.errors.shouldBeEmpty()
         result.watchesImported shouldBe 1
-        imported.captured.hexCode shouldBe "3C65A3"
-        imported.captured.lastRegistration shouldBe "D-AIBL"
+        imported().hex shouldBe "3C65A3"
+        imported().lastRegistration shouldBe "D-AIBL"
     }
 
     @Test
@@ -85,7 +94,7 @@ class BackupLegacyCacheRestoreTest {
         val result = restore(archive(watch = watch, cachedHex = "3C65A3", cachedRegistration = "D-AIBL"))
 
         result.errors.shouldBeEmpty()
-        imported.captured.lastRegistration shouldBe "D-AIBA"
+        imported().lastRegistration shouldBe "D-AIBA"
     }
 
     @Test

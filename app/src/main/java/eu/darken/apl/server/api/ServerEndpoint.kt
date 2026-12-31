@@ -301,6 +301,10 @@ class ServerEndpoint @Inject constructor(
         )
     }
 
+    suspend fun putSelection(token: String, request: SelectionRequest): WatchListResponse = call {
+        api.putSelection(bearer(token), request)
+    }
+
     suspend fun deleteWatch(token: String, localId: String) {
         call { api.deleteWatch(bearer(token), localId).successOrThrow() }
     }

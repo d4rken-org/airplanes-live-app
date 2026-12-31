@@ -11,9 +11,6 @@ import eu.darken.apl.server.session.SessionRevokedException
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.WatchSettings
 import eu.darken.apl.watch.core.db.WatchDatabase
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.FlightWatchEntity
 import eu.darken.apl.watch.core.server.WatchListSync
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
@@ -37,6 +34,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import testhelper.watch.aircraftWatch as testAircraftWatch
+import testhelper.watch.flightWatch as testFlightWatch
 import java.io.IOException
 import java.time.Instant
 
@@ -105,15 +104,9 @@ class WatchMonitorTest {
         cleanedUpAt.value = Instant.EPOCH
     }
 
-    private fun aircraftWatch(id: String, hex: String) = AircraftWatch(
-        BaseWatchEntity(id = id, watchType = AircraftWatchEntity.TYPE_KEY),
-        AircraftWatchEntity(id = id, hexCode = hex),
-    )
+    private fun aircraftWatch(id: String, hex: String) = testAircraftWatch(id = id, hex = hex)
 
-    private fun flightWatch(id: String, callsign: String) = FlightWatch(
-        BaseWatchEntity(id = id, watchType = FlightWatchEntity.TYPE_KEY),
-        FlightWatchEntity(id = id, callsign = callsign),
-    )
+    private fun flightWatch(id: String, callsign: String) = testFlightWatch(id = id, callsign = callsign)
 
     @Test
     fun `without server mode the watch list is not synced`() {

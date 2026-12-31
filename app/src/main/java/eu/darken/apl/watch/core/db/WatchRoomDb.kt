@@ -11,20 +11,12 @@ import eu.darken.apl.watch.core.db.server.WatchServerRollupEntity
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
 import eu.darken.apl.watch.core.db.server.WatchServerSyncEntity
 import eu.darken.apl.watch.core.db.server.WatchServerTombstoneEntity
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.FlightWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.db.types.WatchDao
+import eu.darken.apl.watch.core.db.types.WatchEntity
 
 @Database(
     entities = [
-        BaseWatchEntity::class,
-        FlightWatchEntity::class,
-        SquawkWatchEntity::class,
-        AircraftWatchEntity::class,
-        LocationWatchEntity::class,
+        WatchEntity::class,
         WatchServerStateEntity::class,
         WatchServerTombstoneEntity::class,
         WatchServerSyncEntity::class,
@@ -32,7 +24,7 @@ import eu.darken.apl.watch.core.db.types.WatchDao
         WatchNotificationOutboxEntity::class,
         WatchServerRollupEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 @TypeConverters(InstantConverter::class)

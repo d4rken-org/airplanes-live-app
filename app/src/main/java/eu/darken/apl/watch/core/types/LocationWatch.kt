@@ -3,50 +3,62 @@ package eu.darken.apl.watch.core.types
 import android.location.Location
 import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.watch.core.WatchId
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
+import eu.darken.apl.watch.core.db.types.WatchEntity
+import eu.darken.apl.watch.core.filter.WatchFilter
+import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.history.WatchCheck
 import eu.darken.apl.watch.core.server.WatchServerStatus
 import java.time.Instant
 import java.util.Locale
 
+/** Built by [Watch.from] for a filter of an area, optionally with an altitude band, and nothing else. */
 data class LocationWatch(
-    private val base: BaseWatchEntity,
-    private val specific: LocationWatchEntity,
+    private val row: WatchEntity,
+    private val decoded: WatchFilter,
 ) : Watch {
     override val id: WatchId
-        get() = base.id
+        get() = row.id
     override val addedAt: Instant
-        get() = base.createdAt
+        get() = row.createdAt
     override val note: String
-        get() = base.userNote
+        get() = row.note
     override val isNotificationEnabled: Boolean
-        get() = base.notificationEnabled
+        get() = row.notificationEnabled
 
     override val definitionRevision: Long
-        get() = base.definitionRevision
+        get() = row.definitionRevision
     override val localGeneration: Long
-        get() = base.localGeneration
+        get() = row.localGeneration
+
+    override val name: String?
+        get() = row.name
+    override val filter: WatchFilterCodec.StoredResult
+        get() = WatchFilterCodec.StoredResult.Decoded(decoded)
+    override val alertSettings: String?
+        get() = row.alertSettings
+    override val settingsGeneration: Long
+        get() = row.settingsGeneration
 
     val label: String
-        get() = specific.label
+        get() = row.name ?: ""
 
     val latitude: Double
-        get() = base.latitude!!
+        get() = decoded.area!!.latitude
 
     val longitude: Double
-        get() = base.longitude!!
+        get() = decoded.area!!.longitude
 
+    /** The Float the radius was created from: 3.333300048828125 km is 3333.3f m again. */
     val radiusInMeters: Float
-        get() = base.radius!!
+        get() = (decoded.area!!.radiusKm * 1000).toFloat()
 
     /** Lower end of the altitude band, null for no lower limit. */
     val minAltitudeFt: Int?
-        get() = base.minAltitudeFt
+        get() = decoded.altitudeFt?.min
 
     /** Upper end of the altitude band, null for no upper limit. */
     val maxAltitudeFt: Int?
-        get() = base.maxAltitudeFt
+        get() = decoded.altitudeFt?.max
 
     val center: Location
         get() = Location("watch").apply {

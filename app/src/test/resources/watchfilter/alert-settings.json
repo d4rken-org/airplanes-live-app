@@ -1,0 +1,122 @@
+[
+  {
+    "name": "alert settings, canonical",
+    "input": "{\"aircraftEvents\":[\"left\",\"lost\",\"matched\"]}",
+    "expect": {"settings":{"aircraftEvents":["left","lost","matched"]}}
+  },
+  {
+    "name": "alert settings, unsorted",
+    "input": "{\"aircraftEvents\":[\"matched\",\"lost\",\"left\"]}",
+    "expect": {"settings":{"aircraftEvents":["left","lost","matched"]}}
+  },
+  {
+    "name": "alert settings, one event",
+    "input": "{\"aircraftEvents\":[\"matched\"]}",
+    "expect": {"settings":{"aircraftEvents":["matched"]}}
+  },
+  {
+    "name": "alert settings, duplicates",
+    "input": "{\"aircraftEvents\":[\"lost\",\"matched\",\"lost\",\"matched\"]}",
+    "expect": {"settings":{"aircraftEvents":["lost","matched"]}}
+  },
+  {
+    "name": "alert settings, empty object is the default",
+    "input": "{}",
+    "expect": {"settings":{"aircraftEvents":[]}}
+  },
+  {
+    "name": "alert settings, empty list is the default",
+    "input": "{\"aircraftEvents\":[]}",
+    "expect": {"settings":{"aircraftEvents":[]}}
+  },
+  {
+    "name": "alert settings, null is the default",
+    "input": "{\"aircraftEvents\":null}",
+    "expect": {"settings":{"aircraftEvents":[]}}
+  },
+  {
+    "name": "alert settings, capitalized value",
+    "input": "{\"aircraftEvents\":[\"Matched\"]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, uppercase padded value",
+    "input": "{\"aircraftEvents\":[\" MATCHED \"]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, padded value",
+    "input": "{\"aircraftEvents\":[\"left \"]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, unknown value",
+    "input": "{\"aircraftEvents\":[\"cleared\"]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, event kind instead of a value",
+    "input": "{\"aircraftEvents\":[\"aircraft_matched\"]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, empty string value",
+    "input": "{\"aircraftEvents\":[\"\"]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, unknown key beside events",
+    "input": "{\"aircraftEvents\":[\"matched\"],\"cooldownMinutes\":30}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, unknown key alone",
+    "input": "{\"events\":[\"matched\"]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, unknown key with null",
+    "input": "{\"aircraftEvents\":[],\"extra\":null}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, list instead of an object",
+    "input": "[\"matched\"]",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, null instead of an object",
+    "input": "null",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, string instead of a list",
+    "input": "{\"aircraftEvents\":\"matched\"}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, object instead of a list",
+    "input": "{\"aircraftEvents\":{\"matched\":true}}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, number element",
+    "input": "{\"aircraftEvents\":[1]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, boolean element",
+    "input": "{\"aircraftEvents\":[true]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, null element",
+    "input": "{\"aircraftEvents\":[\"matched\",null]}",
+    "expect": {"error":"invalid_request"}
+  },
+  {
+    "name": "alert settings, nested list element",
+    "input": "{\"aircraftEvents\":[[\"matched\"]]}",
+    "expect": {"error":"invalid_request"}
+  }
+]

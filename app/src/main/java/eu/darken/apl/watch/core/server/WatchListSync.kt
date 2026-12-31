@@ -9,17 +9,21 @@ import eu.darken.apl.main.core.BackgroundSync
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.server.api.SelectionEntry
+import eu.darken.apl.server.api.SelectionRequest
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.ServerEndpoint
 import eu.darken.apl.server.api.WatchEvent
 import eu.darken.apl.server.api.WatchEventsResponse
+import eu.darken.apl.server.api.WatchListBreadth
 import eu.darken.apl.server.api.WatchListLimits
 import eu.darken.apl.server.api.WatchListResponse
 import eu.darken.apl.server.api.WatchListWatch
 import eu.darken.apl.server.api.WatchMutationResponse
 import eu.darken.apl.server.api.WatchRollup
 import eu.darken.apl.server.api.WatchRollupsResponse
+import eu.darken.apl.server.api.WatchDefinition
 import eu.darken.apl.server.api.WatchUpsertRequest
 import eu.darken.apl.server.api.retryAfter
 import eu.darken.apl.server.session.SessionManager
@@ -34,6 +38,8 @@ import eu.darken.apl.watch.core.db.server.WatchServerEventEntity
 import eu.darken.apl.watch.core.db.server.WatchServerRollupEntity
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.BACKFILL_PENDING
+import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_FILTERS_UNAVAILABLE
+import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_NOT_COMPARABLE
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_PENDING
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_REFUSED
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity.Companion.UPLOAD_REJECTED_INVALID
@@ -44,7 +50,11 @@ import eu.darken.apl.watch.core.db.server.WatchServerSyncEntity.Companion.PHASE_
 import eu.darken.apl.watch.core.db.server.WatchServerSyncEntity.Companion.PHASE_LIVE
 import eu.darken.apl.watch.core.db.server.WatchServerSyncEntity.Companion.PHASE_UPLOAD
 import eu.darken.apl.watch.core.db.server.WatchServerTombstoneEntity
-import eu.darken.apl.watch.core.toDefinition
+import eu.darken.apl.watch.core.decodedFilter
+import eu.darken.apl.watch.core.filter.LegacyWatchFilter
+import eu.darken.apl.watch.core.filter.WatchAlertSettings
+import eu.darken.apl.watch.core.filter.WatchFilter
+import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.types.Watch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -52,6 +62,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
@@ -170,11 +183,22 @@ class WatchListSync @Inject constructor(
         return run.result()
     }
 
+    /** How a watch goes to the server: a filter the legacy fields express exactly goes as them. */
+    private sealed interface Shape {
+        data class Legacy(val definition: WatchDefinition) : Shape
+        data class Filter(val filter: WatchFilter) : Shape
+    }
+
     private class Upload(
         val body: WatchUpsertRequest,
         val isCreate: Boolean,
         val definitionRevision: Long,
     )
+
+    /** The encoded alert settings a selection sent for a watch at its settings [generation]. */
+    private class SentSettings(val generation: Long, val value: String)
+
+    private class Selection(val request: SelectionRequest, val sent: Map<WatchId, SentSettings>)
 
     private enum class ListMode {
         /** Takes the presence unless the stored one is newer for the same revision. */
@@ -221,6 +245,10 @@ class WatchListSync @Inject constructor(
         private var listApplied = false
         private var rereadRetryAt: Instant? = null
         private var rollupsComplete = false
+
+        // Set by the first refusal of this run: the start-of-run policy still lists the operation
+        private var filtersRefused = false
+        private var settingsRefused = false
 
         private val maxStored: Int?
             get() = access.limits.maxStoredWatches ?: listLimits?.maxStoredWatches
@@ -312,8 +340,8 @@ class WatchListSync @Inject constructor(
             when (row.kind) {
                 KIND_INDIVIDUAL -> {
                     val watch = row.watchId?.let { watches[it] }
-                    if (watch == null || !watch.isNotificationEnabled) {
-                        log(TAG) { "post(): dropping ${row.id}, the watch is gone or quiet" }
+                    if (watch == null || !watch.isNotificationEnabled || watch.decodedFilter == null) {
+                        log(TAG) { "post(): dropping ${row.id}, the watch is gone, quiet or unreadable" }
                         return
                     }
                     val aircraftIds = row.aircraftIds.splitCsv()
@@ -328,7 +356,9 @@ class WatchListSync @Inject constructor(
                 }
 
                 KIND_SUMMARY -> {
-                    val notifying = row.summaryWatchIds.splitCsv().count { watches[it]?.isNotificationEnabled == true }
+                    val notifying = row.summaryWatchIds.splitCsv().count { id ->
+                        watches[id]?.let { it.isNotificationEnabled && it.decodedFilter != null } == true
+                    }
                     if (notifying == 0) {
                         log(TAG) { "post(): dropping ${row.id}, none of its watches alerts anymore" }
                         return
@@ -356,6 +386,7 @@ class WatchListSync @Inject constructor(
                 if (!deleteTombstones()) return
                 if (!putWatches()) return
                 if (sync.phase != PHASE_LIVE && watchDb.server.getTombstones(scope).isEmpty()) setPhase(PHASE_LIVE)
+                sendAlertSettings()
             } catch (e: ServerApiException) {
                 val wait = e.uploadDeferral() ?: throw e
                 val until = now().plus(wait)
@@ -477,8 +508,8 @@ class WatchListSync @Inject constructor(
                 val state = changed[known.watchId] ?: known
                 if (event.revision?.toLong() != state.serverRevision || event.seq <= state.eventSeq) return@forEach
                 val watch = watches[state.watchId] ?: return@forEach
-                // Events of a definition the server does not have yet tell nothing about the local one
-                if (isDirty(watch, state)) return@forEach
+                // Events of a definition the server does not have yet, or one this build can't read, tell nothing
+                if (!isDefinitionCurrent(watch, state)) return@forEach
 
                 var applied = state.copy(presence = presence, eventSeq = event.seq, updatedAt = now)
                 if (event.kind == EVENT_MATCHED) {
@@ -665,6 +696,7 @@ class WatchListSync @Inject constructor(
             lastSeenAt = lastSeenAt?.let { Instant.ofEpochMilli(it) },
             lastSeenAircraftId = lastSeenAircraftId,
             lastSeenCallsign = lastSeenCallsign,
+            countCapped = countCapped,
         )
 
         /** With [unmapped], the states are known to be current and rows of server watches none maps go too. */
@@ -712,7 +744,7 @@ class WatchListSync @Inject constructor(
                     val state = states[watch.id] ?: return@mapNotNull null
                     val serverWatchId = state.serverWatchId ?: return@mapNotNull null
                     val revision = state.serverRevision ?: return@mapNotNull null
-                    if (isDirty(watch, state)) return@mapNotNull null
+                    if (!isDefinitionCurrent(watch, state)) return@mapNotNull null
                     if (state.backfill != BACKFILL_PENDING) return@mapNotNull null
                     PendingBackfill(watch.id, serverWatchId, revision)
                 }.toSet()
@@ -723,7 +755,10 @@ class WatchListSync @Inject constructor(
             val states = server.getAllStates().associateBy { it.watchId }
             watches().any { watch ->
                 val state = states[watch.id]
-                state?.uploadState !in UPLOAD_REFUSED && isDirty(watch, state)
+                val uploadState = state?.uploadState
+                val definition = sendableShape(watch, state) != null && uploadState !in UPLOAD_REFUSED &&
+                        uploadState != UPLOAD_NOT_COMPARABLE && isDirty(watch, state)
+                definition || settingsEligible(watch, state)
             }
         }
 
@@ -740,8 +775,14 @@ class WatchListSync @Inject constructor(
         /**
          * Maps the server's watches onto the local ones. How much of the observed state a watch whose
          * revision did not change takes depends on [mode], the stored one may be newer than this answer.
+         * [sent] is set for a selection's answer: a watch in it has its alert settings acknowledged only
+         * for what the selection sent.
          */
-        private suspend fun applyList(list: WatchListResponse, mode: ListMode) {
+        private suspend fun applyList(
+            list: WatchListResponse,
+            mode: ListMode,
+            sent: Map<WatchId, SentSettings>? = null,
+        ) {
             listLimits = list.limits
             watchDb.serverTransaction {
                 val now = now()
@@ -778,14 +819,39 @@ class WatchListSync @Inject constructor(
                     val observed = (existing ?: pendingState(local.id, now))
                         .observed(remote, takePresence = takePresence, takeLastSeen = takeLastSeen, now = now)
                     server.upsertState(
-                        if (remote.hasDefinitionOf(local)) {
-                            observed.copy(uploadState = UPLOAD_SYNCED, ackedDefinitionRevision = local.definitionRevision)
-                        } else {
-                            observed.copy(
-                                uploadState = if (existing?.uploadState == UPLOAD_REJECTED_INVALID) UPLOAD_REJECTED_INVALID else UPLOAD_PENDING,
-                                ackedDefinitionRevision = null,
-                            )
-                        }
+                        when (remote.definitionMatch(local)) {
+                            DefinitionMatch.SAME -> observed.copy(
+                                uploadState = UPLOAD_SYNCED,
+                                ackedDefinitionRevision = local.definitionRevision,
+                                uploadBlockedAt = null,
+                            ).withBreadth(remote.breadth)
+
+                            DefinitionMatch.DIFFERENT -> when {
+                                existing?.uploadState == UPLOAD_REJECTED_INVALID -> observed
+                                existing?.uploadState == UPLOAD_FILTERS_UNAVAILABLE && local.shape() is Shape.Filter ->
+                                    observed
+
+                                else -> observed.copy(uploadState = UPLOAD_PENDING, uploadBlockedAt = null)
+                            }.copy(ackedDefinitionRevision = null).withBreadth(null)
+
+                            // A clean one keeps its upload state and acknowledgement while the server copy is
+                            // the one it acknowledged. A pending local edit is held, sending it would overwrite
+                            // a server copy that may be the newer one, and a changed server copy may not be ours.
+                            DefinitionMatch.NOT_COMPARABLE -> when {
+                                existing == null -> observed.copy(uploadState = UPLOAD_NOT_COMPARABLE)
+                                local.decodedFilter != null && (!sameRevision || isDirty(local, existing)) ->
+                                    observed.copy(
+                                        uploadState = when (existing.uploadState) {
+                                            UPLOAD_REJECTED_INVALID -> UPLOAD_REJECTED_INVALID
+                                            else -> UPLOAD_NOT_COMPARABLE
+                                        },
+                                        ackedDefinitionRevision = null,
+                                        uploadBlockedAt = null,
+                                    )
+
+                                else -> observed
+                            }.withBreadth(null)
+                        }.settingsAcknowledged(local, sent?.get(local.id), selectionResponse = sent != null)
                     )
                 }
                 if (orphans.isNotEmpty()) {
@@ -847,19 +913,64 @@ class WatchListSync @Inject constructor(
                 lastMatchAt = lastMatchAt.takeIf { sameDefinition },
                 lastMatchAircraftIds = lastMatchAircraftIds.takeIf { sameDefinition },
                 lastMatchTotal = lastMatchTotal.takeIf { sameDefinition },
+                // Omitted while the server serves no aircraft events, which says nothing about what it stored
+                serverAlertSettings = remote.alertSettings?.canonicalSettings(),
+                // Settings belong to the server watch, one created again starts with none
+                ackedSettingsGeneration = ackedSettingsGeneration.takeIf { serverWatchId == remote.watchId },
                 updatedAt = now,
             )
         }
 
+        /** Its figures change without a revision change; null clears them. */
+        private fun WatchServerStateEntity.withBreadth(breadth: WatchListBreadth?) = copy(
+            breadthState = breadth?.state,
+            breadthCause = breadth?.cause,
+            breadthCandidates = breadth?.candidates,
+            breadthCandidateLimit = breadth?.candidateLimit,
+            breadthDay = breadth?.day,
+            breadthHoursOverLimit = breadth?.hoursOverLimit,
+            breadthTooBroadHours = breadth?.tooBroadHours,
+            breadthMatchLimit = breadth?.matchLimit,
+        )
+
+        /**
+         * After [observed]: the server holds the settings [watch] wants for its current generation, or
+         * with [sent] those the selection sent, never a change made since. Outside a [selectionResponse],
+         * other reported settings withdraw the current generation's acknowledgement, e.g. after another
+         * client's selection.
+         */
+        private fun WatchServerStateEntity.settingsAcknowledged(
+            watch: Watch,
+            sent: SentSettings?,
+            selectionResponse: Boolean,
+        ): WatchServerStateEntity {
+            val reported = serverAlertSettings ?: return this
+            if (sent != null) return if (reported == sent.value) copy(ackedSettingsGeneration = sent.generation) else this
+            return when {
+                reported == watch.desiredSettings() -> copy(ackedSettingsGeneration = watch.settingsGeneration)
+                !selectionResponse && ackedSettingsGeneration == watch.settingsGeneration ->
+                    copy(ackedSettingsGeneration = null)
+
+                else -> this
+            }
+        }
+
         /**
          * The server no longer holds the watch, it is uploaded again as a new one; a refused definition
-         * only once it changed. The presence stays as the create's baseline, valid while the local
-         * definition is still [WatchServerStateEntity.ackedDefinitionRevision].
+         * only once it changed, a blocked one once its block is lifted. The presence stays as the
+         * create's baseline, valid while the local definition is still
+         * [WatchServerStateEntity.ackedDefinitionRevision].
          */
         private fun WatchServerStateEntity.unmapped(now: Instant) = WatchServerStateEntity(
             watchId = watchId,
             installationId = scope,
-            uploadState = if (uploadState == UPLOAD_REJECTED_INVALID) UPLOAD_REJECTED_INVALID else UPLOAD_PENDING,
+            uploadState = when (uploadState) {
+                UPLOAD_REJECTED_INVALID, UPLOAD_FILTERS_UNAVAILABLE -> uploadState
+                else -> UPLOAD_PENDING
+            },
+            uploadBlockedAt = uploadBlockedAt.takeIf { uploadState == UPLOAD_FILTERS_UNAVAILABLE },
+            // The policy that refused its alert settings refuses them for the new server watch too
+            settingsBlockedAt = settingsBlockedAt,
             sentGeneration = sentGeneration,
             ackedDefinitionRevision = ackedDefinitionRevision,
             presence = presence?.takeIf { it in CONCLUSIVE_PRESENCE },
@@ -905,12 +1016,36 @@ class WatchListSync @Inject constructor(
                 state.serverRevision == null ||
                 state.ackedDefinitionRevision != watch.definitionRevision
 
+        /** The server holds this local definition and this build can read it, so its events apply to the watch. */
+        private fun isDefinitionCurrent(watch: Watch, state: WatchServerStateEntity?): Boolean =
+            !isDirty(watch, state) && watch.decodedFilter != null
+
+        /**
+         * The shape this run may send [watch] in, null while it may send none. A watch it can't send
+         * never counts as remaining work, so it holds back nothing else.
+         */
+        private fun sendableShape(watch: Watch, state: WatchServerStateEntity?): Shape? =
+            if (state?.uploadState == UPLOAD_NOT_COMPARABLE) null else when (val shape = watch.shape()) {
+                is Shape.Legacy -> shape
+                is Shape.Filter -> shape.takeIf { access.offersWatchFilters && !filtersRefused && !isFilterBlocked(state) }
+                null -> null
+            }
+
+        /** Refused as [ServerCodes.WATCH_FILTERS_UNAVAILABLE] under this run's policy or a newer one. */
+        private fun isFilterBlocked(state: WatchServerStateEntity?): Boolean {
+            if (state?.uploadState != UPLOAD_FILTERS_UNAVAILABLE) return false
+            val blockedAt = state.uploadBlockedAt ?: return false
+            return !access.fetchedAt.isAfter(blockedAt)
+        }
+
         private fun needsUpload(watch: Watch, state: WatchServerStateEntity?, localCount: Int): Boolean {
+            if (sendableShape(watch, state) == null) return false
             if (state == null) return true
             return when (state.uploadState) {
                 // Every definition change raises the generation too
                 UPLOAD_REJECTED_INVALID -> state.sentGeneration != watch.localGeneration
                 UPLOAD_REJECTED_STORAGE -> maxStored?.let { localCount <= it } == true
+                UPLOAD_NOT_COMPARABLE -> false
                 else -> isDirty(watch, state)
             }
         }
@@ -941,6 +1076,16 @@ class WatchListSync @Inject constructor(
                             return
                         }
 
+                        ServerCodes.WATCH_FILTERS_UNAVAILABLE -> {
+                            if (upload.body.filter == null) throw e
+                            // No verdict on the definition, it waits for a policy that offers filters again
+                            log(TAG, WARN) { "upload($id): the server takes no filter watches now" }
+                            filtersRefused = true
+                            blockFilters(id)
+                            accessRepo.refreshThrottled("watch-filters-unavailable")
+                            return
+                        }
+
                         ServerCodes.REVISION_CONFLICT -> {
                             if (conflictRetried) throw e
                             conflictRetried = true
@@ -968,27 +1113,38 @@ class WatchListSync @Inject constructor(
         private suspend fun prepare(id: WatchId): Upload? = watchDb.serverTransaction {
             val watch = watches().firstOrNull { it.id == id } ?: return@serverTransaction null
             val state = server.getState(id)
+            val shape = sendableShape(watch, state) ?: return@serverTransaction null
             if (state != null && !isDirty(watch, state)) return@serverTransaction null
 
             val serverRevision = if (state?.serverWatchId != null) state.serverRevision else null
             val isCreate = serverRevision == null
-            val definition = watch.toDefinition()
-            val body = WatchUpsertRequest(
-                type = definition.type,
-                value = definition.value,
-                latitude = definition.latitude,
-                longitude = definition.longitude,
-                radiusKm = definition.radiusKm,
-                minAltitudeFt = definition.minAltitudeFt,
-                maxAltitudeFt = definition.maxAltitudeFt,
-                expectedWatchRevision = serverRevision?.toInt(),
-                baseline = if (isCreate) baselineOf(watch, state) else null,
-            )
+            val expectedWatchRevision = serverRevision?.toInt()
+            val baseline = if (isCreate) baselineOf(watch, state) else null
+            val body = when (shape) {
+                is Shape.Legacy -> WatchUpsertRequest(
+                    type = shape.definition.type,
+                    value = shape.definition.value,
+                    latitude = shape.definition.latitude,
+                    longitude = shape.definition.longitude,
+                    radiusKm = shape.definition.radiusKm,
+                    minAltitudeFt = shape.definition.minAltitudeFt,
+                    maxAltitudeFt = shape.definition.maxAltitudeFt,
+                    expectedWatchRevision = expectedWatchRevision,
+                    baseline = baseline,
+                )
+
+                is Shape.Filter -> WatchUpsertRequest(
+                    filter = WatchFilterCodec.canonicalObject(shape.filter),
+                    expectedWatchRevision = expectedWatchRevision,
+                    baseline = baseline,
+                )
+            }
             val now = now()
             server.upsertState(
                 (state ?: pendingState(id, now)).copy(
                     uploadState = UPLOAD_PENDING,
                     sentGeneration = watch.localGeneration,
+                    uploadBlockedAt = null,
                     updatedAt = now,
                 )
             )
@@ -1015,20 +1171,32 @@ class WatchListSync @Inject constructor(
                 writeSync { it.copy(listRevision = null) }
                 // Deleted while in flight: its tombstone removes the server copy
                 val state = server.getState(id) ?: return@serverTransaction
+                val watch = watches().firstOrNull { it.id == id } ?: return@serverTransaction
                 val remote = mutation.watch
                 val revisionChanged = state.serverWatchId != remote.watchId ||
                         state.serverRevision != remote.revision.toLong()
+                // An answer for a definition edited since describes the old one
+                val breadth = remote.breadth.takeIf { upload.definitionRevision == watch.definitionRevision }
                 server.upsertState(
                     state.observed(remote, takePresence = revisionChanged, takeLastSeen = revisionChanged, now = now).copy(
                         uploadState = UPLOAD_SYNCED,
                         ackedDefinitionRevision = upload.definitionRevision,
-                    )
+                        uploadBlockedAt = null,
+                    ).withBreadth(breadth).settingsAcknowledged(watch, sent = null, selectionResponse = false)
                 )
             }
 
         private suspend fun reject(id: WatchId, uploadState: String) = watchDb.serverTransaction {
             val state = server.getState(id) ?: return@serverTransaction
-            server.upsertState(state.copy(uploadState = uploadState, updatedAt = now()))
+            server.upsertState(state.copy(uploadState = uploadState, uploadBlockedAt = null, updatedAt = now()))
+        }
+
+        /** Keeps the server copy and its mapping, the server goes on evaluating what it holds. */
+        private suspend fun blockFilters(id: WatchId) = watchDb.serverTransaction {
+            val state = server.getState(id) ?: return@serverTransaction
+            server.upsertState(
+                state.copy(uploadState = UPLOAD_FILTERS_UNAVAILABLE, uploadBlockedAt = access.fetchedAt, updatedAt = now())
+            )
         }
 
         private suspend fun unmap(id: WatchId) = watchDb.serverTransaction {
@@ -1048,6 +1216,143 @@ class WatchListSync @Inject constructor(
             server.insertTombstones(listOf(WatchServerTombstoneEntity(id, scope, now)))
             server.deleteRollupsFor(setOf(id))
         }
+
+        /** Generation 0 was never set, so the default never clears or rewrites what the server stored. */
+        private fun settingsPending(watch: Watch, state: WatchServerStateEntity?): Boolean =
+            watch.settingsGeneration > 0 && state?.ackedSettingsGeneration != watch.settingsGeneration
+
+        /** Refused under this run's policy or a newer one. */
+        private fun isSettingsBlocked(state: WatchServerStateEntity): Boolean {
+            val blockedAt = state.settingsBlockedAt ?: return false
+            return !access.fetchedAt.isAfter(blockedAt)
+        }
+
+        /** Only a watch the server holds at its current definition can be named in a selection. */
+        private fun settingsEligible(watch: Watch, state: WatchServerStateEntity?): Boolean {
+            if (state == null || !settingsPending(watch, state) || !isDefinitionCurrent(watch, state)) return false
+            if (!access.offersWatchAircraftEvents || settingsRefused || isSettingsBlocked(state)) return false
+            return watch.desiredSettings() != null
+        }
+
+        private suspend fun anySettingsEligible(): Boolean = watchDb.serverTransaction {
+            val states = server.getAllStates().associateBy { it.watchId }
+            watches().any { settingsEligible(it, states[it.id]) }
+        }
+
+        /**
+         * One selection carries every eligible change, built from a list read right before: a selection
+         * names every stored watch, and the server's order and enabled states are only known from it.
+         */
+        private suspend fun sendAlertSettings() {
+            if (!anySettingsEligible()) return
+            var conflictRetried = false
+            while (true) {
+                val list = try {
+                    request { endpoint.watchList(it) }
+                } catch (e: ServerApiException) {
+                    val wait = e.readDeferral() ?: throw e
+                    log(TAG, WARN) { "sendAlertSettings(): ${e.code}, left to a later run" }
+                    resumeBy(now().plus(wait))
+                    return
+                }
+                applyList(list, ListMode.REREAD)
+                val selection = buildSelection(list) ?: return
+                if (!spend()) return
+                markSent(selection)
+                val response = try {
+                    request { token ->
+                        log(TAG, INFO) {
+                            "selection(): sent ${selection.request.watches.size} entries, " +
+                                    "${selection.sent.size} with alert settings, list revision ${list.revision}"
+                        }
+                        endpoint.putSelection(token, selection.request)
+                    }
+                } catch (e: ServerApiException) {
+                    when (e.code) {
+                        ServerCodes.REVISION_CONFLICT -> {
+                            if (!conflictRetried) {
+                                conflictRetried = true
+                                continue
+                            }
+                            log(TAG, WARN) { "sendAlertSettings(): conflicted again, left to a later run" }
+                        }
+
+                        ServerCodes.WATCH_AIRCRAFT_EVENTS_UNAVAILABLE -> {
+                            log(TAG, WARN) { "sendAlertSettings(): the server takes no alert settings now" }
+                            settingsRefused = true
+                            blockSettings(selection.sent.keys)
+                            accessRepo.refreshThrottled("watch-aircraft-events-unavailable")
+                        }
+
+                        // No verdict on a watch, the settings wait for a newer policy
+                        ServerCodes.INVALID_REQUEST -> {
+                            log(TAG, WARN) { "sendAlertSettings(): selection refused as invalid" }
+                            blockSettings(selection.sent.keys)
+                        }
+
+                        else -> throw e
+                    }
+                    return
+                }
+                applyList(response, ListMode.REREAD, selection.sent)
+                return
+            }
+        }
+
+        /** Null when no entry changes a setting. */
+        private suspend fun buildSelection(list: WatchListResponse): Selection? = watchDb.serverTransaction {
+            if (list.state == LIST_EXPIRED) return@serverTransaction null
+            val watches = watches().associateBy { it.id }
+            val states = server.getAllStates().associateBy { it.watchId }
+            val sent = mutableMapOf<WatchId, SentSettings>()
+            list.watches.forEach { remote ->
+                val watch = watches[remote.localId] ?: return@forEach
+                val state = states[remote.localId]
+                if (state?.serverWatchId != remote.watchId || !settingsEligible(watch, state)) return@forEach
+                val desired = watch.desiredSettings() ?: return@forEach
+                if (desired == remote.alertSettings?.canonicalSettings()) return@forEach
+                sent[watch.id] = SentSettings(watch.settingsGeneration, desired)
+            }
+            if (sent.isEmpty()) return@serverTransaction null
+
+            if (list.watches.any { it.enabled == null }) {
+                log(TAG, WARN) { "buildSelection(): the list lacks an enabled state, leaving the settings to a newer policy" }
+                writeSettingsBlock(sent.keys)
+                return@serverTransaction null
+            }
+            val entries = list.watches.map { remote ->
+                SelectionEntry(
+                    localId = remote.localId,
+                    enabled = remote.enabled!!,
+                    alertSettings = sent[remote.localId]?.let { Json.parseToJsonElement(it.value).jsonObject },
+                )
+            }
+            Selection(SelectionRequest(expectedListRevision = list.revision, watches = entries), sent)
+        }
+
+        private suspend fun markSent(selection: Selection) = watchDb.serverTransaction {
+            val now = now()
+            selection.sent.forEach { (id, settings) ->
+                val state = server.getState(id) ?: return@forEach
+                server.upsertState(
+                    state.copy(
+                        sentSettingsGeneration = settings.generation,
+                        sentAlertSettings = settings.value,
+                        updatedAt = now,
+                    )
+                )
+            }
+        }
+
+        /** Keeps the desired settings, they wait for a policy newer than this run's. */
+        private suspend fun WatchDatabase.ServerWriter.writeSettingsBlock(ids: Set<WatchId>) {
+            val now = now()
+            ids.forEach { id ->
+                server.getState(id)?.let { server.upsertState(it.copy(settingsBlockedAt = access.fetchedAt, updatedAt = now)) }
+            }
+        }
+
+        private suspend fun blockSettings(ids: Set<WatchId>) = watchDb.serverTransaction { writeSettingsBlock(ids) }
     }
 
     companion object {
@@ -1061,7 +1366,6 @@ class WatchListSync @Inject constructor(
         private val LIST_DELETED_DEFERRAL: Duration = Duration.ofHours(24)
 
         private const val LIST_EXPIRED = "expired"
-        private const val TYPE_LOCATION = "location"
         private const val PRESENCE_PRESENT = "present"
         private const val PRESENCE_ABSENT = "absent"
         private const val EVENT_MATCHED = "matched"
@@ -1095,16 +1399,69 @@ class WatchListSync @Inject constructor(
 
         private fun String?.splitCsv(): List<String> = this?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
-        private fun WatchListWatch.hasDefinitionOf(watch: Watch): Boolean {
-            val definition = watch.toDefinition()
-            if (type != definition.type) return false
-            return if (type == TYPE_LOCATION) {
-                latitude == definition.latitude && longitude == definition.longitude &&
-                        radiusKm == definition.radiusKm &&
-                        minAltitudeFt == definition.minAltitudeFt && maxAltitudeFt == definition.maxAltitudeFt
+        private const val TYPE_FILTER = "filter"
+
+        /** Null for a filter this build can't decode. */
+        private fun Watch.shape(): Shape? = decodedFilter?.let { filter ->
+            LegacyWatchFilter.definitionOf(filter)?.let { Shape.Legacy(it) } ?: Shape.Filter(filter)
+        }
+
+        private val NO_ALERT_SETTINGS = WatchAlertSettings().encode()
+
+        /** The canonical encoding, null for stored settings this build can't decode. */
+        private fun Watch.desiredSettings(): String? {
+            val stored = alertSettings ?: return NO_ALERT_SETTINGS
+            return WatchAlertSettings.decode(stored)?.encode()
+        }
+
+        /** Settings this build can't decode stay as the server sent them and never equal a local value. */
+        private fun JsonObject.canonicalSettings(): String {
+            val text = toString()
+            return WatchAlertSettings.decode(text)?.encode() ?: text
+        }
+
+        private enum class DefinitionMatch {
+            SAME,
+            DIFFERENT,
+
+            /** One of the two filters doesn't decode, the server copy can't be told apart from an outdated one. */
+            NOT_COMPARABLE,
+        }
+
+        /** A legacy and a filter server copy of the same filter both match it. */
+        private fun WatchListWatch.definitionMatch(watch: Watch): DefinitionMatch {
+            val local = watch.decodedFilter ?: return DefinitionMatch.NOT_COMPARABLE
+            val remote = if (type == TYPE_FILTER) {
+                val raw = filter ?: return DefinitionMatch.NOT_COMPARABLE
+                val decoded = WatchFilterCodec.decodeStored(raw.toString(), WatchFilterCodec.FORMAT_VERSION)
+                (decoded as? WatchFilterCodec.StoredResult.Decoded)?.filter ?: return DefinitionMatch.NOT_COMPARABLE
             } else {
-                value?.trim()?.uppercase() == definition.value?.trim()?.uppercase()
+                LegacyWatchFilter.of(
+                    WatchDefinition(
+                        type = type,
+                        value = value,
+                        latitude = latitude,
+                        longitude = longitude,
+                        radiusKm = radiusKm,
+                        minAltitudeFt = minAltitudeFt,
+                        maxAltitudeFt = maxAltitudeFt,
+                    )
+                )
             }
+            if (remote == null) return DefinitionMatch.NOT_COMPARABLE
+            return if (sameFilter(remote, local)) DefinitionMatch.SAME else DefinitionMatch.DIFFERENT
+        }
+
+        /** The area by IEEE comparison, as the wire's numbers compare: a latitude of -0.0 is 0.0. */
+        private fun sameFilter(a: WatchFilter, b: WatchFilter): Boolean {
+            val areaA = a.area
+            val areaB = b.area
+            val sameArea = if (areaA == null || areaB == null) {
+                areaA == areaB
+            } else {
+                areaA.latitude == areaB.latitude && areaA.longitude == areaB.longitude && areaA.radiusKm == areaB.radiusKm
+            }
+            return sameArea && a.copy(area = null) == b.copy(area = null)
         }
     }
 }

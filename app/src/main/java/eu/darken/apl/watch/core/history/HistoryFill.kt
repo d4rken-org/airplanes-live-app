@@ -1,6 +1,7 @@
 package eu.darken.apl.watch.core.history
 
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
+import eu.darken.apl.watch.core.decodedFilter
 import eu.darken.apl.watch.core.server.BackfillFollowUpPeriod
 import eu.darken.apl.watch.core.server.WatchBackfillFollowUp
 import eu.darken.apl.watch.core.server.WatchListSync.PendingBackfill
@@ -32,7 +33,11 @@ enum class HistoryFill {
             now: Instant,
         ): HistoryFill? {
             if (!mode.isActive) return null
+            // The server's backfill of a filter this build can't read fills no history shown here
+            if (watch.decodedFilter == null) return null
             val row = mode.states[watch.id] ?: return null
+            // Never acknowledged while the server holds a revision this build can't compare
+            if (row.uploadState == WatchServerStateEntity.UPLOAD_NOT_COMPARABLE) return null
             val serverWatchId = row.serverWatchId ?: return null
             if (row.uploadState in WatchServerStateEntity.UPLOAD_REFUSED) return null
 

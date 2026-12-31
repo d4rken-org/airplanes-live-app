@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.locationWatch
 
 class WatchDetailsViewModelLocationTest : BaseTest() {
 
@@ -50,15 +51,15 @@ class WatchDetailsViewModelLocationTest : BaseTest() {
     }
 
     private fun storeWatch(minAltitudeFt: Int?, maxAltitudeFt: Int?) {
-        val watch = mockk<LocationWatch>(relaxed = true) {
-            every { id } returns WATCH_ID
-            every { latitude } returns 52.5
-            every { longitude } returns 13.4
+        val watch = locationWatch(
+            id = WATCH_ID,
+            latitude = 52.5,
+            longitude = 13.4,
             // Stored under an older, higher limit
-            every { radiusInMeters } returns 100_000f
-            every { this@mockk.minAltitudeFt } returns minAltitudeFt
-            every { this@mockk.maxAltitudeFt } returns maxAltitudeFt
-        }
+            radiusInMeters = 100_000f,
+            minAltitudeFt = minAltitudeFt,
+            maxAltitudeFt = maxAltitudeFt,
+        )
         every { watchRepo.status } returns flowOf(listOf(LocationWatch.Status(watch = watch, lastHit = null)))
     }
 

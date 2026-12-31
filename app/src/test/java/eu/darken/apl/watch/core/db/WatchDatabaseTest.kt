@@ -1,5 +1,6 @@
 package eu.darken.apl.watch.core.db
 
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.watch.core.LocationWatchChangedException
 import eu.darken.apl.main.core.aircraft.Registration
@@ -9,10 +10,13 @@ import eu.darken.apl.watch.core.db.server.WatchServerRollupEntity
 import eu.darken.apl.watch.core.db.server.WatchServerStateEntity
 import eu.darken.apl.watch.core.db.server.WatchServerSyncEntity
 import eu.darken.apl.watch.core.db.server.WatchServerTombstoneEntity
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
+import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
+import eu.darken.apl.watch.core.db.types.WatchEntity
+import eu.darken.apl.watch.core.filter.LegacyWatchFilter
+import eu.darken.apl.watch.core.filter.WatchAlertSettings
+import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -32,6 +36,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import testhelper.watch.FILTER_WITHOUT_LEGACY
+import testhelper.watch.OPAQUE_FILTER
+import testhelper.watch.filterWatchRow
 import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -276,16 +283,13 @@ class WatchDatabaseTest {
 
     @Test
     fun `an invalid altitude band is not imported`() = runBlocking<Unit> {
-        val base = BaseWatchEntity(
-            watchType = LocationWatchEntity.TYPE_KEY,
-            latitude = 50.0,
-            longitude = 8.5,
-            radius = 5000f,
-            minAltitudeFt = 70_000,
+        val row = WatchEntity.legacy(
+            LegacyWatchTypes.location(50.0, 8.5, 5000f, minAltitudeFt = 70_000, maxAltitudeFt = null),
+            name = "FRA",
         )
 
         shouldThrow<IllegalArgumentException> {
-            db.importLocation(base, LocationWatchEntity(id = base.id, label = "FRA"))
+            db.importing { insert(row) }
         }
 
         db.watches.first() shouldBe emptyList()
@@ -296,11 +300,95 @@ class WatchDatabaseTest {
         location()
         location(minAltitudeFt = 0, maxAltitudeFt = 10_000)
 
-        db.hasLocationWatch(50.0, 8.5, 5000f, null, null) shouldBe true
-        db.hasLocationWatch(50.0, 8.5, 5000f, 0, 10_000) shouldBe true
-        db.hasLocationWatch(50.0, 8.5, 5000f, null, 10_000) shouldBe false
-        db.hasLocationWatch(50.0, 8.5, 5000f, 0, null) shouldBe false
+        val filters = db.snapshot().map { it.filter }.toSet()
+        fun area(min: Int?, max: Int?) = WatchFilterCodec.StoredResult.Decoded(
+            LegacyWatchFilter.of(LegacyWatchTypes.location(50.0, 8.5, 5000f, min, max))!!
+        )
+
+        filters.size shouldBe 2
+        (area(null, null) in filters) shouldBe true
+        (area(0, 10_000) in filters) shouldBe true
+        (area(null, 10_000) in filters) shouldBe false
+        (area(0, null) in filters) shouldBe false
     }
+
+    @Test
+    fun `note, alerts, label and registration updates leave the stored filter text as it is`() = runBlocking<Unit> {
+        // Decodes as {"hex":["3C65A3"]}, re-encoding it would change the text
+        val decoded = filterWatchRow(filter = """{"hex": [" 3c65a3"]}""")
+        val area = filterWatchRow(filter = """{"area": {"latitude": 50, "longitude": 8.5, "radiusKm": 5}}""")
+        val opaque = filterWatchRow(filter = OPAQUE_FILTER, filterFormat = WatchEntity.FORMAT_UNCONVERTED)
+        db.importing { listOf(decoded, area, opaque).forEach { insert(it) } }
+        val before = storedFilters()
+
+        listOf(decoded, area, opaque).forEach {
+            db.updateNote(it.id, "changed")
+            db.updateNotification(it.id, true)
+        }
+        db.updateLocation(area.id, 50.0, 8.5, 5000f, minAltitudeFt = null, maxAltitudeFt = null, label = "Home")
+        db.backfillRegistrations(mapOf(decoded.id to "D-AIBL", opaque.id to "D-AIBL"))
+
+        storedFilters() shouldBe before
+        before.getValue(decoded.id) shouldBe ("""{"hex": [" 3c65a3"]}""" to 1)
+        before.getValue(opaque.id) shouldBe (OPAQUE_FILTER to WatchEntity.FORMAT_UNCONVERTED)
+        db.snapshot().associateBy { it.id }.apply {
+            getValue(decoded.id).apply {
+                note shouldBe "changed"
+                isNotificationEnabled shouldBe true
+                (this as AircraftWatch).lastRegistration shouldBe "D-AIBL"
+            }
+            (getValue(area.id) as LocationWatch).apply {
+                label shouldBe "Home"
+                definitionRevision shouldBe 0
+            }
+            (getValue(opaque.id) as FilterWatch).apply {
+                note shouldBe "changed"
+                isNotificationEnabled shouldBe true
+                filter shouldBe WatchFilterCodec.StoredResult.Opaque(
+                    OPAQUE_FILTER,
+                    WatchFilterCodec.StoredResult.Cause.UNSUPPORTED_FORMAT,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `an area edit of an opaque watch is refused and keeps it as it is`() = runBlocking<Unit> {
+        val opaque = filterWatchRow(filter = OPAQUE_FILTER, filterFormat = WatchEntity.FORMAT_UNCONVERTED)
+        db.importing { insert(opaque) }
+        val before = storedFilters()
+
+        shouldThrow<IllegalStateException> {
+            db.updateLocation(opaque.id, 50.0, 8.0, 5000f, minAltitudeFt = null, maxAltitudeFt = null, label = "Home")
+        }
+
+        storedFilters() shouldBe before
+        stored(opaque.id).apply {
+            definitionRevision shouldBe 0
+            localGeneration shouldBe 0
+            name shouldBe null
+        }
+    }
+
+    @Test
+    fun `an area edit of a filter that is not an area is refused`() = runBlocking<Unit> {
+        val squawks = filterWatchRow()
+        db.importing { insert(squawks) }
+
+        shouldThrow<IllegalStateException> {
+            db.updateLocation(squawks.id, 50.0, 8.0, 5000f, minAltitudeFt = null, maxAltitudeFt = null, label = "Home")
+        }
+
+        stored(squawks.id).filter shouldBe WatchFilterCodec.decodeStored(FILTER_WITHOUT_LEGACY, 1)
+    }
+
+    /** The filter text and format of every row, read past Room. */
+    private fun storedFilters(): Map<String, Pair<String, Int>> =
+        SQLiteDatabase.openDatabase(context.getDatabasePath("watch").path, null, SQLiteDatabase.OPEN_READONLY).use { raw ->
+            raw.rawQuery("SELECT id, filter, filter_format FROM watch", null).use { cursor ->
+                buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1) to cursor.getInt(2)) }
+            }
+        }
 
     @Test
     fun `a snapshot holds every watch with its subtype`() = runBlocking<Unit> {
@@ -367,6 +455,35 @@ class WatchDatabaseTest {
         )
         stored(watch.id).localGeneration shouldBe 1
     }
+
+    @Test
+    fun `alert settings are stored canonical with a new settings generation and leave the definition alone`() =
+        runBlocking<Unit> {
+            val decoded = filterWatchRow(filter = """{"hex": [" 3c65a3"]}""")
+            db.importing { insert(decoded) }
+            val before = storedFilters()
+            val all = WatchAlertSettings(WatchAlertSettings.AircraftEvent.entries.toSet())
+
+            db.updateAlertSettings(decoded.id, all)
+
+            stored(decoded.id).apply {
+                alertSettings shouldBe """{"aircraftEvents":["left","lost","matched"]}"""
+                settingsGeneration shouldBe 1
+                definitionRevision shouldBe 0
+                localGeneration shouldBe 0
+            }
+            storedFilters() shouldBe before
+
+            db.updateAlertSettings(decoded.id, WatchAlertSettings())
+
+            stored(decoded.id).apply {
+                alertSettings shouldBe null
+                settingsGeneration shouldBe 2
+                definitionRevision shouldBe 0
+                localGeneration shouldBe 0
+            }
+            storedFilters() shouldBe before
+        }
 
     @Test
     fun `a note for a removed watch is dropped`() = runBlocking<Unit> {
@@ -464,9 +581,9 @@ class WatchDatabaseTest {
     private suspend fun stored(id: String) = db.watches.first().single { it.id == id }
 
     private suspend fun importAircraft(hex: String, registration: Registration? = null): String {
-        val base = BaseWatchEntity(watchType = AircraftWatchEntity.TYPE_KEY)
-        db.importAircraft(base, AircraftWatchEntity(id = base.id, hexCode = hex, lastRegistration = registration))
-        return base.id
+        val row = WatchEntity.legacy(LegacyWatchTypes.aircraft(hex), lastRegistration = registration)
+        db.importing { insert(row) }
+        return row.id
     }
 
     private fun state(watchId: String, installationId: String = INSTALLATION) = WatchServerStateEntity(

@@ -16,6 +16,8 @@ import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.LocationWatch
+import eu.darken.apl.watch.core.types.SquawkWatch
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -37,6 +39,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.filterWatchRow
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -343,6 +346,63 @@ class BackupRestoreServerModeTest {
         )
     }
 
+    @Test
+    fun `a backup holding the same watch twice imports it once and counts the other as existing`() = runBlocking<Unit> {
+        accessState.value = access(offersWatchList = false, maxActive = 10)
+        val data = BackupData(
+            version = 2,
+            createdAt = AT,
+            appVersion = "test",
+            appVersionCode = 1,
+            watches = WatchBackup(
+                items = listOf(
+                    WatchItemBackup(type = "aircraft", createdAt = AT, hexCode = "3C65A3", notificationEnabled = true),
+                    WatchItemBackup(type = "squawk", createdAt = AT.plusSeconds(1), squawkCode = "7700"),
+                    // The same aircraft as the first, written as older versions stored it
+                    WatchItemBackup(type = "aircraft", createdAt = AT.plusSeconds(2), hexCode = " 3c65a3 "),
+                    banded(minAltitudeFt = 1_000, maxAltitudeFt = null),
+                    banded(minAltitudeFt = 1_000, maxAltitudeFt = null).copy(locationLabel = "Elsewhere"),
+                ),
+            ),
+        )
+
+        val result = restore(data)
+
+        result.watchesImported shouldBe 3
+        result.watchesExisted shouldBe 2
+        result.watchesFailed shouldBe 0
+        result.watchAlertsImported shouldBe 1
+        db.snapshot().map { it::class }.toSet() shouldBe setOf(AircraftWatch::class, SquawkWatch::class, LocationWatch::class)
+        db.snapshot().size shouldBe 3
+        db.snapshot().filterIsInstance<AircraftWatch>().single().apply {
+            hex shouldBe "3C65A3"
+            isNotificationEnabled shouldBe true
+        }
+    }
+
+    @Test
+    fun `a watch that fails to import twice counts as failed twice`() = runBlocking<Unit> {
+        accessState.value = access(offersWatchList = false, maxActive = 10)
+        val invalid = banded(minAltitudeFt = 70_000, maxAltitudeFt = null)
+
+        val result = restore(locationBackup(invalid, invalid, banded(minAltitudeFt = null, maxAltitudeFt = null)))
+
+        result.watchesImported shouldBe 1
+        result.watchesExisted shouldBe 0
+        result.watchesFailed shouldBe 2
+    }
+
+    @Test
+    fun `an export fails while a watch exists that no backup version can hold`() = runBlocking<Unit> {
+        accessState.value = access(offersWatchList = false, maxActive = 10)
+        db.createAircraft("3C65A3", "")
+        db.importing { insert(filterWatchRow()) }
+
+        shouldThrow<IllegalStateException> { export() }
+
+        db.snapshot().size shouldBe 2
+    }
+
     private fun banded(minAltitudeFt: Int?, maxAltitudeFt: Int?, latitude: Double = 52.52) = WatchItemBackup(
         type = "location",
         createdAt = AT,
@@ -381,7 +441,7 @@ class BackupRestoreServerModeTest {
         null,
         SQLiteDatabase.OPEN_READWRITE,
     ).use { raw ->
-        raw.rawQuery("SELECT id FROM watch_base ORDER BY rowid", null).use { cursor ->
+        raw.rawQuery("SELECT id FROM watch ORDER BY rowid", null).use { cursor ->
             buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
         }
     }

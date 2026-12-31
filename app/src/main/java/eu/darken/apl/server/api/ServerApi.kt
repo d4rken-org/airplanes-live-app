@@ -121,6 +121,12 @@ interface ServerApi {
         @Body request: WatchUpsertRequest,
     ): Response<WatchMutationResponse>
 
+    @PUT("api/v1/watchlist/selection")
+    suspend fun putSelection(
+        @Header("Authorization") authorization: String,
+        @Body request: SelectionRequest,
+    ): WatchListResponse
+
     @DELETE("api/v1/watchlist/watches/{localId}")
     suspend fun deleteWatch(
         @Header("Authorization") authorization: String,

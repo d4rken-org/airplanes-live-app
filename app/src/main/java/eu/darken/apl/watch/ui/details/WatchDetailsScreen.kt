@@ -47,6 +47,7 @@ import androidx.compose.material.icons.twotone.NotificationsOff
 import androidx.compose.material.icons.twotone.Place
 import androidx.compose.material.icons.twotone.Search
 import androidx.compose.material.icons.twotone.TripOrigin
+import androidx.compose.material.icons.twotone.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -137,10 +138,12 @@ import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.SquawkEmergency
 import eu.darken.apl.main.core.aircraft.isLiveAt
 import eu.darken.apl.main.core.aircraft.sourceType
+import eu.darken.apl.watch.core.capabilities
 import eu.darken.apl.watch.core.history.HistoryFill
 import eu.darken.apl.watch.core.history.HourAircraft
 import eu.darken.apl.watch.core.history.WatchActivityGrid
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -163,6 +166,7 @@ import eu.darken.apl.watch.ui.showHistoryNoAccess
 import eu.darken.apl.watch.ui.thumbnail.LocationMapThumbnail
 import eu.darken.apl.watch.ui.thumbnail.LocationThumbnailSpec
 import eu.darken.apl.watch.ui.thumbnail.WatchTypeTile
+import eu.darken.apl.watch.ui.title
 import eu.darken.apl.watch.ui.type
 import java.time.Instant
 import java.time.ZoneId
@@ -403,6 +407,8 @@ internal fun WatchDetailsContent(
                     modifier = SectionPadding.padding(top = 16.dp),
                 )
             }
+
+            is FilterWatch.Status -> Unit
         }
 
         HistorySection(
@@ -515,7 +521,7 @@ private fun Glance(
                         )
                     }
 
-                    else -> WatchTypeTile(icon = status.type.icon, modifier = Modifier.fillMaxSize())
+                    else -> WatchTypeTile(icon = status.type?.icon ?: Icons.TwoTone.Visibility, modifier = Modifier.fillMaxSize())
                 }
             },
             identity = {
@@ -564,10 +570,12 @@ private fun Glance(
                             altitudeBandText(status.watch.minAltitudeFt, status.watch.maxAltitudeFt),
                         ).joinToString(" · "),
                     )
+
+                    is FilterWatch.Status -> emptyList()
                 }.filterNot { it.isNullOrBlank() }
 
                 // Without aircraft data the type of watch is the only thing left to say
-                val shown = lines.ifEmpty {
+                val shown = if (status is FilterWatch.Status) lines else lines.ifEmpty {
                     listOf(
                         stringResource(
                             if (status is FlightWatch.Status) R.string.watch_list_item_flight_subtitle
@@ -596,6 +604,7 @@ private fun watchTitle(state: WatchDetailsViewModel.State): String = when (val s
     is FlightWatch.Status -> status.callsign.uppercase()
     is SquawkWatch.Status -> stringResource(R.string.watch_list_item_squawk_title, status.squawk.uppercase())
     is LocationWatch.Status -> status.label
+    is FilterWatch.Status -> status.watch.title
 }
 
 private fun relative(at: Instant, now: Instant): String = DateUtils.getRelativeTimeSpanString(
@@ -610,7 +619,7 @@ private fun StatusChip(state: WatchDetailsViewModel.State) {
     val count = live?.count
     StatusPill(
         text = when {
-            count != null && state.status.isCounting ->
+            count != null && state.status.watch.capabilities(null).counts ->
                 pluralStringResource(R.plurals.watch_list_status_x_active, count, count)
 
             live != null -> stringResource(R.string.watch_list_status_active)
@@ -649,9 +658,12 @@ private fun Actions(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        SheetAction(Icons.TwoTone.Map, stringResource(R.string.map_page_label), onShowOnMap)
-        if (status !is LocationWatch.Status) {
-            SheetAction(Icons.TwoTone.Search, stringResource(R.string.search_page_label), onShowInSearch)
+        // Neither the map nor the search can show a filter watch yet
+        if (status !is FilterWatch.Status) {
+            SheetAction(Icons.TwoTone.Map, stringResource(R.string.map_page_label), onShowOnMap)
+            if (status !is LocationWatch.Status) {
+                SheetAction(Icons.TwoTone.Search, stringResource(R.string.search_page_label), onShowInSearch)
+            }
         }
         NotifyToggle(
             enabled = status.watch.isNotificationEnabled,
@@ -948,7 +960,7 @@ private fun isSeen(slot: WatchActivityGrid.Slot): Boolean = slot.state == WatchA
 
 @Composable
 private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallbacks, modifier: Modifier = Modifier) {
-    val counting = state.status.isCounting
+    val counting = state.status.watch.capabilities(null).counts
     val selection = state.hourSelection
     val replay = state.hourReplay
     val activity = state.activityState

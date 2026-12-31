@@ -1,15 +1,13 @@
 package eu.darken.apl.map.core
 
+import eu.darken.apl.watch.core.WatchCapabilities
 import eu.darken.apl.watch.core.WatchId
-import eu.darken.apl.watch.core.types.AircraftWatch
-import eu.darken.apl.watch.core.types.FlightWatch
-import eu.darken.apl.watch.core.types.SquawkWatch
+import eu.darken.apl.watch.core.capabilities
+import eu.darken.apl.watch.core.decodedFilter
+import eu.darken.apl.watch.core.filter.WatchFilter
 import eu.darken.apl.watch.core.types.Watch
 
-/**
- * The watches the map can tell from what it draws of an aircraft. A location watch matches everything
- * inside its area, a badge on each of those would say nothing about any one of them.
- */
+/** The watches the map can tell from what it draws of an aircraft, see [WatchCapabilities.mapBadge]. */
 data class MapWatches(
     val hexes: Set<String> = emptySet(),
     val callsigns: Map<String, List<WatchId>> = emptyMap(),
@@ -42,13 +40,16 @@ data class MapWatches(
         fun normalize(value: String?): String? = value?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
 
         fun from(watches: List<Watch>): MapWatches {
-            fun <W : Watch> idsBy(key: (W) -> String?, typed: List<W>) = typed
-                .mapNotNull { watch -> normalize(key(watch))?.let { it to watch.id } }
+            val filters = watches
+                .filter { it.capabilities(null).mapBadge }
+                .mapNotNull { watch -> watch.decodedFilter?.let { watch.id to it } }
+            fun idsBy(values: (WatchFilter) -> List<String>) = filters
+                .flatMap { (id, filter) -> values(filter).mapNotNull { normalize(it)?.let { key -> key to id } } }
                 .groupBy({ it.first }, { it.second })
             return MapWatches(
-                hexes = watches.filterIsInstance<AircraftWatch>().mapNotNull { normalize(it.hex) }.toSet(),
-                callsigns = idsBy({ it.callsign }, watches.filterIsInstance<FlightWatch>()),
-                squawks = idsBy({ it.code }, watches.filterIsInstance<SquawkWatch>()),
+                hexes = filters.flatMap { (_, filter) -> filter.hex.mapNotNull { normalize(it) } }.toSet(),
+                callsigns = idsBy { it.callsign },
+                squawks = idsBy { it.squawk },
             )
         }
     }

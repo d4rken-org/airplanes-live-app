@@ -29,6 +29,7 @@ import eu.darken.apl.watch.core.history.WatchActivityTimeline
 import eu.darken.apl.watch.core.history.WatchHistoryRepo
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
@@ -158,7 +159,7 @@ class WatchListViewModel @Inject constructor(
                         )
                     }
 
-                    is SquawkWatch.Status -> WatchItem.Multi(
+                    is SquawkWatch.Status, is FilterWatch.Status -> WatchItem.Multi(
                         status = alert,
                         ourLocation = ourLocation,
                         liveCount = alert.liveCount(),

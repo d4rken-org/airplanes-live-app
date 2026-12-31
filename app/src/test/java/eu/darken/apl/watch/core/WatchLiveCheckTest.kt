@@ -9,8 +9,6 @@ import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.api.ServerCodes
 import eu.darken.apl.server.api.UsageUpdate
 import eu.darken.apl.server.api.WatchDefinition
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
 import eu.darken.apl.watch.core.types.LocationWatch
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
@@ -23,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.watch.locationWatch
 import java.io.IOException
 import java.time.Instant
 
@@ -39,16 +38,13 @@ class WatchLiveCheckTest : BaseTest() {
         coEvery { operationStore.pending(any(), any()) } returns emptyList()
     }
 
-    private val watch = LocationWatch(
-        BaseWatchEntity(
-            id = "l1",
-            watchType = LocationWatchEntity.TYPE_KEY,
-            latitude = 52.5,
-            longitude = 13.4,
-            radius = 25_000f,
-            definitionRevision = 3,
-        ),
-        LocationWatchEntity(id = "l1", label = "Berlin"),
+    private val watch = locationWatch(
+        id = "l1",
+        latitude = 52.5,
+        longitude = 13.4,
+        radiusInMeters = 25_000f,
+        definitionRevision = 3,
+        label = "Berlin",
     )
 
     private fun create() = WatchLiveCheck(aircraftRepo, operationStore, gate, accessRepo, serverClock)

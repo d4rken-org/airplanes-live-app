@@ -6,11 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.common.units.AircraftUnits
 import eu.darken.apl.common.units.DistanceUnit
 import eu.darken.apl.common.units.UnitFormatter
-import eu.darken.apl.watch.core.db.types.AircraftWatchEntity
-import eu.darken.apl.watch.core.db.types.BaseWatchEntity
-import eu.darken.apl.watch.core.db.types.FlightWatchEntity
-import eu.darken.apl.watch.core.db.types.LocationWatchEntity
-import eu.darken.apl.watch.core.db.types.SquawkWatchEntity
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.FlightWatch
 import eu.darken.apl.watch.core.types.LocationWatch
@@ -22,6 +17,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import testhelper.watch.aircraftWatch as testAircraftWatch
+import testhelper.watch.flightWatch as testFlightWatch
+import testhelper.watch.locationWatch as testLocationWatch
+import testhelper.watch.squawkWatch as testSquawkWatch
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -44,31 +43,19 @@ class WatchAlertContentTest {
         trackDeg = 271.0,
     )
 
-    private fun aircraftWatch(hex: String = "3c65a3", note: String = "", lastRegistration: String? = null) = AircraftWatch(
-        BaseWatchEntity(id = "aircraft", watchType = AircraftWatchEntity.TYPE_KEY, userNote = note),
-        AircraftWatchEntity(id = "aircraft", hexCode = hex, lastRegistration = lastRegistration),
-    )
+    private fun aircraftWatch(hex: String = "3c65a3", note: String = "", lastRegistration: String? = null) = testAircraftWatch(id = "aircraft", note = note, hex = hex, lastRegistration = lastRegistration)
 
-    private fun flightWatch(callsign: String = "dlh4ab", note: String = "") = FlightWatch(
-        BaseWatchEntity(id = "flight", watchType = FlightWatchEntity.TYPE_KEY, userNote = note),
-        FlightWatchEntity(id = "flight", callsign = callsign),
-    )
+    private fun flightWatch(callsign: String = "dlh4ab", note: String = "") = testFlightWatch(id = "flight", note = note, callsign = callsign)
 
-    private fun squawkWatch(code: String = "7700", note: String = "") = SquawkWatch(
-        BaseWatchEntity(id = "squawk", watchType = SquawkWatchEntity.TYPE_KEY, userNote = note),
-        SquawkWatchEntity(id = "squawk", code = code),
-    )
+    private fun squawkWatch(code: String = "7700", note: String = "") = testSquawkWatch(id = "squawk", note = note, code = code)
 
-    private fun locationWatch(label: String = "Berlin", note: String = "") = LocationWatch(
-        BaseWatchEntity(
-            id = "location",
-            watchType = LocationWatchEntity.TYPE_KEY,
-            userNote = note,
-            latitude = 52.5,
-            longitude = 13.4,
-            radius = 25_000f,
-        ),
-        LocationWatchEntity(id = "location", label = label),
+    private fun locationWatch(label: String = "Berlin", note: String = "") = testLocationWatch(
+        id = "location",
+        note = note,
+        latitude = 52.5,
+        longitude = 13.4,
+        radiusInMeters = 25_000f,
+        label = label,
     )
 
     private fun build(
