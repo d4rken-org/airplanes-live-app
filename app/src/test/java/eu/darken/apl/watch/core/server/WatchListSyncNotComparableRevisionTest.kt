@@ -22,7 +22,7 @@ internal class WatchListSyncNotComparableRevisionTest : SyncTestHarness() {
     fun `a newer server revision this build can't read withdraws the acknowledgement, its match is neither applied nor alerted`() =
         runBlocking<Unit> {
             val posted = mutableListOf<String>()
-            coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any()) } answers {
+            coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any(), any()) } answers {
                 posted += firstArg<Watch>().id
             }
             val area = created { db.createLocation(50.0, 8.5, 5_000f, null, null, "Home", "") }

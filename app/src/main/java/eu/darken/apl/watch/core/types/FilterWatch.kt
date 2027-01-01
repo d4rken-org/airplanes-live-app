@@ -36,6 +36,8 @@ data class FilterWatch(
         get() = row.alertSettings
     override val settingsGeneration: Long
         get() = row.settingsGeneration
+    override val channelId: String?
+        get() = row.channelId
 
     data class Status(
         override val watch: FilterWatch,

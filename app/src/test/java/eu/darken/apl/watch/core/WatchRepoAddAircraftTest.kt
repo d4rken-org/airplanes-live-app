@@ -81,6 +81,7 @@ class WatchRepoAddAircraftTest : BaseTest() {
         aircraftRepo = aircraftRepo,
         serverMode = WatchServerMode(accessRepo, db),
         syncScheduler = syncScheduler,
+        alertChannels = mockk(relaxed = true),
     )
 
     private fun aircraftWatch(hex: String) = testAircraftWatch(id = "id-$hex", hex = hex)

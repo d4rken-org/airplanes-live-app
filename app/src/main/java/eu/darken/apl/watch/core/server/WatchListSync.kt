@@ -1,5 +1,6 @@
 package eu.darken.apl.watch.core.server
 
+import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.common.debug.logging.Logging.Priority.INFO
 import eu.darken.apl.common.debug.logging.Logging.Priority.WARN
 import eu.darken.apl.common.debug.logging.asLog
@@ -29,9 +30,11 @@ import eu.darken.apl.server.api.retryAfter
 import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.alerts.WatchAlertAircraft
+import eu.darken.apl.watch.core.alerts.WatchAlertPhotoBudget
 import eu.darken.apl.watch.core.alerts.toAlertAircraft
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity
+import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity.Companion.EVENT_MATCHED
 import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity.Companion.KIND_INDIVIDUAL
 import eu.darken.apl.watch.core.db.server.WatchNotificationOutboxEntity.Companion.KIND_SUMMARY
 import eu.darken.apl.watch.core.db.server.WatchServerEventEntity
@@ -53,6 +56,7 @@ import eu.darken.apl.watch.core.db.server.WatchServerTombstoneEntity
 import eu.darken.apl.watch.core.decodedFilter
 import eu.darken.apl.watch.core.filter.LegacyWatchFilter
 import eu.darken.apl.watch.core.filter.WatchAlertSettings
+import eu.darken.apl.watch.core.filter.WatchAlertSettings.AircraftEvent
 import eu.darken.apl.watch.core.filter.WatchFilter
 import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.types.Watch
@@ -62,6 +66,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -91,6 +97,7 @@ class WatchListSync @Inject constructor(
     private val alerts: WatchServerAlerts,
     private val backgroundSync: BackgroundSync,
     private val backfillFollowUp: WatchBackfillFollowUp,
+    private val clock: MonotonicClock,
 ) {
 
     sealed interface Result {
@@ -140,17 +147,19 @@ class WatchListSync @Inject constructor(
     }
 
     /**
-     * A [periodic] run also refreshes the last sightings from the list. [onResult] gets the result
+     * A [periodic] run also refreshes the last sightings from the list. [deadlineElapsed] is the
+     * [MonotonicClock] reading by which the caller ends the run, if it does. [onResult] gets the result
      * before the next run can start, so scheduling from an older result cannot follow a newer one.
      */
     suspend fun run(
         reason: String,
         periodic: Boolean = false,
+        deadlineElapsed: Long? = null,
         onResult: suspend (Result) -> Unit = {},
     ): Result = runLock.withLock {
-        log(TAG) { "run($reason, periodic=$periodic)" }
+        log(TAG) { "run($reason, periodic=$periodic, deadlineElapsed=$deadlineElapsed)" }
         val result = try {
-            execute(periodic)
+            execute(periodic, WatchAlertPhotoBudget(clock, deadlineElapsed))
         } catch (e: IdentityChangedException) {
             log(TAG, WARN) { "run($reason): ${e.message}, dropping the server state" }
             watchDb.wipeServerState()
@@ -161,7 +170,7 @@ class WatchListSync @Inject constructor(
         result
     }
 
-    private suspend fun execute(periodic: Boolean): Result {
+    private suspend fun execute(periodic: Boolean, photos: WatchAlertPhotoBudget): Result {
         accessRepo.awaitLoaded()
         if (accessRepo.state.value?.offersWatchList != true) return Result.Inactive
 
@@ -172,7 +181,7 @@ class WatchListSync @Inject constructor(
             return Result.Inactive
         }
 
-        val run = Run(installationId, access, periodic)
+        val run = Run(installationId, access, periodic, photos)
         run.enterScope()
         run.requestedReread()
         run.flushNotificationOutbox()
@@ -195,8 +204,11 @@ class WatchListSync @Inject constructor(
         val definitionRevision: Long,
     )
 
-    /** The encoded alert settings a selection sent for a watch at its settings [generation]. */
-    private class SentSettings(val generation: Long, val value: String)
+    /**
+     * The encoded alert settings a selection sent for a watch at its settings [generation], built from the list
+     * read at [listCursor].
+     */
+    private class SentSettings(val generation: Long, val value: String, val listCursor: Long)
 
     private class Selection(val request: SelectionRequest, val sent: Map<WatchId, SentSettings>)
 
@@ -233,6 +245,8 @@ class WatchListSync @Inject constructor(
         private val scope: String,
         private val access: AccessState,
         private val periodic: Boolean,
+        /** Spent by the alerts of both outbox flushes. */
+        private val photos: WatchAlertPhotoBudget,
     ) {
         private var mutationsLeft = MAX_MUTATIONS_PER_RUN
         private var created = 0
@@ -316,15 +330,21 @@ class WatchListSync @Inject constructor(
 
         /** Posts every due alert; a row is removed only after its post, a crash in between posts it again. */
         suspend fun flushNotificationOutbox() {
-            // A poll run's summary still grows until the run caught up, posting it now would split it
-            val unfinished = watchDb.server.getSync(scope)?.pollRunId?.let { WatchNotificationOutboxEntity.summaryId(it) }
-            for (row in watchDb.server.getOutbox()) {
-                if (row.id == unfinished) {
-                    log(TAG) { "flushNotificationOutbox(): ${row.id} waits for its poll run to catch up" }
+            // A poll run's summaries still grow until the run caught up, posting them now would split them
+            val unfinished = watchDb.server.getSync(scope)?.pollRunId
+            for (id in watchDb.server.getOutbox().map { it.id }) {
+                if (unfinished != null && WatchNotificationOutboxEntity.isSummaryOf(id, unfinished)) {
+                    log(TAG) { "flushNotificationOutbox(): $id waits for its poll run to catch up" }
+                    continue
+                }
+                // An edit made while the rows before it posted may have deleted it or changed its watch
+                val (row, watches) = watchDb.serverTransaction { server.getOutboxById(id) to watches() }
+                if (row == null) {
+                    log(TAG) { "flushNotificationOutbox(): $id is gone" }
                     continue
                 }
                 try {
-                    post(row)
+                    post(row, watches.associateBy { it.id })
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -335,13 +355,16 @@ class WatchListSync @Inject constructor(
             }
         }
 
-        private suspend fun post(row: WatchNotificationOutboxEntity) {
-            val watches = watchDb.serverTransaction { watches() }.associateBy { it.id }
+        private suspend fun post(row: WatchNotificationOutboxEntity, watches: Map<WatchId, Watch>) {
             when (row.kind) {
                 KIND_INDIVIDUAL -> {
                     val watch = row.watchId?.let { watches[it] }
                     if (watch == null || !watch.isNotificationEnabled || watch.decodedFilter == null) {
                         log(TAG) { "post(): dropping ${row.id}, the watch is gone, quiet or unreadable" }
+                        return
+                    }
+                    if (row.eventKind != EVENT_MATCHED) {
+                        postAircraftAlert(row, watch)
                         return
                     }
                     val aircraftIds = row.aircraftIds.splitCsv()
@@ -352,10 +375,20 @@ class WatchListSync @Inject constructor(
                         row.observedAt,
                         row.callsign,
                         row.aircraft?.let { WatchAlertAircraft.decodeOrNull(it) },
+                        photos,
                     )
                 }
 
                 KIND_SUMMARY -> {
+                    if (row.watchId != null) {
+                        val watch = watches[row.watchId]
+                        if (watch == null || !watch.isNotificationEnabled || watch.decodedFilter == null) {
+                            log(TAG) { "post(): dropping ${row.id}, the watch is gone, quiet or unreadable" }
+                            return
+                        }
+                        alerts.postWatchSummary(watch, count = row.summaryCount, capReached = row.capReached)
+                        return
+                    }
                     val notifying = row.summaryWatchIds.splitCsv().count { id ->
                         watches[id]?.let { it.isNotificationEnabled && it.decodedFilter != null } == true
                     }
@@ -368,6 +401,31 @@ class WatchListSync @Inject constructor(
 
                 else -> log(TAG, WARN) { "post(): dropping ${row.id} of unknown kind ${row.kind}" }
             }
+        }
+
+        /** Queued for the settings the watch had then; it goes once they no longer ask for this event. */
+        private suspend fun postAircraftAlert(row: WatchNotificationOutboxEntity, watch: Watch) {
+            val event = aircraftEventOf(row.eventKind, row.reason)
+            val aircraftId = row.aircraftIds.splitCsv().singleOrNull()
+            val eventSeq = row.eventSeq
+            if (event == null || aircraftId == null || eventSeq == null) {
+                log(TAG, WARN) { "post(): dropping ${row.id}, its aircraft event is unreadable" }
+                return
+            }
+            if (event !in watch.subscribedEvents()) {
+                log(TAG) { "post(): dropping ${row.id}, the watch no longer alerts on $event" }
+                return
+            }
+            alerts.postAircraftAlert(
+                watch,
+                eventSeq = eventSeq,
+                event = event,
+                aircraftId = aircraftId,
+                callsign = row.callsign,
+                observedAt = row.observedAt,
+                aircraft = row.aircraft?.let { WatchAlertAircraft.decodeOrNull(it) },
+                photos = photos,
+            )
         }
 
         suspend fun uploads() {
@@ -486,6 +544,10 @@ class WatchListSync @Inject constructor(
          */
         private suspend fun applyPage(page: WatchEventsResponse, poll: PollRun): Boolean = watchDb.serverTransaction {
             val now = now()
+            // Not the run's access: it may have been refreshed since, e.g. after a refused selection
+            val current = accessRepo.state.value
+            val offersAircraftEvents = current != null && current.installationId == scope &&
+                    current.offersWatchAircraftEvents
             val sync = server.getSync(scope) ?: freshSync()
             val inserted = if (page.events.isEmpty()) {
                 emptyList<Long>()
@@ -498,7 +560,16 @@ class WatchListSync @Inject constructor(
             val mapped = server.getAllStates().filter { it.serverWatchId != null }.associateBy { it.serverWatchId }
             val changed = mutableMapOf<WatchId, WatchServerStateEntity>()
             val alerting = mutableMapOf<Long, Pair<WatchEvent, WatchId>>()
+            val aircraftAlerting = mutableMapOf<Long, Pair<WatchEvent, WatchId>>()
+            var reportedPerAircraft = 0
             fresh.forEach { event ->
+                if (event.kind == EVENT_AIRCRAFT_MATCHED || event.kind == EVENT_AIRCRAFT_UNMATCHED) {
+                    val known = event.watchId?.let { mapped[it] } ?: return@forEach
+                    val state = changed[known.watchId] ?: known
+                    val watch = watches[state.watchId] ?: return@forEach
+                    if (isAircraftAlertDue(event, watch, state)) aircraftAlerting[event.seq] = event to watch.id
+                    return@forEach
+                }
                 val presence = when (event.kind) {
                     EVENT_MATCHED -> PRESENCE_PRESENT
                     EVENT_CLEARED -> PRESENCE_ABSENT
@@ -519,7 +590,13 @@ class WatchListSync @Inject constructor(
                         lastMatchAircraftIds = event.aircraftIds?.joinToString(","),
                         lastMatchTotal = event.totalMatching,
                     )
-                    if (watch.isNotificationEnabled) alerting[event.seq] = event to watch.id
+                    if (watch.isNotificationEnabled) {
+                        if (isReportedPerAircraft(watch, state, event.seq, offersAircraftEvents)) {
+                            reportedPerAircraft++
+                        } else {
+                            alerting[event.seq] = event to watch.id
+                        }
+                    }
                 }
                 changed[state.watchId] = applied
             }
@@ -535,6 +612,26 @@ class WatchListSync @Inject constructor(
                 expectedGap = poll.expectedGap,
                 individualSoFar = individualSoFar,
             )
+            val aircraftClassification = WatchAlertCatchUp.classifyAircraft(
+                candidates = aircraftAlerting.values.map { (event, watchId) ->
+                    WatchAlertCatchUp.AircraftCandidate(
+                        seq = event.seq,
+                        watchId = watchId,
+                        observedAt = Instant.ofEpochMilli(event.observedAt),
+                        capReached = event.capReached == true,
+                    )
+                },
+                lastPollAt = poll.lastPollAt,
+                now = poll.startedAt,
+                expectedGap = poll.expectedGap,
+                individualSoFar = sync.pollRunAircraft,
+                perWatchSoFar = decodePerWatch(sync.pollRunAircraftPerWatch),
+            )
+            val stored = if (classification.summarized.isNotEmpty() || aircraftClassification.summarized.isNotEmpty()) {
+                server.getOutbox().associateBy { it.id }
+            } else {
+                emptyMap()
+            }
             val outbox = classification.individual.map { candidate ->
                 val (event, watchId) = alerting.getValue(candidate.seq)
                 WatchNotificationOutboxEntity(
@@ -553,7 +650,7 @@ class WatchListSync @Inject constructor(
             }.toMutableList()
             if (classification.summarized.isNotEmpty()) {
                 val id = WatchNotificationOutboxEntity.summaryId(poll.id)
-                val existing = server.getOutbox().firstOrNull { it.id == id }
+                val existing = stored[id]
                 val summarizedWatches = classification.summarized.map { alerting.getValue(it.seq).second }
                 outbox += WatchNotificationOutboxEntity(
                     id = id,
@@ -567,6 +664,38 @@ class WatchListSync @Inject constructor(
                     createdAt = existing?.createdAt ?: now,
                 )
             }
+            outbox += aircraftClassification.individual.map { candidate ->
+                val (event, watchId) = aircraftAlerting.getValue(candidate.seq)
+                WatchNotificationOutboxEntity(
+                    id = WatchNotificationOutboxEntity.individualId(event.seq),
+                    installationId = scope,
+                    kind = KIND_INDIVIDUAL,
+                    watchId = watchId,
+                    eventSeq = event.seq,
+                    aircraftIds = event.aircraftId,
+                    observedAt = candidate.observedAt,
+                    callsign = event.callsign,
+                    createdAt = now,
+                    aircraft = event.aircraft?.toAlertAircraft()?.encode(),
+                    eventKind = event.kind,
+                    reason = event.reason,
+                )
+            }
+            aircraftClassification.summarized.groupBy { it.watchId }.forEach { (watchId, summarized) ->
+                val id = WatchNotificationOutboxEntity.watchSummaryId(poll.id, watchId)
+                val existing = stored[id]
+                outbox += WatchNotificationOutboxEntity(
+                    id = id,
+                    installationId = scope,
+                    kind = KIND_SUMMARY,
+                    watchId = watchId,
+                    observedAt = (summarized.map { it.observedAt } + listOfNotNull(existing?.observedAt)).max(),
+                    // A capped event stands for the transitions the server stopped reporting, not for one of its own
+                    summaryCount = (existing?.summaryCount ?: 0) + summarized.count { !it.capReached },
+                    capReached = existing?.capReached == true || summarized.any { it.capReached },
+                    createdAt = existing?.createdAt ?: now,
+                )
+            }
             if (outbox.isNotEmpty()) server.upsertOutbox(outbox)
 
             val caughtUp = !page.hasMore
@@ -575,15 +704,45 @@ class WatchListSync @Inject constructor(
                     eventCursor = page.cursor,
                     pollRunId = if (caughtUp) null else poll.id,
                     pollRunIndividual = if (caughtUp) 0 else individualSoFar + classification.individual.size,
+                    pollRunAircraft = if (caughtUp) 0 else aircraftClassification.individualTotal,
+                    pollRunAircraftPerWatch = if (caughtUp) null else encodePerWatch(aircraftClassification.perWatch),
                     lastPollAt = if (caughtUp) now else it.lastPollAt,
                 )
             }
             if (caughtUp) server.deleteEventsBefore(now.minus(EVENT_RETENTION))
             log(TAG) {
                 "applyPage(): ${page.events.size} events, ${changed.size} watches changed, " +
-                        "${classification.individual.size} alerts, ${classification.summarized.size} summarized"
+                        "${classification.individual.size} alerts, ${classification.summarized.size} summarized, " +
+                        "$reportedPerAircraft left to aircraft events, " +
+                        "${aircraftClassification.individual.size} aircraft alerts, " +
+                        "${aircraftClassification.summarized.size} aircraft summarized"
             }
             page.listRevision != sync.listRevision
+        }
+
+        /** Judged by its own seq: an aircraft event never moves the presence or its [WatchServerStateEntity.eventSeq]. */
+        private fun isAircraftAlertDue(event: WatchEvent, watch: Watch, state: WatchServerStateEntity): Boolean {
+            if (event.revision?.toLong() != state.serverRevision) return false
+            if (!isDefinitionCurrent(watch, state) || !watch.isNotificationEnabled) return false
+            if (event.aircraftId == null) return false
+            val type = aircraftEventOf(event.kind, event.reason) ?: return false
+            return type in watch.subscribedEvents()
+        }
+
+        /**
+         * The server reports this match as `aircraft_matched` events too, which alert on their own. A match
+         * up to [WatchServerStateEntity.aircraftAlertsFromSeq] may predate the settings and alerts as a presence.
+         */
+        private fun isReportedPerAircraft(
+            watch: Watch,
+            state: WatchServerStateEntity,
+            seq: Long,
+            offersAircraftEvents: Boolean,
+        ): Boolean {
+            val from = state.aircraftAlertsFromSeq ?: return false
+            return seq > from && offersAircraftEvents &&
+                    AircraftEvent.MATCHED in reportedEvents(state.serverAlertSettings) &&
+                    AircraftEvent.MATCHED in watch.subscribedEvents()
         }
 
         private fun WatchEvent.toEntity(receivedAt: Instant) = WatchServerEventEntity(
@@ -852,6 +1011,7 @@ class WatchListSync @Inject constructor(
                                 else -> observed
                             }.withBreadth(null)
                         }.settingsAcknowledged(local, sent?.get(local.id), selectionResponse = sent != null)
+                            .aircraftAlertsFrom(local, list.cursor)
                     )
                 }
                 if (orphans.isNotEmpty()) {
@@ -917,6 +1077,8 @@ class WatchListSync @Inject constructor(
                 serverAlertSettings = remote.alertSettings?.canonicalSettings(),
                 // Settings belong to the server watch, one created again starts with none
                 ackedSettingsGeneration = ackedSettingsGeneration.takeIf { serverWatchId == remote.watchId },
+                aircraftAlertsFromSeq = aircraftAlertsFromSeq.takeIf { serverWatchId == remote.watchId },
+                pendingAircraftAlertsFromSeq = pendingAircraftAlertsFromSeq.takeIf { serverWatchId == remote.watchId },
                 updatedAt = now,
             )
         }
@@ -952,6 +1114,28 @@ class WatchListSync @Inject constructor(
                     copy(ackedSettingsGeneration = null)
 
                 else -> this
+            }
+        }
+
+        /**
+         * After [settingsAcknowledged]: a boundary lasts while the server reports `matched` and the watch wants it,
+         * also across changes of its other settings. The first list acknowledging the current settings with
+         * `matched` sets it to the cursor of the list the acknowledged selection was built from, else to this
+         * list's [cursor].
+         */
+        private fun WatchServerStateEntity.aircraftAlertsFrom(watch: Watch, cursor: Long): WatchServerStateEntity {
+            val held = AircraftEvent.MATCHED in reportedEvents(serverAlertSettings) &&
+                    AircraftEvent.MATCHED in watch.subscribedEvents()
+            return when {
+                !held -> copy(aircraftAlertsFromSeq = null, pendingAircraftAlertsFromSeq = null)
+                aircraftAlertsFromSeq != null -> copy(pendingAircraftAlertsFromSeq = null)
+                ackedSettingsGeneration != watch.settingsGeneration -> this
+                else -> copy(
+                    aircraftAlertsFromSeq = pendingAircraftAlertsFromSeq
+                        ?.takeIf { sentSettingsGeneration == ackedSettingsGeneration }
+                        ?: cursor,
+                    pendingAircraftAlertsFromSeq = null,
+                )
             }
         }
 
@@ -1311,7 +1495,7 @@ class WatchListSync @Inject constructor(
                 if (state?.serverWatchId != remote.watchId || !settingsEligible(watch, state)) return@forEach
                 val desired = watch.desiredSettings() ?: return@forEach
                 if (desired == remote.alertSettings?.canonicalSettings()) return@forEach
-                sent[watch.id] = SentSettings(watch.settingsGeneration, desired)
+                sent[watch.id] = SentSettings(watch.settingsGeneration, desired, list.cursor)
             }
             if (sent.isEmpty()) return@serverTransaction null
 
@@ -1330,6 +1514,7 @@ class WatchListSync @Inject constructor(
             Selection(SelectionRequest(expectedListRevision = list.revision, watches = entries), sent)
         }
 
+        /** Stored before the selection goes: its answer may be lost, or carry a cursor past events it changed. */
         private suspend fun markSent(selection: Selection) = watchDb.serverTransaction {
             val now = now()
             selection.sent.forEach { (id, settings) ->
@@ -1338,6 +1523,10 @@ class WatchListSync @Inject constructor(
                     state.copy(
                         sentSettingsGeneration = settings.generation,
                         sentAlertSettings = settings.value,
+                        // An established boundary outlasts this selection, it needs no new one
+                        pendingAircraftAlertsFromSeq = settings.listCursor.takeIf {
+                            state.aircraftAlertsFromSeq == null && AircraftEvent.MATCHED in reportedEvents(settings.value)
+                        },
                         updatedAt = now,
                     )
                 )
@@ -1370,6 +1559,10 @@ class WatchListSync @Inject constructor(
         private const val PRESENCE_ABSENT = "absent"
         private const val EVENT_MATCHED = "matched"
         private const val EVENT_CLEARED = "cleared"
+        private const val EVENT_AIRCRAFT_MATCHED = "aircraft_matched"
+        private const val EVENT_AIRCRAFT_UNMATCHED = "aircraft_unmatched"
+        private const val REASON_LEFT = "left"
+        private const val REASON_LOST = "lost"
         private val CONCLUSIVE_PRESENCE = setOf(PRESENCE_PRESENT, PRESENCE_ABSENT)
 
         private val CREATION_ORDER = compareBy<Watch>({ it.addedAt }, { it.id })
@@ -1398,6 +1591,39 @@ class WatchListSync @Inject constructor(
         }
 
         private fun String?.splitCsv(): List<String> = this?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
+
+        /** Null for a kind or a reason this build doesn't know. */
+        private fun aircraftEventOf(kind: String, reason: String?): AircraftEvent? = when (kind) {
+            EVENT_AIRCRAFT_MATCHED -> AircraftEvent.MATCHED
+            EVENT_AIRCRAFT_UNMATCHED -> when (reason) {
+                REASON_LEFT -> AircraftEvent.LEFT
+                REASON_LOST -> AircraftEvent.LOST
+                else -> null
+            }
+
+            else -> null
+        }
+
+        /** The aircraft events the user wants alerts for, none for stored settings this build can't decode. */
+        private fun Watch.subscribedEvents(): Set<AircraftEvent> = reportedEvents(alertSettings)
+
+        private fun reportedEvents(encoded: String?): Set<AircraftEvent> =
+            encoded?.let { WatchAlertSettings.decode(it) }?.aircraftEvents.orEmpty()
+
+        private val PER_WATCH = MapSerializer(String.serializer(), Int.serializer())
+
+        private fun decodePerWatch(text: String?): Map<WatchId, Int> {
+            if (text == null) return emptyMap()
+            return try {
+                Json.decodeFromString(PER_WATCH, text)
+            } catch (e: IllegalArgumentException) {
+                log(TAG, WARN) { "decodePerWatch(): unreadable $text, counting from zero" }
+                emptyMap()
+            }
+        }
+
+        private fun encodePerWatch(perWatch: Map<WatchId, Int>): String? =
+            perWatch.takeIf { it.isNotEmpty() }?.let { Json.encodeToString(PER_WATCH, it) }
 
         private const val TYPE_FILTER = "filter"
 

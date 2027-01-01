@@ -81,6 +81,47 @@ class WatchListDtosTest : BaseTest() {
 
         event.aircraft shouldBe WatchEventAircraft(registration = "D-AIBL", squawk = "1000")
     }
+
+    @Test
+    fun `aircraft events read the aircraft, the reason and the cap, a presence event has none of them`() {
+        val events = json.decodeFromString<WatchEventsResponse>(
+            """
+            {
+              "serverTime": 1760000000000,
+              "events": [
+                {"seq": 8, "kind": "aircraft_matched", "observedAt": 1759999990000, "watchId": "w-1",
+                 "localId": "local-1", "revision": 2, "aircraftId": "3c65a3", "callsign": "DLH4AB",
+                 "aircraft": {"registration": "D-AIBL"}},
+                {"seq": 9, "kind": "aircraft_unmatched", "observedAt": 1759999995000, "watchId": "w-1",
+                 "localId": "local-1", "revision": 2, "aircraftId": "4b1805", "reason": "lost", "capReached": true},
+                {"seq": 10, "kind": "matched", "observedAt": 1759999996000, "watchId": "w-1", "localId": "local-1",
+                 "revision": 2, "aircraftIds": ["3c65a3"], "totalMatching": 1}
+              ],
+              "cursor": 10,
+              "hasMore": false,
+              "listRevision": 3
+            }
+            """.trimIndent()
+        ).events
+
+        events[0].apply {
+            aircraftId shouldBe "3c65a3"
+            reason.shouldBeNull()
+            capReached.shouldBeNull()
+            callsign shouldBe "DLH4AB"
+            aircraft shouldBe WatchEventAircraft(registration = "D-AIBL")
+        }
+        events[1].apply {
+            aircraftId shouldBe "4b1805"
+            reason shouldBe "lost"
+            capReached shouldBe true
+        }
+        events[2].apply {
+            aircraftId.shouldBeNull()
+            reason.shouldBeNull()
+            capReached.shouldBeNull()
+        }
+    }
     private fun body(request: WatchUpsertRequest): String = json.encodeToString(WatchUpsertRequest.serializer(), request)
 
     @Test

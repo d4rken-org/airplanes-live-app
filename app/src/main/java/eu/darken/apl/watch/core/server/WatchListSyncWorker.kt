@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.common.coroutine.DispatcherProvider
 import eu.darken.apl.common.debug.logging.Logging.Priority.ERROR
 import eu.darken.apl.common.debug.logging.Logging.Priority.WARN
@@ -30,12 +31,14 @@ class WatchListSyncWorker @AssistedInject constructor(
     private val dispatcherProvider: DispatcherProvider,
     private val sync: WatchListSync,
     private val scheduler: WatchListSyncScheduler,
+    private val clock: MonotonicClock,
 ): CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result = try {
         val reason = inputData.getString(KEY_REASON) ?: "worker"
+        val deadline = clock.elapsed() + TIMEOUT_MS
         val result = withContext(dispatcherProvider.IO) {
-            withTimeout(TIMEOUT_MS) { sync.run(reason, onResult = scheduler::afterRun) }
+            withTimeout(TIMEOUT_MS) { sync.run(reason, deadlineElapsed = deadline, onResult = scheduler::afterRun) }
         }
         log(TAG) { "Finished: $result" }
         Result.success()

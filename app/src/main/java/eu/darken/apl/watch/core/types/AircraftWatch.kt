@@ -38,6 +38,8 @@ data class AircraftWatch(
         get() = row.alertSettings
     override val settingsGeneration: Long
         get() = row.settingsGeneration
+    override val channelId: String?
+        get() = row.channelId
 
     val hex: AircraftHex
         get() = decoded.hex.single()

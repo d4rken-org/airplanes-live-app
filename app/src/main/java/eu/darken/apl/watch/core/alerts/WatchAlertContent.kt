@@ -6,6 +6,7 @@ import eu.darken.apl.common.units.UnitFormatter
 import eu.darken.apl.common.units.text
 import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.core.aircraft.Registration
+import eu.darken.apl.watch.core.filter.WatchAlertSettings
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
@@ -48,7 +49,7 @@ data class WatchAlertContent(
             firstCallsign: String?,
             aircraft: WatchAlertAircraft?,
             photoCredit: String? = null,
-            /** The registration an aircraft watch's card shows, counterpart: WatchListViewModel. */
+            /** See [subText]. */
             watchCardRegistration: Registration? = null,
         ): WatchAlertContent {
             val count = maxOf(totalMatching, aircraftIds.size)
@@ -115,9 +116,71 @@ data class WatchAlertContent(
                 }
             }
 
-            // Without a note, what the watch list card shows as the watch's title
+            val secondary = when (watch) {
+                is AircraftWatch -> callsign
+                else -> registration
+            }?.takeUnless { it.equals(titleName, ignoreCase = true) }
+
+            return withDetails(
+                resources = resources,
+                units = units,
+                title = title,
+                subText = subText(resources, watch, watchCardRegistration),
+                aircraft = aircraft,
+                registration = registration,
+                secondary = secondary,
+                photoCredit = photoCredit,
+            )
+        }
+
+        /**
+         * One aircraft of a watch's aircraft events, named by its callsign, registration or hex, e.g.
+         * `DLH4AB no longer matches`, with the sub text and details of the watch's other alerts.
+         */
+        fun buildAircraftEvent(
+            resources: Resources,
+            units: UnitFormatter,
+            watch: Watch,
+            event: WatchAlertSettings.AircraftEvent,
+            aircraftId: String,
+            callsign: String?,
+            aircraft: WatchAlertAircraft?,
+            /** The aircraft's, also when the [aircraft] snapshot has none. */
+            registration: Registration? = aircraft?.registration,
+            photoCredit: String? = null,
+            watchCardRegistration: Registration? = null,
+        ): WatchAlertContent {
+            val shownRegistration = registration?.trim()?.ifEmpty { null }
+            val name = callsign?.trim()?.ifEmpty { null } ?: shownRegistration ?: aircraftId.trim().uppercase()
+            val title = resources.getString(
+                when (event) {
+                    WatchAlertSettings.AircraftEvent.MATCHED -> R.string.watch_notification_alert_aircraft_spotted_msg
+                    WatchAlertSettings.AircraftEvent.LEFT -> R.string.watch_notification_alert_aircraft_left_msg
+                    WatchAlertSettings.AircraftEvent.LOST -> R.string.watch_notification_alert_aircraft_lost_msg
+                },
+                name,
+            )
+            return withDetails(
+                resources = resources,
+                units = units,
+                title = title,
+                subText = subText(resources, watch, watchCardRegistration),
+                aircraft = aircraft,
+                registration = shownRegistration,
+                secondary = shownRegistration?.takeUnless { it.equals(name, ignoreCase = true) },
+                photoCredit = photoCredit,
+            )
+        }
+
+        /** The watch's note, else what the watch list card shows as the watch's title. */
+        fun subText(
+            resources: Resources,
+            watch: Watch,
+            /** The registration an aircraft watch's card shows, counterpart: WatchListViewModel. */
+            watchCardRegistration: Registration? = null,
+        ): String {
             val note = watch.note.takeIf { it.isNotBlank() }
-            val subText = when (watch) {
+            return when (watch) {
                 is LocationWatch -> watch.label
                 is AircraftWatch -> note
                     ?: watchCardRegistration?.trim()?.ifEmpty { null }
@@ -127,12 +190,18 @@ data class WatchAlertContent(
                     ?: resources.getString(R.string.watch_list_item_squawk_title, watch.code.uppercase())
                 is FilterWatch -> note ?: "?"
             }
+        }
 
-            val secondary = when (watch) {
-                is AircraftWatch -> callsign
-                else -> registration
-            }?.takeUnless { it.equals(titleName, ignoreCase = true) }
-
+        private fun withDetails(
+            resources: Resources,
+            units: UnitFormatter,
+            title: String,
+            subText: String,
+            aircraft: WatchAlertAircraft?,
+            registration: Registration?,
+            secondary: String?,
+            photoCredit: String?,
+        ): WatchAlertContent {
             val onGround = aircraft?.onGround == true
             val altitude = when {
                 onGround -> resources.getString(R.string.units_altitude_ground_label)

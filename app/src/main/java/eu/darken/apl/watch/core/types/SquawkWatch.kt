@@ -37,6 +37,8 @@ data class SquawkWatch(
         get() = row.alertSettings
     override val settingsGeneration: Long
         get() = row.settingsGeneration
+    override val channelId: String?
+        get() = row.channelId
 
     val code: SquawkCode
         get() = decoded.squawk.single()

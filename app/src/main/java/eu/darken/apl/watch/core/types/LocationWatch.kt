@@ -38,6 +38,8 @@ data class LocationWatch(
         get() = row.alertSettings
     override val settingsGeneration: Long
         get() = row.settingsGeneration
+    override val channelId: String?
+        get() = row.channelId
 
     val label: String
         get() = row.name ?: ""

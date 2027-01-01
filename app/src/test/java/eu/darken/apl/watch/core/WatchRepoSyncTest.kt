@@ -38,6 +38,7 @@ class WatchRepoSyncTest : BaseTest() {
         aircraftRepo = aircraftRepo,
         serverMode = WatchServerMode(accessRepo, db),
         syncScheduler = scheduler,
+        alertChannels = mockk(relaxed = true),
     )
 
     @Test

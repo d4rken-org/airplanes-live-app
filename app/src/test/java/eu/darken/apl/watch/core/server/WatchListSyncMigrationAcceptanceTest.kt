@@ -73,9 +73,10 @@ class WatchListSyncMigrationAcceptanceTest(
 
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val json = ServerModule.serverJson()
-    private val serverClock = ServerClock(object : MonotonicClock {
+    private val monotonicClock = object : MonotonicClock {
         override fun elapsed(): Long = 0L
-    }).apply { noteServerTime(NOW.toEpochMilli()) }
+    }
+    private val serverClock = ServerClock(monotonicClock).apply { noteServerTime(NOW.toEpochMilli()) }
 
     private lateinit var mockWebServer: MockWebServer
     private lateinit var fake: FakeWatchListServer
@@ -174,6 +175,7 @@ class WatchListSyncMigrationAcceptanceTest(
             alerts = alerts,
             backgroundSync = backgroundSync,
             backfillFollowUp = backfillFollowUp,
+            clock = monotonicClock,
         )
     }
 

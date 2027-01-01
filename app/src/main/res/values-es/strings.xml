@@ -439,10 +439,8 @@
         <item quantity="one">%1$s y %2$d más cerca de %3$s</item>
         <item quantity="other">%1$s y %2$d más cerca de %3$s</item>
     </plurals>
-    <string name="watch_notification_channel_aircraft_title">Alertas de aeronave</string>
-    <string name="watch_notification_channel_flight_title">Alertas de indicativo</string>
-    <string name="watch_notification_channel_location_title">Alertas de ubicación</string>
-    <string name="watch_notification_channel_squawk_title">Alertas de squawk</string>
+    <string name="watch_notification_channel_alerts_title">Alertas de seguimiento</string>
+    <string name="watch_notification_channel_filter_fallback_title">Seguimiento por filtro</string>
     <string name="watch_notification_channel_missed_title">Alertas perdidas</string>
     <string name="watch_notification_alert_aircraft_spotted_msg">%s detectada</string>
     <string name="watch_notification_alert_squawk_single_msg">Squawk %1$s: %2$s</string>
@@ -1300,6 +1298,13 @@
         <item quantity="one">%d seguimiento</item>
         <item quantity="other">%d seguimientos</item>
     </plurals>
+    <string name="watch_notification_alert_aircraft_left_msg">%s ya no coincide</string>
+    <string name="watch_notification_alert_aircraft_lost_msg">Contacto perdido con %s</string>
+    <plurals name="watch_notification_watch_summary_more_msg">
+        <item quantity="one">%d alerta de aeronave más</item>
+        <item quantity="other">%d alertas de aeronaves más</item>
+    </plurals>
+    <string name="watch_notification_watch_summary_cap_msg">Límite de alertas por hora alcanzado, no se informó de las aeronaves siguientes</string>
     <string name="search_result_cached_label">En caché</string>
     <string name="search_submit_action">Buscar</string>
     <string name="search_term_capped">Mostrando una vista previa de \"%1$s\"</string>

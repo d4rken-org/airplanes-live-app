@@ -32,6 +32,12 @@ interface WatchDao {
     @Query("DELETE FROM watch WHERE id IN (:watchIds)")
     suspend fun deleteAll(watchIds: Set<WatchId>): Int
 
+    @Query("SELECT channel_id FROM watch WHERE id IN (:watchIds) AND channel_id IS NOT NULL")
+    suspend fun channelIds(watchIds: Set<WatchId>): List<String>
+
+    @Query("UPDATE watch SET channel_id = :channelId WHERE id = :watchId")
+    suspend fun updateChannelId(watchId: WatchId, channelId: String?)
+
     @Query("UPDATE watch SET note = :note WHERE id = :watchId")
     suspend fun updateNote(watchId: WatchId, note: String): Int
 

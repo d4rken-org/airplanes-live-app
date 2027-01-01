@@ -4,7 +4,7 @@ description: "Osserva aeromobili, voli, codici squawk e aree, e ricevi una notif
 permalink: /it/watchlist
 translation_key: watchlist
 lang: it
-source_hash: 26c93039e7a29140
+source_hash: aa9dbf2b0a9c58d4
 ---
 # Lista di osservazione e avvisi
 {: #watchlist }
@@ -47,7 +47,7 @@ Un avviso mostra tipo, registrazione, altitudine e velocità dell’aeromobile q
 
 Quando arrivano molti avvisi insieme, l’app ne mostra alcuni e riassume gli altri come "Avvisi di osservazione persi". Tocca il riepilogo per aprire la Lista di osservazione.
 
-Gli avvisi usano il gruppo di canali di notifica "Avvisi lista di osservazione", con un canale per tipo di osservazione: "Avvisi aeromobile", "Avvisi nominativo", "Avvisi posizione" e "Avvisi squawk". Il riepilogo usa il canale "Avvisi persi". Android deve consentire le notifiche dell’app. Vedi [Non ricevo avvisi](/it/faq#no-alerts).
+Gli avvisi usano il canale di notifica "Avvisi di osservazione" del gruppo "Avvisi lista di osservazione". Il riepilogo usa il canale "Avvisi persi". Android deve consentire le notifiche dell’app. Vedi [Non ricevo avvisi](/it/faq#no-alerts).
 
 ## Ogni quanto si sincronizza l’app
 {: #interval }

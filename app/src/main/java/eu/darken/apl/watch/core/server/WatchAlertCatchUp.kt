@@ -5,7 +5,7 @@ import java.time.Instant
 
 /**
  * Decides which new matches of one events poll run are alerted on their own and which only count
- * towards the run's summary.
+ * towards the run's summary, and likewise for aircraft events, see [classifyAircraft].
  *
  * Example with an expected gap of 85 min, polled at 12:00 after a last poll at 09:00, 4 of 5 individual
  * alerts already used by earlier pages of the run:
@@ -40,14 +40,12 @@ object WatchAlertCatchUp {
         expectedGap: Duration,
         individualSoFar: Int,
     ): Classification {
-        val caughtUp = lastPollAt == null || !lastPollAt.plus(expectedGap).isBefore(now)
-        val cutoff = now.minus(expectedGap)
+        val isLate = lateness(lastPollAt, now, expectedGap)
         var budget = (MAX_INDIVIDUAL_PER_RUN - individualSoFar).coerceAtLeast(0)
         val individual = mutableListOf<Candidate>()
         val summarized = mutableListOf<Candidate>()
         candidates.sortedBy { it.seq }.forEach { candidate ->
-            val late = !caughtUp && candidate.observedAt.isBefore(cutoff)
-            if (!late && budget > 0) {
+            if (!isLate(candidate.observedAt) && budget > 0) {
                 individual += candidate
                 budget--
             } else {
@@ -55,5 +53,69 @@ object WatchAlertCatchUp {
             }
         }
         return Classification(individual = individual, summarized = summarized)
+    }
+
+    const val MAX_AIRCRAFT_PER_RUN = 5
+    const val MAX_AIRCRAFT_PER_WATCH_PER_RUN = 3
+
+    /** One aircraft event of [watchId]; one with [capReached] only ever goes into its watch's summary. */
+    data class AircraftCandidate(
+        val seq: Long,
+        val watchId: String,
+        val observedAt: Instant,
+        val capReached: Boolean = false,
+    )
+
+    /** [individualTotal] and [perWatch] are the run's counts including this classification. */
+    data class AircraftClassification(
+        val individual: List<AircraftCandidate>,
+        val summarized: List<AircraftCandidate>,
+        val individualTotal: Int,
+        val perWatch: Map<String, Int>,
+    )
+
+    /**
+     * Like [classify] for aircraft events, with a budget of their own so a busy watch's aircraft never take a
+     * presence alert's slot. Each watch also gets at most [MAX_AIRCRAFT_PER_WATCH_PER_RUN] of the run's slots.
+     *
+     * Example, nothing used yet: w1 with seqs 1-4 and w2 with 5-7 give individual 1, 2, 3, 5, 6 and
+     * summarized 4 (w1's limit) and 7 (the run's budget).
+     */
+    fun classifyAircraft(
+        candidates: List<AircraftCandidate>,
+        lastPollAt: Instant?,
+        now: Instant,
+        expectedGap: Duration,
+        individualSoFar: Int,
+        perWatchSoFar: Map<String, Int>,
+    ): AircraftClassification {
+        val isLate = lateness(lastPollAt, now, expectedGap)
+        var total = individualSoFar
+        val perWatch = perWatchSoFar.toMutableMap()
+        val individual = mutableListOf<AircraftCandidate>()
+        val summarized = mutableListOf<AircraftCandidate>()
+        candidates.sortedBy { it.seq }.forEach { candidate ->
+            val used = perWatch[candidate.watchId] ?: 0
+            val fits = total < MAX_AIRCRAFT_PER_RUN && used < MAX_AIRCRAFT_PER_WATCH_PER_RUN
+            if (!candidate.capReached && !isLate(candidate.observedAt) && fits) {
+                individual += candidate
+                total++
+                perWatch[candidate.watchId] = used + 1
+            } else {
+                summarized += candidate
+            }
+        }
+        return AircraftClassification(
+            individual = individual,
+            summarized = summarized,
+            individualTotal = total,
+            perWatch = perWatch,
+        )
+    }
+
+    private fun lateness(lastPollAt: Instant?, now: Instant, expectedGap: Duration): (Instant) -> Boolean {
+        val caughtUp = lastPollAt == null || !lastPollAt.plus(expectedGap).isBefore(now)
+        val cutoff = now.minus(expectedGap)
+        return { observedAt -> !caughtUp && observedAt.isBefore(cutoff) }
     }
 }

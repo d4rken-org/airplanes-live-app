@@ -86,6 +86,7 @@ class WatchRepoLimitTest : BaseTest() {
         aircraftRepo = aircraftRepo,
         serverMode = WatchServerMode(accessRepo, db),
         syncScheduler = mockk(relaxed = true),
+        alertChannels = mockk(relaxed = true),
     )
 
     /** Real watches for the server mode cases, which count by type. */

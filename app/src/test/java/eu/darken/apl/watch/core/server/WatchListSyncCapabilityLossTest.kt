@@ -60,7 +60,7 @@ internal class WatchListSyncCapabilityLossTest : SyncTestHarness() {
                 presence shouldBe "present"
                 lastMatchSeq shouldBe matched.seq
             }
-            coVerify(exactly = 1) { alerts.postAlert(match { it.id == alerting.id }, any(), any(), any(), any(), any()) }
+            coVerify(exactly = 1) { alerts.postAlert(match { it.id == alerting.id }, any(), any(), any(), any(), any(), any()) }
 
             db.deleteWatch(deleted.id)
             editFilter(toLegacy.id, """{"squawk":["7700"]}""")

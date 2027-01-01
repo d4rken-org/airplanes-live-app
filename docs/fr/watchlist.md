@@ -4,7 +4,7 @@ description: "Surveillez des aéronefs, des vols, des codes squawk et des zones,
 permalink: /fr/watchlist
 translation_key: watchlist
 lang: fr
-source_hash: 26c93039e7a29140
+source_hash: aa9dbf2b0a9c58d4
 ---
 # Liste de surveillance et alertes
 {: #watchlist }
@@ -47,7 +47,7 @@ Une alerte affiche le type, l’immatriculation, l’altitude et la vitesse de l
 
 Quand de nombreuses alertes arrivent en même temps, l’application en affiche quelques-unes et résume les autres sous « Alertes de liste de surveillance manquées ». Appuyez sur ce résumé pour ouvrir la liste de surveillance.
 
-Les alertes utilisent le groupe de canaux de notification « Alertes de liste de surveillance », avec un canal par type de surveillance : « Alertes d’aéronef », « Alertes d’indicatif », « Alertes de position » et « Alertes squawk ». Le résumé utilise le canal « Alertes manquées ». Android doit autoriser les notifications de l’application. Voir [Je ne reçois pas d’alertes](/fr/faq#no-alerts).
+Les alertes utilisent le canal de notification « Alertes de surveillance » du groupe « Alertes de liste de surveillance ». Le résumé utilise le canal « Alertes manquées ». Android doit autoriser les notifications de l’application. Voir [Je ne reçois pas d’alertes](/fr/faq#no-alerts).
 
 ## Fréquence de synchronisation
 {: #interval }

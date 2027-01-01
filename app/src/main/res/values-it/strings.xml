@@ -457,10 +457,8 @@
         <item quantity="one">%1$s e %2$d altro vicino a %3$s</item>
         <item quantity="other">%1$s e altri %2$d vicino a %3$s</item>
     </plurals>
-    <string name="watch_notification_channel_aircraft_title">Avvisi aeromobile</string>
-    <string name="watch_notification_channel_flight_title">Avvisi nominativo</string>
-    <string name="watch_notification_channel_location_title">Avvisi posizione</string>
-    <string name="watch_notification_channel_squawk_title">Avvisi squawk</string>
+    <string name="watch_notification_channel_alerts_title">Avvisi di osservazione</string>
+    <string name="watch_notification_channel_filter_fallback_title">Osservazione con filtro</string>
     <string name="watch_notification_channel_missed_title">Avvisi persi</string>
     <string name="watch_notification_alert_aircraft_spotted_msg">%s avvistato</string>
     <string name="watch_notification_alert_squawk_single_msg">Squawk %1$s: %2$s</string>
@@ -1206,6 +1204,13 @@
         <item quantity="one">%d osservazione</item>
         <item quantity="other">%d osservazioni</item>
     </plurals>
+    <string name="watch_notification_alert_aircraft_left_msg">%s non corrisponde più</string>
+    <string name="watch_notification_alert_aircraft_lost_msg">Contatto perso con %s</string>
+    <plurals name="watch_notification_watch_summary_more_msg">
+        <item quantity="one">%d altro avviso di aeromobile</item>
+        <item quantity="other">Altri %d avvisi di aeromobili</item>
+    </plurals>
+    <string name="watch_notification_watch_summary_cap_msg">Limite orario di avvisi raggiunto, gli aeromobili successivi non sono stati segnalati</string>
 
     <string name="watch_details_notify_on">Notifica: attiva</string>
     <string name="watch_details_notify_off">Notifica: disattiva</string>

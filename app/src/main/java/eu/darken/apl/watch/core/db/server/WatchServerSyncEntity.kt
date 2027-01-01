@@ -23,6 +23,10 @@ data class WatchServerSyncEntity(
     /** The events poll run that has not read up to the newest event yet, with the individual alerts it used. */
     @ColumnInfo(name = "poll_run_id") val pollRunId: String? = null,
     @ColumnInfo(name = "poll_run_individual", defaultValue = "0") val pollRunIndividual: Int = 0,
+    /** The individual aircraft alerts the poll run used, apart from the presence alerts in [pollRunIndividual]. */
+    @ColumnInfo(name = "poll_run_aircraft", defaultValue = "0") val pollRunAircraft: Int = 0,
+    /** JSON object of watch id to the individual aircraft alerts it used in the poll run, e.g. `{"w-1":3}`. */
+    @ColumnInfo(name = "poll_run_aircraft_per_watch") val pollRunAircraftPerWatch: String? = null,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
 ) {
     companion object {

@@ -4,7 +4,7 @@ description: "Beobachte Flugzeuge, Flüge, Squawk-Codes und Bereiche und erhalte
 permalink: /de/watchlist
 translation_key: watchlist
 lang: de
-source_hash: 26c93039e7a29140
+source_hash: aa9dbf2b0a9c58d4
 ---
 # Merkliste und Alarme
 {: #watchlist }
@@ -47,7 +47,7 @@ Ein Alarm zeigt Typ, Registrierung, Höhe und Geschwindigkeit des Flugzeugs, sof
 
 Wenn viele Alarme auf einmal eintreffen, zeigt die App ein paar davon und fasst den Rest als „Verpasste Beobachtungs-Alarme“ zusammen. Tippe auf die Zusammenfassung, um die Merkliste zu öffnen.
 
-Alarme nutzen die Benachrichtigungskanal-Gruppe „Merkliste-Alarme“ mit einem Kanal pro Beobachtungstyp: „Flugzeug-Alarme“, „Rufzeichen-Alarme“, „Standort-Alarme“ und „Squawk-Alarme“. Die Zusammenfassung nutzt den Kanal „Verpasste Alarme“. Android muss Benachrichtigungen für die App erlauben. Siehe [Ich bekomme keine Alarme](/de/faq#no-alerts).
+Alarme nutzen den Benachrichtigungskanal „Beobachtungs-Alarme“ in der Gruppe „Merkliste-Alarme“. Die Zusammenfassung nutzt den Kanal „Verpasste Alarme“. Android muss Benachrichtigungen für die App erlauben. Siehe [Ich bekomme keine Alarme](/de/faq#no-alerts).
 
 ## Wie oft die App synchronisiert
 {: #interval }

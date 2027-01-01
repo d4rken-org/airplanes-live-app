@@ -15,6 +15,7 @@ import eu.darken.apl.watch.core.server.WatchListSync
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.singletonHex
+import eu.darken.apl.watch.core.types.AircraftWatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.time.Duration
@@ -33,6 +34,7 @@ class WatchMonitor @Inject constructor(
     private val serverMode: WatchServerMode,
     private val watchListSync: WatchListSync,
     private val syncScheduler: WatchListSyncScheduler,
+    private val alertChannels: WatchAlertChannels,
 ) {
 
     enum class Trigger {
@@ -48,7 +50,7 @@ class WatchMonitor @Inject constructor(
      * Syncs the server's watch list, which is what monitors the watches. A failed sync is thrown, the
      * caller decides whether it is worth another attempt.
      */
-    suspend fun check(trigger: Trigger) {
+    suspend fun check(trigger: Trigger, deadlineElapsed: Long? = null) {
         log(TAG) { "check($trigger)" }
         cleanup()
         if (!serverMode.current().isActive) {
@@ -58,6 +60,7 @@ class WatchMonitor @Inject constructor(
         val result = watchListSync.run(
             "monitor-${trigger.name.lowercase()}",
             periodic = trigger == Trigger.PERIODIC,
+            deadlineElapsed = deadlineElapsed,
             onResult = syncScheduler::afterRun,
         )
         if (result is WatchListSync.Result.Done) settings.lastCheck.value(serverClock.now())
@@ -84,6 +87,10 @@ class WatchMonitor @Inject constructor(
             .mapNotNull { watch -> watch.decodedFilter?.singletonHex?.let { watch.id to cache[it]?.registration } }
             .toMap()
         watchDb.backfillRegistrations(registrations)
+        // A registration may name a watch's channel, counterpart: WatchAlertChannels.nameOf
+        watchDb.snapshot().forEach { watch ->
+            alertChannels.rename(watch, (watch as? AircraftWatch)?.cardRegistration(registrations[watch.id]))
+        }
     }
 
     companion object {

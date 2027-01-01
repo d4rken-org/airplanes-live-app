@@ -458,10 +458,8 @@
         <item quantity="one">%1$s und %2$d weiteres in der Nähe von %3$s</item>
         <item quantity="other">%1$s und %2$d weitere in der Nähe von %3$s</item>
     </plurals>
-    <string name="watch_notification_channel_aircraft_title">Flugzeug-Alarme</string>
-    <string name="watch_notification_channel_flight_title">Rufzeichen-Alarme</string>
-    <string name="watch_notification_channel_location_title">Standort-Alarme</string>
-    <string name="watch_notification_channel_squawk_title">Squawk-Alarme</string>
+    <string name="watch_notification_channel_alerts_title">Beobachtungs-Alarme</string>
+    <string name="watch_notification_channel_filter_fallback_title">Filter-Beobachtung</string>
     <string name="watch_notification_channel_missed_title">Verpasste Alarme</string>
     <string name="watch_notification_alert_aircraft_spotted_msg">%s gesichtet</string>
     <string name="watch_notification_alert_squawk_single_msg">Squawk %1$s: %2$s</string>
@@ -1198,6 +1196,13 @@
         <item quantity="one">%d Beobachtung</item>
         <item quantity="other">%d Beobachtungen</item>
     </plurals>
+    <string name="watch_notification_alert_aircraft_left_msg">%s passt nicht mehr</string>
+    <string name="watch_notification_alert_aircraft_lost_msg">Kontakt zu %s verloren</string>
+    <plurals name="watch_notification_watch_summary_more_msg">
+        <item quantity="one">%d weiterer Flugzeug-Alarm</item>
+        <item quantity="other">%d weitere Flugzeug-Alarme</item>
+    </plurals>
+    <string name="watch_notification_watch_summary_cap_msg">Stündliches Alarmlimit erreicht, spätere Flugzeuge wurden nicht gemeldet</string>
     <string name="watch_details_notify_on">Benachrichtigung: an</string>
     <string name="watch_details_notify_off">Benachrichtigung: aus</string>
     <string name="watch_details_more_action">Mehr</string>

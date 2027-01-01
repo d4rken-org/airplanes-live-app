@@ -1268,10 +1268,9 @@
         <item quantity="one">%1$s and %2$d more near %3$s</item>
         <item quantity="other">%1$s and %2$d more near %3$s</item>
     </plurals>
-    <string name="watch_notification_channel_aircraft_title">Aircraft alerts</string>
-    <string name="watch_notification_channel_flight_title">Callsign alerts</string>
-    <string name="watch_notification_channel_location_title">Location alerts</string>
-    <string name="watch_notification_channel_squawk_title">Squawk alerts</string>
+    <string name="watch_notification_channel_alerts_title">Watch alerts</string>
+    <!-- Name of the notification channel of one watch that has no note or name, a watch by a filter the app has no watch type for -->
+    <string name="watch_notification_channel_filter_fallback_title">Filter watch</string>
     <!-- Notification channel of the summary posted when alerts were missed while the app could not show them -->
     <string name="watch_notification_channel_missed_title">Missed alerts</string>
     <!-- Alert title, %s is the aircraft's registration or its hex code -->
@@ -1306,6 +1305,17 @@
         <item quantity="one">%d watch</item>
         <item quantity="other">%d watches</item>
     </plurals>
+    <!-- Alert title, the aircraft stopped matching the watch, %s is its callsign, registration or hex code -->
+    <string name="watch_notification_alert_aircraft_left_msg">%s no longer matches</string>
+    <!-- Alert title, the aircraft was no longer received, %s is its callsign, registration or hex code -->
+    <string name="watch_notification_alert_aircraft_lost_msg">Lost contact with %s</string>
+    <!-- Missed alerts of one watch, the aircraft alerts it had but didn't show -->
+    <plurals name="watch_notification_watch_summary_more_msg">
+        <item quantity="one">%d more aircraft alert</item>
+        <item quantity="other">%d more aircraft alerts</item>
+    </plurals>
+    <!-- Missed alerts of one watch, it reached the number of aircraft alerts it gets per hour -->
+    <string name="watch_notification_watch_summary_cap_msg">Hourly alert limit reached, later aircraft weren\'t reported</string>
     <string name="watch_list_item_location_radius_x">%1$s radius</string>
     <string name="watch_list_add_watch_type_label_location">Location (radius)</string>
     <string name="watch_list_add_location_title">New location watch</string>

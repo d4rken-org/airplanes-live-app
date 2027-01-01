@@ -46,7 +46,7 @@ An alert shows the aircraft's type, registration, altitude and speed when they a
 
 When many alerts come in at once, the app shows a few and sums up the rest as "Missed watchlist alerts". Tap the summary to open the Watchlist.
 
-Alerts use the "Watchlist alerts" notification channel group, with one channel per watch type: "Aircraft alerts", "Callsign alerts", "Location alerts" and "Squawk alerts". The summary uses the "Missed alerts" channel. Android must allow notifications for the app. See [I don't get alerts](/faq#no-alerts).
+Alerts use the "Watch alerts" notification channel in the "Watchlist alerts" group. The summary uses the "Missed alerts" channel. Android must allow notifications for the app. See [I don't get alerts](/faq#no-alerts).
 
 ## How often the app syncs
 {: #interval }
