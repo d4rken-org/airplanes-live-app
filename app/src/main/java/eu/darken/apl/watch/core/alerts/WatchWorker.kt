@@ -6,6 +6,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.common.coroutine.DispatcherProvider
 import eu.darken.apl.common.debug.Bugs
 import eu.darken.apl.common.debug.logging.Logging.Priority.ERROR
@@ -41,6 +42,7 @@ class WatchWorker @AssistedInject constructor(
     private val watchMonitor: WatchMonitor,
     private val feederMonitorRunner: FeederMonitorRunner,
     private val feederMonitorSyncScheduler: FeederMonitorSyncScheduler,
+    private val clock: MonotonicClock,
 ) : CoroutineWorker(context, params) {
 
     private val workerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -62,9 +64,10 @@ class WatchWorker @AssistedInject constructor(
     private suspend fun watchStep(): Result = try {
         log(TAG, VERBOSE) { "Executing $inputData now (runAttemptCount=$runAttemptCount)" }
         val start = System.currentTimeMillis()
+        val deadline = clock.elapsed() + TIMEOUT_MS
 
         withContext(dispatcherProvider.IO) {
-            withTimeout(TIMEOUT_MS) { watchMonitor.check(WatchMonitor.Trigger.PERIODIC) }
+            withTimeout(TIMEOUT_MS) { watchMonitor.check(WatchMonitor.Trigger.PERIODIC, deadlineElapsed = deadline) }
         }
 
         log(TAG, VERBOSE) { "Execution finished after ${System.currentTimeMillis() - start}ms" }

@@ -68,7 +68,7 @@ internal class WatchListSyncOpaqueEvidenceTest : SyncTestHarness() {
     fun `a match of an opaque watch is neither applied nor alerted, a normal watch in the same page alerts once`() =
         runBlocking<Unit> {
             val posted = mutableListOf<String>()
-            coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any()) } answers {
+            coEvery { alerts.postAlert(any(), any(), any(), any(), any(), any(), any()) } answers {
                 posted += firstArg<Watch>().id
             }
             val (opaque) = acknowledgedOpaque()
@@ -125,6 +125,7 @@ internal class WatchListSyncOpaqueEvidenceTest : SyncTestHarness() {
                 aircraftRepo = aircraftRepo,
                 serverMode = WatchServerMode(accessRepo, db),
                 syncScheduler = mockk(relaxed = true),
+                alertChannels = mockk(relaxed = true),
             )
 
             val status = repo.status.first().single { it.id == opaque.id }
@@ -160,7 +161,7 @@ internal class WatchListSyncOpaqueEvidenceTest : SyncTestHarness() {
 
         sync.run("flush").shouldBeInstanceOf<WatchListSync.Result.Done>()
 
-        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { alerts.postAlert(any(), any(), any(), any(), any(), any(), any()) }
         db.server.getOutbox() shouldBe emptyList()
     }
 

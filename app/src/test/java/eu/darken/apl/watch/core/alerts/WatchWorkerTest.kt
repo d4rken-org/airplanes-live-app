@@ -6,6 +6,7 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
+import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.common.coroutine.DispatcherProvider
 import eu.darken.apl.common.debug.Bugs
 import eu.darken.apl.feeder.core.server.FeederMonitorRunner
@@ -49,6 +50,9 @@ class WatchWorkerTest {
     private val feederScheduler = mockk<FeederMonitorSyncScheduler>().apply {
         every { afterRun(any()) } returns Unit
     }
+    private val clock = object : MonotonicClock {
+        override fun elapsed(): Long = 5_000L
+    }
 
     @After
     fun teardown() {
@@ -70,6 +74,7 @@ class WatchWorkerTest {
                     watchMonitor = watchMonitor,
                     feederMonitorRunner = feederRunner,
                     feederMonitorSyncScheduler = feederScheduler,
+                    clock = clock,
                 )
             })
             .build()
@@ -78,16 +83,27 @@ class WatchWorkerTest {
     @Test
     fun `a completed check succeeds`() {
         runBlocking {
-            coEvery { watchMonitor.check(any()) } just Runs
+            coEvery { watchMonitor.check(any(), any()) } just Runs
 
             worker().doWork()::class shouldBe ListenableWorker.Result.success()::class
         }
     }
 
     @Test
+    fun `the check is told when the worker's timeout ends it`() {
+        runBlocking {
+            coEvery { watchMonitor.check(any(), any()) } just Runs
+
+            worker().doWork()::class shouldBe ListenableWorker.Result.success()::class
+
+            coVerify(exactly = 1) { watchMonitor.check(WatchMonitor.Trigger.PERIODIC, 65_000L) }
+        }
+    }
+
+    @Test
     fun `a network failure asks for a retry`() {
         runBlocking {
-            coEvery { watchMonitor.check(any()) } throws IOException("offline")
+            coEvery { watchMonitor.check(any(), any()) } throws IOException("offline")
 
             worker().doWork() shouldBe ListenableWorker.Result.retry()
         }
@@ -96,7 +112,7 @@ class WatchWorkerTest {
     @Test
     fun `a retryable server error asks for a retry`() {
         runBlocking {
-            coEvery { watchMonitor.check(any()) } throws ServerApiException(
+            coEvery { watchMonitor.check(any(), any()) } throws ServerApiException(
                 code = "operation_in_progress",
                 status = 409,
                 retryAfterSeconds = 1,
@@ -114,7 +130,7 @@ class WatchWorkerTest {
                 ServerApiException(code = ServerCodes.SERVER_MAINTENANCE, status = 503),
                 ServerApiException(code = "http_503", status = 503),
             ).forEach { error ->
-                coEvery { watchMonitor.check(any()) } throws error
+                coEvery { watchMonitor.check(any(), any()) } throws error
 
                 worker().doWork() shouldBe ListenableWorker.Result.retry()
             }
@@ -127,7 +143,7 @@ class WatchWorkerTest {
     fun `a refusal for an outdated app fails without a bug report`() {
         runBlocking {
             mockkObject(Bugs)
-            coEvery { watchMonitor.check(any()) } throws ServerApiException(
+            coEvery { watchMonitor.check(any(), any()) } throws ServerApiException(
                 code = ServerCodes.APP_UPDATE_REQUIRED,
                 status = 403,
             )
@@ -142,7 +158,7 @@ class WatchWorkerTest {
     fun `another refusal fails with a bug report`() {
         runBlocking {
             mockkObject(Bugs)
-            coEvery { watchMonitor.check(any()) } throws ServerApiException(
+            coEvery { watchMonitor.check(any(), any()) } throws ServerApiException(
                 code = ServerCodes.INVALID_REQUEST,
                 status = 400,
             )
@@ -156,7 +172,7 @@ class WatchWorkerTest {
     @Test
     fun `a check that runs into the timeout asks for a retry`() {
         runTest {
-            coEvery { watchMonitor.check(any()) } coAnswers { awaitCancellation() }
+            coEvery { watchMonitor.check(any(), any()) } coAnswers { awaitCancellation() }
             val worker = worker(TestDispatcherProvider(StandardTestDispatcher(testScheduler)))
 
             val result = async { worker.doWork() }
@@ -169,7 +185,7 @@ class WatchWorkerTest {
     @Test
     fun `a revoked installation fails without a retry`() {
         runBlocking {
-            coEvery { watchMonitor.check(any()) } throws SessionRevokedException()
+            coEvery { watchMonitor.check(any(), any()) } throws SessionRevokedException()
 
             worker().doWork()::class shouldBe ListenableWorker.Result.failure()::class
         }
@@ -178,7 +194,7 @@ class WatchWorkerTest {
     @Test
     fun `the feeder step runs after a completed check`() {
         runBlocking {
-            coEvery { watchMonitor.check(any()) } just Runs
+            coEvery { watchMonitor.check(any(), any()) } just Runs
             coEvery { feederRunner.run(any(), any()) } returns FEEDER_DONE
 
             worker().doWork()::class shouldBe ListenableWorker.Result.success()::class
@@ -191,7 +207,7 @@ class WatchWorkerTest {
     @Test
     fun `the feeder step runs after a check that ran into the timeout`() {
         runTest {
-            coEvery { watchMonitor.check(any()) } coAnswers { awaitCancellation() }
+            coEvery { watchMonitor.check(any(), any()) } coAnswers { awaitCancellation() }
             coEvery { feederRunner.run(any(), any()) } returns FEEDER_DONE
             val worker = worker(TestDispatcherProvider(StandardTestDispatcher(testScheduler)))
 
@@ -208,7 +224,7 @@ class WatchWorkerTest {
     fun `the feeder step runs after a failed check`() {
         runBlocking {
             mockkObject(Bugs)
-            coEvery { watchMonitor.check(any()) } throws ServerApiException(
+            coEvery { watchMonitor.check(any(), any()) } throws ServerApiException(
                 code = ServerCodes.INVALID_REQUEST,
                 status = 400,
             )
@@ -223,7 +239,7 @@ class WatchWorkerTest {
     fun `a failing feeder step keeps the check's result`() {
         runBlocking {
             mockkObject(Bugs)
-            coEvery { watchMonitor.check(any()) } just Runs
+            coEvery { watchMonitor.check(any(), any()) } just Runs
 
             coEvery { feederRunner.run(any(), any()) } throws IOException("offline")
             worker().doWork()::class shouldBe ListenableWorker.Result.success()::class
@@ -246,7 +262,7 @@ class WatchWorkerTest {
     @Test
     fun `a failing feeder step keeps a retry of the check`() {
         runBlocking {
-            coEvery { watchMonitor.check(any()) } throws IOException("offline")
+            coEvery { watchMonitor.check(any(), any()) } throws IOException("offline")
             coEvery { feederRunner.run(any(), any()) } throws IllegalStateException("broken")
 
             worker().doWork() shouldBe ListenableWorker.Result.retry()
@@ -256,7 +272,7 @@ class WatchWorkerTest {
     @Test
     fun `a feeder step that runs into its timeout keeps the check's result`() {
         runTest {
-            coEvery { watchMonitor.check(any()) } just Runs
+            coEvery { watchMonitor.check(any(), any()) } just Runs
             coEvery { feederRunner.run(any(), any()) } coAnswers { awaitCancellation() }
             val worker = worker(TestDispatcherProvider(StandardTestDispatcher(testScheduler)))
 

@@ -4,7 +4,7 @@ description: "Sigue aeronaves, vuelos, códigos squawk y áreas, y recibe una no
 permalink: /es/watchlist
 translation_key: watchlist
 lang: es
-source_hash: 26c93039e7a29140
+source_hash: aa9dbf2b0a9c58d4
 ---
 # Lista de seguimiento y alertas
 {: #watchlist }
@@ -47,7 +47,7 @@ Una alerta muestra el tipo, la matrícula, la altitud y la velocidad de la aeron
 
 Cuando llegan muchas alertas a la vez, la app muestra unas cuantas y resume el resto como "Alertas de seguimiento perdidas". Toca el resumen para abrir la Lista de seguimiento.
 
-Las alertas usan el grupo de canales de notificaciones "Alertas de lista de seguimiento", con un canal por tipo de seguimiento: "Alertas de aeronave", "Alertas de indicativo", "Alertas de ubicación" y "Alertas de squawk". El resumen usa el canal "Alertas perdidas". Android debe permitir las notificaciones de la app. Consulta [No recibo alertas](/es/faq#no-alerts).
+Las alertas usan el canal de notificaciones "Alertas de seguimiento" del grupo "Alertas de lista de seguimiento". El resumen usa el canal "Alertas perdidas". Android debe permitir las notificaciones de la app. Consulta [No recibo alertas](/es/faq#no-alerts).
 
 ## Con qué frecuencia se sincroniza la app
 {: #interval }

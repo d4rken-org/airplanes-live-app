@@ -32,6 +32,9 @@ sealed interface Watch {
 
     val settingsGeneration: Long
 
+    /** The watch's own notification channel, null for "Watch alerts". */
+    val channelId: String?
+
     sealed interface Status {
         val watch: Watch
         val id: WatchId

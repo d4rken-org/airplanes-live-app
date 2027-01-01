@@ -12,6 +12,8 @@ import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.core.aircraft.Callsign
 import eu.darken.apl.main.core.aircraft.SquawkCode
 import eu.darken.apl.server.api.WatchDefinition
+import eu.darken.apl.watch.core.alerts.WatchAlertChannels
+import eu.darken.apl.watch.core.alerts.cardRegistration
 import eu.darken.apl.watch.core.db.WatchDatabase
 import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
 import eu.darken.apl.watch.core.filter.LegacyWatchFilter
@@ -41,9 +43,10 @@ import javax.inject.Singleton
 class WatchRepo @Inject constructor(
     @param:AppScope private val appScope: CoroutineScope,
     private val db: WatchDatabase,
-    aircraftRepo: AircraftRepo,
+    private val aircraftRepo: AircraftRepo,
     private val serverMode: WatchServerMode,
     private val syncScheduler: WatchListSyncScheduler,
+    private val alertChannels: WatchAlertChannels,
 ) {
 
     private val refreshTrigger = MutableStateFlow(UUID.randomUUID())
@@ -213,22 +216,42 @@ class WatchRepo @Inject constructor(
     suspend fun delete(id: WatchId) {
         log(TAG) { "delete($id)" }
 
-        db.deleteWatch(id)
-        log(TAG) { "delete(...): Deleted squawk $id" }
+        val channelIds = db.deleteWatch(id)
+        log(TAG) { "delete(...): Deleted $id" }
+        alertChannels.delete(channelIds)
         syncScheduler.requestSync("delete")
     }
 
     suspend fun deleteBatch(ids: Set<WatchId>) {
         if (ids.isEmpty()) return
         log(TAG) { "deleteBatch($ids)" }
-        db.deleteBatch(ids)
+        val channelIds = db.deleteBatch(ids)
         log(TAG) { "deleteBatch(...): Deleted ${ids.size} watches" }
+        alertChannels.delete(channelIds)
         syncScheduler.requestSync("delete-batch")
     }
 
     suspend fun updateNote(id: WatchId, note: String) {
         log(TAG) { "updateNote($id,$note)" }
         db.updateNote(id, note)
+        renameChannel(id)
+    }
+
+    /** A channel of its own keeps the user's settings for it, off deletes them. */
+    suspend fun setCustomChannel(id: WatchId, enabled: Boolean) {
+        log(TAG) { "setCustomChannel($id, $enabled)" }
+        val watch = db.get(id) ?: return
+        if (enabled) {
+            db.updateChannelId(id, alertChannels.createCustom(watch, watch.cardRegistration(aircraftRepo)))
+        } else {
+            watch.channelId?.let { alertChannels.delete(setOf(it)) }
+            db.updateChannelId(id, null)
+        }
+    }
+
+    private suspend fun renameChannel(id: WatchId) {
+        val watch = db.get(id)?.takeIf { it.channelId != null } ?: return
+        alertChannels.rename(watch, watch.cardRegistration(aircraftRepo))
     }
 
     suspend fun setNotification(id: WatchId, boolean: Boolean) {
@@ -257,6 +280,7 @@ class WatchRepo @Inject constructor(
             "updateLocation($id, $latitude, $longitude, $radiusInMeters, $minAltitudeFt..$maxAltitudeFt, $label, $expectedRevision)"
         }
         db.updateLocation(id, latitude, longitude, radiusInMeters, minAltitudeFt, maxAltitudeFt, label, expectedRevision)
+        renameChannel(id)
         syncScheduler.requestSync("update-location")
     }
 

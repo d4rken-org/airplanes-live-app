@@ -66,6 +66,7 @@ class WatchDatabase @Inject constructor(
             MIGRATION_9_10,
             MIGRATION_10_11,
             MIGRATION_11_12,
+            MIGRATION_12_13,
         ).build()
     }
 
@@ -118,19 +119,27 @@ class WatchDatabase @Inject constructor(
         Watch.from(row)
     }
 
-    suspend fun deleteWatch(id: WatchId) = withContext(NonCancellable) {
+    suspend fun get(id: WatchId): Watch? = watchDao.get(id)?.let { Watch.from(it) }
+
+    /** Returns the notification channels the deleted watches had. */
+    suspend fun deleteWatch(id: WatchId): Set<String> = withContext(NonCancellable) {
         log(TAG) { "deleteWatch($id)" }
         database.withTransaction {
+            val channelIds = watchDao.channelIds(setOf(id)).toSet()
             removeServerState(setOf(id))
             watchDao.delete(id)
+            channelIds
         }
     }
 
-    suspend fun deleteBatch(ids: Set<WatchId>) = withContext(NonCancellable) {
+    /** Returns the notification channels the deleted watches had. */
+    suspend fun deleteBatch(ids: Set<WatchId>): Set<String> = withContext(NonCancellable) {
         log(TAG) { "deleteBatch(${ids.size} ids)" }
         database.withTransaction {
+            val channelIds = watchDao.channelIds(ids).toSet()
             removeServerState(ids)
             watchDao.deleteAll(ids)
+            channelIds
         }
     }
 
@@ -150,15 +159,28 @@ class WatchDatabase @Inject constructor(
         watchDao.updateNoteIfDifferent(id, note)
     }
 
+    suspend fun updateChannelId(id: WatchId, channelId: String?) {
+        log(TAG) { "updateChannelId($id, $channelId)" }
+        watchDao.updateChannelId(id, channelId)
+    }
+
     suspend fun updateNotification(id: WatchId, enabled: Boolean) {
         log(TAG) { "updateNotification($id, $enabled)" }
         watchDao.updateNotification(id, enabled)
     }
 
-    /** Every call is a new generation the server has to learn about, the definition stays as it is. */
+    /**
+     * Every call is a new generation the server has to learn about, the definition stays as it is. Aircraft
+     * alerts not shown yet were queued for the old settings and go with the change.
+     */
     suspend fun updateAlertSettings(id: WatchId, settings: WatchAlertSettings) {
         log(TAG) { "updateAlertSettings($id, ${settings.encode()})" }
-        watchDao.updateAlertSettings(id, settings.takeIf { it.aircraftEvents.isNotEmpty() }?.encode())
+        withContext(NonCancellable) {
+            database.withTransaction {
+                watchDao.updateAlertSettings(id, settings.takeIf { it.aircraftEvents.isNotEmpty() }?.encode())
+                database.server().deleteAircraftOutboxFor(id)
+            }
+        }
     }
 
     /**
@@ -210,10 +232,11 @@ class WatchDatabase @Inject constructor(
         }
     }
 
-    /** Caller holds a transaction. The server's breadth was about the old definition. */
+    /** Caller holds a transaction. The server's breadth and the aircraft alerts not shown yet were about the old definition. */
     private suspend fun startNewDefinition(id: WatchId) {
         watchDao.startNewDefinition(id)
         database.server().clearBreadth(id)
+        database.server().deleteAircraftOutboxFor(id)
     }
 
     interface Importer {
@@ -294,6 +317,16 @@ class WatchDatabase @Inject constructor(
 
     companion object {
         internal val TAG = logTag("Watch", "Database")
+
+        /** An unfinished poll run keeps its presence alert count and starts its aircraft alert counts at zero. */
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `watch_server_sync` ADD COLUMN `poll_run_aircraft` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `watch_server_sync` ADD COLUMN `poll_run_aircraft_per_watch` TEXT")
+                db.execSQL("ALTER TABLE `watch_server_state` ADD COLUMN `aircraft_alerts_from_seq` INTEGER")
+                db.execSQL("ALTER TABLE `watch_server_state` ADD COLUMN `pending_aircraft_alerts_from_seq` INTEGER")
+            }
+        }
 
         /**
          * Moves every watch into the one `watch` table under its id, with the canonical filter of the

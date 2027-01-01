@@ -72,7 +72,7 @@ internal class BackupRestoreSyncTest : SyncTestHarness() {
         fake.event("matched", remoteOf(watch.id))
         sync.run("match")
 
-        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { alerts.postAlert(match { it.id == watch.id }, any(), any(), any(), any(), any(), any()) }
         selections().shouldBeEmpty()
         db.server.getState(watch.id)!!.ackedSettingsGeneration shouldBe null
 

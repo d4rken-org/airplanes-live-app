@@ -50,6 +50,17 @@ data class WatchServerStateEntity(
     @ColumnInfo(name = "acked_settings_generation") val ackedSettingsGeneration: Long? = null,
     @ColumnInfo(name = "upload_blocked_at") val uploadBlockedAt: Instant? = null,
     @ColumnInfo(name = "settings_blocked_at") val settingsBlockedAt: Instant? = null,
+    /**
+     * The list cursor from which the server reports this watch's matches as `aircraft_matched` events, so a
+     * presence match past it stays quiet. Null while the server doesn't hold `matched` for the local settings.
+     */
+    @ColumnInfo(name = "aircraft_alerts_from_seq") val aircraftAlertsFromSeq: Long? = null,
+    /**
+     * The cursor of the list a selection with `matched` was built from, sent while no boundary existed. It becomes
+     * [aircraftAlertsFromSeq] once a list shows the server holding that selection's settings, whether or not its
+     * answer arrived.
+     */
+    @ColumnInfo(name = "pending_aircraft_alerts_from_seq") val pendingAircraftAlertsFromSeq: Long? = null,
 ) {
     companion object {
         const val UPLOAD_PENDING = "pending"

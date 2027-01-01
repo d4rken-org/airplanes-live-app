@@ -52,14 +52,16 @@ internal abstract class SyncTestHarness {
 
     protected val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     protected val json = ServerModule.serverJson()
-    protected val serverClock = ServerClock(object : MonotonicClock {
+    private val monotonicClock = object : MonotonicClock {
         override fun elapsed(): Long = 0L
-    }).apply { noteServerTime(NOW.toEpochMilli()) }
+    }
+    protected val serverClock = ServerClock(monotonicClock).apply { noteServerTime(NOW.toEpochMilli()) }
 
     protected lateinit var db: WatchDatabase
     protected lateinit var mockWebServer: MockWebServer
     protected lateinit var fake: FakeWatchListServer
     protected lateinit var sync: WatchListSync
+    private lateinit var endpoint: ServerEndpoint
     private val compatStore = TestCompatibilityStore()
 
     protected val sessionManager = mockk<SessionManager>()
@@ -81,7 +83,7 @@ internal abstract class SyncTestHarness {
             dispatcher = fake
             start()
         }
-        val endpoint = ServerEndpoint(
+        endpoint = ServerEndpoint(
             baseClient = HttpModule().baseHttpClient(),
             json = json,
             dispatcherProvider = TestDispatcherProvider(),
@@ -99,17 +101,21 @@ internal abstract class SyncTestHarness {
         every { backgroundSync.level } returns syncLevel
         coEvery { backfillFollowUp.isOpen(any()) } returns false
 
-        sync = WatchListSync(
-            sessionManager = sessionManager,
-            endpoint = endpoint,
-            accessRepo = accessRepo,
-            watchDb = db,
-            serverClock = serverClock,
-            alerts = alerts,
-            backgroundSync = backgroundSync,
-            backfillFollowUp = backfillFollowUp,
-        )
+        sync = newSync()
     }
+
+    /** Another instance on the same database and server, as after a process restart. */
+    protected fun newSync() = WatchListSync(
+        sessionManager = sessionManager,
+        endpoint = endpoint,
+        accessRepo = accessRepo,
+        watchDb = db,
+        serverClock = serverClock,
+        alerts = alerts,
+        backgroundSync = backgroundSync,
+        backfillFollowUp = backfillFollowUp,
+        clock = monotonicClock,
+    )
 
     @After
     fun harnessTeardown() {

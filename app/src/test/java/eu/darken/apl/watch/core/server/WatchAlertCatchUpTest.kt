@@ -1,5 +1,6 @@
 package eu.darken.apl.watch.core.server
 
+import eu.darken.apl.watch.core.server.WatchAlertCatchUp.AircraftCandidate
 import eu.darken.apl.watch.core.server.WatchAlertCatchUp.Candidate
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -81,5 +82,73 @@ class WatchAlertCatchUpTest : BaseTest() {
         val spent = WatchAlertCatchUp.classify(candidates, lastPollAt = at(10), now = now, expectedGap = gap, individualSoFar = 5)
         spent.individual.shouldBeEmpty()
         spent.summarized shouldBe candidates
+    }
+
+    private fun classifyAircraft(
+        candidates: List<AircraftCandidate>,
+        lastPollAt: Instant? = at(10),
+        individualSoFar: Int = 0,
+        perWatchSoFar: Map<String, Int> = emptyMap(),
+    ) = WatchAlertCatchUp.classifyAircraft(
+        candidates,
+        lastPollAt = lastPollAt,
+        now = now,
+        expectedGap = gap,
+        individualSoFar = individualSoFar,
+        perWatchSoFar = perWatchSoFar,
+    )
+
+    @Test
+    fun `one watch gets at most three aircraft alerts of a run, the others keep the rest of the budget`() {
+        val busy = (1L..4L).map { AircraftCandidate(it, "w1", at(5)) }
+        val other = (5L..7L).map { AircraftCandidate(it, "w2", at(5)) }
+
+        val result = classifyAircraft(other + busy)
+
+        result.individual shouldBe busy.take(3) + other.take(2)
+        result.summarized shouldBe listOf(busy[3], other[2])
+        result.individualTotal shouldBe 5
+        result.perWatch shouldBe mapOf("w1" to 3, "w2" to 2)
+    }
+
+    @Test
+    fun `aircraft alerts of earlier pages count against the run and the watch`() {
+        val candidates = listOf(
+            AircraftCandidate(10, "w1", at(5)),
+            AircraftCandidate(11, "w2", at(5)),
+            AircraftCandidate(12, "w2", at(5)),
+        )
+
+        val result = classifyAircraft(candidates, individualSoFar = 3, perWatchSoFar = mapOf("w1" to 3))
+
+        result.individual shouldBe candidates.drop(1)
+        result.summarized shouldBe candidates.take(1)
+        result.individualTotal shouldBe 5
+        result.perWatch shouldBe mapOf("w1" to 3, "w2" to 2)
+    }
+
+    @Test
+    fun `an aircraft event that reached the cap never takes a slot`() {
+        val capped = AircraftCandidate(1, "w1", at(5), capReached = true)
+        val next = AircraftCandidate(2, "w1", at(5))
+
+        val result = classifyAircraft(listOf(capped, next))
+
+        result.individual shouldBe listOf(next)
+        result.summarized shouldBe listOf(capped)
+        result.individualTotal shouldBe 1
+        result.perWatch shouldBe mapOf("w1" to 1)
+    }
+
+    @Test
+    fun `after a long gap old aircraft events are summarized without using the budget`() {
+        val old = AircraftCandidate(1, "w1", at(86))
+        val recent = AircraftCandidate(2, "w1", at(5))
+
+        val result = classifyAircraft(listOf(old, recent), lastPollAt = at(86))
+
+        result.individual shouldBe listOf(recent)
+        result.summarized shouldBe listOf(old)
+        result.perWatch shouldBe mapOf("w1" to 1)
     }
 }

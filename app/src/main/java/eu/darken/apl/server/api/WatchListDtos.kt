@@ -110,8 +110,10 @@ data class WatchUpsertResult(
 )
 
 /**
- * [kind] is "matched", "cleared" or "coverage_gap"; a gap carries [gapFrom] and [gapUntil] instead of a watch.
- * [callsign] belongs to the first of [aircraftIds].
+ * [kind] is "matched", "cleared", "coverage_gap", "aircraft_matched" or "aircraft_unmatched"; a gap carries
+ * [gapFrom] and [gapUntil] instead of a watch. [callsign] and [aircraft] belong to the first of [aircraftIds],
+ * or for an aircraft event to [aircraftId]. Only an aircraft event carries [aircraftId], an "aircraft_unmatched"
+ * its [reason] ("left" or "lost"), and [capReached] is only ever true.
  */
 @Serializable
 data class WatchEvent(
@@ -127,9 +129,12 @@ data class WatchEvent(
     val gapFrom: Long? = null,
     val gapUntil: Long? = null,
     val aircraft: WatchEventAircraft? = null,
+    val aircraftId: String? = null,
+    val reason: String? = null,
+    @SerialName("capReached") val capReached: Boolean? = null,
 )
 
-/** Describes the first of [WatchEvent.aircraftIds] at the moment of the match. */
+/** Describes the aircraft a [WatchEvent] names at the moment of the event. */
 @Serializable
 data class WatchEventAircraft(
     val registration: String? = null,

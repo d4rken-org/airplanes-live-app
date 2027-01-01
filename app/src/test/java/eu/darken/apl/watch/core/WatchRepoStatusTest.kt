@@ -62,6 +62,7 @@ class WatchRepoStatusTest : BaseTest() {
         aircraftRepo = aircraftRepo,
         serverMode = WatchServerMode(accessRepo, db),
         syncScheduler = mockk(relaxed = true),
+        alertChannels = mockk(relaxed = true),
     )
 
     private fun held(presence: String) = WatchServerStateEntity(

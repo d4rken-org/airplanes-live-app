@@ -472,10 +472,8 @@
         <item quantity="many">%1$s и ещё %2$d вблизи %3$s</item>
         <item quantity="other">%1$s и ещё %2$d вблизи %3$s</item>
     </plurals>
-    <string name="watch_notification_channel_aircraft_title">Уведомления о воздушных судах</string>
-    <string name="watch_notification_channel_flight_title">Уведомления о позывных</string>
-    <string name="watch_notification_channel_location_title">Уведомления о местоположении</string>
-    <string name="watch_notification_channel_squawk_title">Уведомления о сквоках</string>
+    <string name="watch_notification_channel_alerts_title">Уведомления о наблюдениях</string>
+    <string name="watch_notification_channel_filter_fallback_title">Наблюдение по фильтру</string>
     <string name="watch_notification_channel_missed_title">Пропущенные уведомления</string>
     <string name="watch_notification_alert_aircraft_spotted_msg">%s обнаружен</string>
     <string name="watch_notification_alert_squawk_single_msg">Сквок %1$s: %2$s</string>
@@ -1296,6 +1294,15 @@
         <item quantity="many">%d наблюдений</item>
         <item quantity="other">%d наблюдений</item>
     </plurals>
+    <string name="watch_notification_alert_aircraft_left_msg">%s больше не соответствует</string>
+    <string name="watch_notification_alert_aircraft_lost_msg">Потерян контакт с %s</string>
+    <plurals name="watch_notification_watch_summary_more_msg">
+        <item quantity="one">Ещё %d уведомление о воздушном судне</item>
+        <item quantity="few">Ещё %d уведомления о воздушных судах</item>
+        <item quantity="many">Ещё %d уведомлений о воздушных судах</item>
+        <item quantity="other">Ещё %d уведомлений о воздушных судах</item>
+    </plurals>
+    <string name="watch_notification_watch_summary_cap_msg">Достигнут часовой лимит уведомлений, о последующих воздушных судах не сообщалось</string>
     <string name="watch_details_notify_on">Уведомление: вкл.</string>
     <string name="watch_details_notify_off">Уведомление: выкл.</string>
     <string name="watch_details_more_action">Ещё</string>

@@ -24,7 +24,7 @@ import eu.darken.apl.watch.core.db.types.WatchEntity
         WatchNotificationOutboxEntity::class,
         WatchServerRollupEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = true,
 )
 @TypeConverters(InstantConverter::class)

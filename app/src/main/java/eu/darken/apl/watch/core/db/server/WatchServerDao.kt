@@ -105,11 +105,21 @@ interface WatchServerDao {
     @Query("SELECT * FROM watch_notification_outbox ORDER BY created_at, id")
     suspend fun getOutbox(): List<WatchNotificationOutboxEntity>
 
+    @Query("SELECT * FROM watch_notification_outbox WHERE id = :id")
+    suspend fun getOutboxById(id: String): WatchNotificationOutboxEntity?
+
     @Query("DELETE FROM watch_notification_outbox WHERE id = :id")
     suspend fun deleteOutbox(id: String): Int
 
     @Query("DELETE FROM watch_notification_outbox WHERE watch_id IN (:watchIds)")
     suspend fun deleteOutboxFor(watchIds: Set<WatchId>): Int
+
+    /** Its aircraft alerts and aircraft summaries; presence alerts stay. */
+    @Query(
+        "DELETE FROM watch_notification_outbox WHERE watch_id = :watchId " +
+                "AND (kind = 'summary' OR (kind = 'individual' AND event_kind != 'matched'))"
+    )
+    suspend fun deleteAircraftOutboxFor(watchId: WatchId): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertRollups(rollups: List<WatchServerRollupEntity>)

@@ -158,6 +158,39 @@ internal class FakeWatchListServer(private val json: Json, private val now: Inst
         return event
     }
 
+    /**
+     * Adds the next aircraft event, `aircraft_matched` or `aircraft_unmatched` as the server sends them: an
+     * unmatched one is `left` unless [reason] says otherwise. The list's cursor follows it.
+     */
+    fun aircraftEvent(
+        kind: String,
+        remote: WatchListWatch,
+        aircraftId: String? = remote.value ?: "3C65A3",
+        reason: String? = if (kind == "aircraft_unmatched") "left" else null,
+        capReached: Boolean = false,
+        observedAt: Instant = now,
+        revision: Int = remote.revision,
+        callsign: String? = null,
+        aircraft: WatchEventAircraft? = null,
+    ): WatchEvent {
+        val event = WatchEvent(
+            seq = cursor + 1,
+            kind = kind,
+            observedAt = observedAt.toEpochMilli(),
+            watchId = remote.watchId,
+            localId = remote.localId,
+            revision = revision,
+            callsign = callsign,
+            aircraft = aircraft,
+            aircraftId = aircraftId,
+            reason = reason,
+            capReached = capReached.takeIf { it },
+        )
+        events += event
+        cursor = event.seq
+        return event
+    }
+
     fun gap(): WatchEvent {
         val event = WatchEvent(
             seq = cursor + 1,

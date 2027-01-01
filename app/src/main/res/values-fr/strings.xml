@@ -800,10 +800,8 @@
         <item quantity="one">%1$s et %2$d autre près de %3$s</item>
         <item quantity="other">%1$s et %2$d autres près de %3$s</item>
     </plurals>
-    <string name="watch_notification_channel_aircraft_title">Alertes d’aéronef</string>
-    <string name="watch_notification_channel_flight_title">Alertes d’indicatif</string>
-    <string name="watch_notification_channel_location_title">Alertes de position</string>
-    <string name="watch_notification_channel_squawk_title">Alertes squawk</string>
+    <string name="watch_notification_channel_alerts_title">Alertes de surveillance</string>
+    <string name="watch_notification_channel_filter_fallback_title">Surveillance par filtre</string>
     <string name="watch_notification_channel_missed_title">Alertes manquées</string>
     <string name="watch_notification_alert_aircraft_spotted_msg">%s repéré</string>
     <string name="watch_notification_alert_squawk_single_msg">Squawk %1$s : %2$s</string>
@@ -830,6 +828,13 @@
         <item quantity="one">%d surveillance</item>
         <item quantity="other">%d surveillances</item>
     </plurals>
+    <string name="watch_notification_alert_aircraft_left_msg">%s ne correspond plus</string>
+    <string name="watch_notification_alert_aircraft_lost_msg">Contact perdu avec %s</string>
+    <plurals name="watch_notification_watch_summary_more_msg">
+        <item quantity="one">%d autre alerte d’aéronef</item>
+        <item quantity="other">%d autres alertes d’aéronefs</item>
+    </plurals>
+    <string name="watch_notification_watch_summary_cap_msg">Limite horaire d’alertes atteinte, les aéronefs suivants n’ont pas été signalés</string>
     <string name="watch_list_add_watch_type_label_location">Position (rayon)</string>
     <string name="watch_list_add_location_title">Nouvelle surveillance de position</string>
     <string name="watch_list_add_location_msg">Surveiller les aéronefs près d\'une position.</string>
