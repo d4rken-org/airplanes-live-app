@@ -6,6 +6,7 @@ import eu.darken.apl.feeder.core.config.FeederPosition
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.json.toComparableJson
@@ -1118,5 +1119,190 @@ class BackupDataSerializationTest : BaseTest() {
             LegacyAircraftCacheItem(hex = "3c65a3", registration = "D-AIBL"),
             LegacyAircraftCacheItem(hex = "ABC123", registration = "N12345"),
         )
+    }
+
+    @Test
+    fun `V2 reference snapshot encodes and decodes`() {
+        // The canonical V2 format, V1 plus altitude bands. If this test breaks, the backup format has regressed.
+        val v2Snapshot = """
+            {
+                "version": 2,
+                "createdAt": "2026-03-06T12:00:00Z",
+                "appVersion": "1.1.0",
+                "appVersionCode": 10100,
+                "watches": {
+                    "items": [
+                        {
+                            "type": "aircraft",
+                            "createdAt": "2026-01-01T00:00:00Z",
+                            "notificationEnabled": true,
+                            "userNote": "",
+                            "hexCode": "3C6752",
+                            "lastRegistration": "D-AIMA"
+                        },
+                        {
+                            "type": "location",
+                            "createdAt": "2026-01-02T00:00:00Z",
+                            "notificationEnabled": false,
+                            "userNote": "Approach",
+                            "locationLabel": "FRA",
+                            "latitude": 50.0379,
+                            "longitude": 8.5622,
+                            "radiusInMeters": 25000.0,
+                            "minAltitudeFt": 1000,
+                            "maxAltitudeFt": 10000
+                        }
+                    ],
+                    "checks": []
+                }
+            }
+        """.trimIndent()
+        val v2 = BackupData(
+            version = 2,
+            createdAt = fixedInstant,
+            appVersion = "1.1.0",
+            appVersionCode = 10100,
+            watches = WatchBackup(
+                items = listOf(
+                    WatchItemBackup(
+                        type = "aircraft",
+                        createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+                        notificationEnabled = true,
+                        hexCode = "3C6752",
+                        lastRegistration = "D-AIMA",
+                    ),
+                    WatchItemBackup(
+                        type = "location",
+                        createdAt = Instant.parse("2026-01-02T00:00:00Z"),
+                        userNote = "Approach",
+                        locationLabel = "FRA",
+                        latitude = 50.0379,
+                        longitude = 8.5622,
+                        radiusInMeters = 25000.0f,
+                        minAltitudeFt = 1000,
+                        maxAltitudeFt = 10000,
+                    ),
+                ),
+            ),
+        )
+
+        json.encodeToString(v2).toComparableJson() shouldBe v2Snapshot.toComparableJson()
+        json.decodeFromString<BackupData>(v2Snapshot) shouldBe v2
+    }
+
+    @Test
+    fun `V3 reference snapshot encodes and decodes`() {
+        // The canonical V3 format: names, alert settings and filter items. If this test breaks, the backup format has regressed.
+        val v3Snapshot = """
+            {
+                "version": 3,
+                "createdAt": "2026-03-06T12:00:00Z",
+                "appVersion": "1.2.0",
+                "appVersionCode": 10200,
+                "watches": {
+                    "items": [
+                        {
+                            "type": "aircraft",
+                            "createdAt": "2026-01-01T00:00:00Z",
+                            "notificationEnabled": true,
+                            "userNote": "",
+                            "hexCode": "3C6752",
+                            "lastRegistration": "D-AIMA",
+                            "name": "Lufthansa A380",
+                            "alertSettings": {"aircraftEvents": ["left", "matched"]}
+                        },
+                        {
+                            "type": "location",
+                            "createdAt": "2026-01-02T00:00:00Z",
+                            "notificationEnabled": false,
+                            "userNote": "",
+                            "locationLabel": "FRA",
+                            "latitude": 50.0379,
+                            "longitude": 8.5622,
+                            "radiusInMeters": 25000.0,
+                            "minAltitudeFt": 1000
+                        },
+                        {
+                            "type": "filter",
+                            "createdAt": "2026-01-03T00:00:00Z",
+                            "notificationEnabled": true,
+                            "userNote": "Emergencies",
+                            "name": "Squawks near FRA",
+                            "alertSettings": {"aircraftEvents": ["matched"]},
+                            "filter": {
+                                "squawk": ["7600", "7700"],
+                                "area": {"latitude": 50.0379, "longitude": 8.5622, "radiusKm": 3.3333}
+                            }
+                        },
+                        {
+                            "type": "filter",
+                            "createdAt": "2026-01-04T00:00:00Z",
+                            "notificationEnabled": false,
+                            "userNote": "",
+                            "filter": {"hex": "3C6752"}
+                        }
+                    ],
+                    "checks": []
+                }
+            }
+        """.trimIndent()
+        val v3 = BackupData(
+            version = 3,
+            createdAt = fixedInstant,
+            appVersion = "1.2.0",
+            appVersionCode = 10200,
+            watches = WatchBackup(
+                items = listOf(
+                    WatchItemBackup(
+                        type = "aircraft",
+                        createdAt = Instant.parse("2026-01-01T00:00:00Z"),
+                        notificationEnabled = true,
+                        hexCode = "3C6752",
+                        lastRegistration = "D-AIMA",
+                        name = "Lufthansa A380",
+                        alertSettings = json.parseToJsonElement("""{"aircraftEvents":["left","matched"]}"""),
+                    ),
+                    WatchItemBackup(
+                        type = "location",
+                        createdAt = Instant.parse("2026-01-02T00:00:00Z"),
+                        locationLabel = "FRA",
+                        latitude = 50.0379,
+                        longitude = 8.5622,
+                        radiusInMeters = 25000.0f,
+                        minAltitudeFt = 1000,
+                    ),
+                    WatchItemBackup(
+                        type = "filter",
+                        createdAt = Instant.parse("2026-01-03T00:00:00Z"),
+                        notificationEnabled = true,
+                        userNote = "Emergencies",
+                        name = "Squawks near FRA",
+                        alertSettings = json.parseToJsonElement("""{"aircraftEvents":["matched"]}"""),
+                        filter = json.parseToJsonElement(
+                            """{"squawk":["7600","7700"],"area":{"latitude":50.0379,"longitude":8.5622,"radiusKm":3.3333}}"""
+                        ),
+                    ),
+                    // Not a valid filter, the archive still decodes and only this item fails on restore
+                    WatchItemBackup(
+                        type = "filter",
+                        createdAt = Instant.parse("2026-01-04T00:00:00Z"),
+                        filter = json.parseToJsonElement("""{"hex":"3C6752"}"""),
+                    ),
+                ),
+            ),
+        )
+
+        json.encodeToString(v3).toComparableJson() shouldBe v3Snapshot.toComparableJson()
+        json.decodeFromString<BackupData>(v3Snapshot) shouldBe v3
+    }
+
+    @Test
+    fun `a filter or alert settings of any JSON shape decode as they are`() {
+        val item = json.decodeFromString<WatchItemBackup>(
+            """{"type": "filter", "createdAt": "2026-03-06T12:00:00Z", "filter": 42, "alertSettings": "matched"}"""
+        )
+
+        item.filter shouldBe JsonPrimitive(42)
+        item.alertSettings shouldBe JsonPrimitive("matched")
     }
 }

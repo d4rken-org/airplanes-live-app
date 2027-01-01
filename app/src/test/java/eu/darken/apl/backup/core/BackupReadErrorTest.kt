@@ -14,6 +14,10 @@ import io.kotest.matchers.types.shouldBeSameInstanceAs
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Contextual
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +28,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.FileNotFoundException
+import java.time.Instant
 import java.time.format.DateTimeParseException
 import java.util.zip.ZipEntry
 import java.util.zip.ZipException
@@ -199,7 +204,77 @@ class BackupReadErrorTest {
         read("backup.json", content).appVersion shouldBe "1.0"
     }
 
+    @Test
+    fun `a backup in the filter format version reads, the next one asks for an update`() {
+        read("backup.json", V3_JSON).watchCount shouldBe 3
+
+        val next = """{"version":4,"createdAt":"2024-01-01T00:00:00Z","appVersion":"9.9","appVersionCode":999}"""
+        shouldThrow<BackupException.NewerVersion> { read("backup.json", next) }.version shouldBe 4
+    }
+
+    @Test
+    fun `an app that reads only version 2 asks for an update on a version 3 backup, it does not call it invalid`() {
+        shouldThrow<BackupException.NewerVersion> { readAsVersion2App(V3_JSON) }.version shouldBe 3
+    }
+
+    /** How released apps up to format version 2 read a backup: decode everything, then check the version. */
+    private fun readAsVersion2App(text: String): ReleasedBackupData {
+        val data = try {
+            SerializationModule().json().decodeFromString(ReleasedBackupData.serializer(), text)
+        } catch (e: SerializationException) {
+            throw BackupException.Invalid("Backup JSON does not decode", e)
+        }
+        if (data.version > 2) throw BackupException.NewerVersion(data.version)
+        return data
+    }
+
+    @Serializable
+    private data class ReleasedBackupData(
+        @SerialName("version") val version: Int,
+        @Contextual @SerialName("createdAt") val createdAt: Instant,
+        @SerialName("appVersion") val appVersion: String,
+        @SerialName("appVersionCode") val appVersionCode: Long,
+        @SerialName("watches") val watches: ReleasedWatchBackup? = null,
+        @SerialName("feeders") val feeders: FeederBackup? = null,
+        @SerialName("apiKey") val apiKey: String? = null,
+        @SerialName("aircraftCache") val aircraftCache: LegacyAircraftCache? = null,
+    )
+
+    @Serializable
+    private data class ReleasedWatchBackup(
+        @SerialName("items") val items: List<ReleasedWatchItemBackup>,
+        @SerialName("checks") val checks: List<WatchCheckBackup> = emptyList(),
+    )
+
+    @Serializable
+    private data class ReleasedWatchItemBackup(
+        @SerialName("type") val type: String,
+        @Contextual @SerialName("createdAt") val createdAt: Instant,
+        @SerialName("notificationEnabled") val notificationEnabled: Boolean = false,
+        @SerialName("userNote") val userNote: String = "",
+        @SerialName("hexCode") val hexCode: String? = null,
+        @SerialName("lastRegistration") val lastRegistration: String? = null,
+        @SerialName("callsign") val callsign: String? = null,
+        @SerialName("squawkCode") val squawkCode: String? = null,
+        @SerialName("locationLabel") val locationLabel: String? = null,
+        @SerialName("latitude") val latitude: Double? = null,
+        @SerialName("longitude") val longitude: Double? = null,
+        @SerialName("radiusInMeters") val radiusInMeters: Float? = null,
+        @SerialName("minAltitudeFt") val minAltitudeFt: Int? = null,
+        @SerialName("maxAltitudeFt") val maxAltitudeFt: Int? = null,
+    )
+
     companion object {
         private const val VALID_JSON = """{"version":1,"createdAt":"2024-01-01T00:00:00Z","appVersion":"1.0","appVersionCode":1}"""
+
+        private const val V3_JSON = """{"version":3,"createdAt":"2024-01-01T00:00:00Z","appVersion":"1.2","appVersionCode":2,""" +
+            """"watches":{"items":[""" +
+            """{"type":"aircraft","createdAt":"2024-01-01T00:00:00Z","notificationEnabled":false,"userNote":"",""" +
+            """"hexCode":"3C65A3","name":"Lufthansa","alertSettings":{"aircraftEvents":["matched"]}},""" +
+            """{"type":"filter","createdAt":"2024-01-01T00:00:01Z","notificationEnabled":true,"userNote":"",""" +
+            """"filter":{"squawk":["7700"],"military":true}},""" +
+            """{"type":"filter","createdAt":"2024-01-01T00:00:02Z","notificationEnabled":false,"userNote":"",""" +
+            """"filter":{"hex":"3C65A3"}}""" +
+            """],"checks":[]}}"""
     }
 }

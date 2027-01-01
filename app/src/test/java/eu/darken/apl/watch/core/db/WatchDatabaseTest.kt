@@ -12,8 +12,10 @@ import eu.darken.apl.watch.core.db.server.WatchServerSyncEntity
 import eu.darken.apl.watch.core.db.server.WatchServerTombstoneEntity
 import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
 import eu.darken.apl.watch.core.db.types.WatchEntity
+import eu.darken.apl.watch.core.decodedFilter
 import eu.darken.apl.watch.core.filter.LegacyWatchFilter
 import eu.darken.apl.watch.core.filter.WatchAlertSettings
+import eu.darken.apl.watch.core.filter.WatchFilter
 import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.FilterWatch
@@ -380,6 +382,71 @@ class WatchDatabaseTest {
         }
 
         stored(squawks.id).filter shouldBe WatchFilterCodec.decodeStored(FILTER_WITHOUT_LEGACY, 1)
+    }
+
+    private suspend fun squawkArea(name: String? = "Coast"): String {
+        val row = filterWatchRow(
+            filter = """{"squawk":["7700"],"area":{"latitude":50.0,"longitude":8.5,"radiusKm":5.0}}""",
+            name = name,
+        )
+        db.importing { insert(row) }
+        return row.id
+    }
+
+    @Test
+    fun `moving the area of a compound filter keeps its other fields`() = runBlocking<Unit> {
+        val id = squawkArea()
+
+        db.updateLocation(id, 51.0, 8.5, 5000f, minAltitudeFt = 1_000, maxAltitudeFt = null, label = "Coast", expectedRevision = 0)
+
+        stored(id).apply {
+            (this as FilterWatch).decodedFilter shouldBe WatchFilter(
+                squawk = listOf("7700"),
+                area = WatchFilter.Area(latitude = 51.0, longitude = 8.5, radiusKm = 5.0),
+                altitudeFt = WatchFilter.AltitudeBand(min = 1_000),
+            )
+            definitionRevision shouldBe 1
+            name shouldBe "Coast"
+        }
+    }
+
+    @Test
+    fun `an edit of a compound filter begun before its area changed saves nothing`() = runBlocking<Unit> {
+        val id = squawkArea()
+        db.updateLocation(id, 51.0, 8.5, 5000f, minAltitudeFt = null, maxAltitudeFt = null, label = "Coast")
+        val before = storedFilters()
+
+        shouldThrow<LocationWatchChangedException> {
+            db.updateLocation(id, 52.0, 8.5, 5000f, minAltitudeFt = null, maxAltitudeFt = null, label = "X", expectedRevision = 0)
+        }
+
+        storedFilters() shouldBe before
+        stored(id).apply {
+            definitionRevision shouldBe 1
+            name shouldBe "Coast"
+        }
+    }
+
+    @Test
+    fun `without a label an unnamed compound filter stays unnamed`() = runBlocking<Unit> {
+        val id = squawkArea(name = null)
+
+        db.updateLocation(id, 51.0, 8.5, 5000f, minAltitudeFt = null, maxAltitudeFt = null, label = null, expectedRevision = 0)
+
+        stored(id).apply {
+            name shouldBe null
+            definitionRevision shouldBe 1
+            decodedFilter!!.squawk shouldBe listOf("7700")
+        }
+    }
+
+    @Test
+    fun `without a label a named watch keeps its name`() = runBlocking<Unit> {
+        val watch = location()
+
+        db.updateLocation(watch.id, 50.0, 8.5, 5000f, minAltitudeFt = null, maxAltitudeFt = null, label = null)
+
+        (stored(watch.id) as LocationWatch).label shouldBe "FRA"
     }
 
     /** The filter text and format of every row, read past Room. */

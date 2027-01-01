@@ -46,6 +46,8 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch
+import testhelper.watch.filterWatch
 
 class SearchViewModelTest : BaseTest() {
 
@@ -185,6 +187,28 @@ class SearchViewModelTest : BaseTest() {
         searchRequests.publish(target)
 
         coVerify(exactly = 2) { searchRepo.search(SearchQuery(listOf(SearchTerm("3c6589")))) }
+    }
+
+    @Test
+    fun `only a watch of the hex alone marks a result as watched`() = runTest {
+        val singleton = aircraftWatch(id = "single", hex = "BBBBBB")
+        every { watchRepo.watches } returns MutableStateFlow(
+            listOf(
+                filterWatch(id = "hex-squawk", filter = """{"hex":["AAAAAA"],"squawk":["7700"]}"""),
+                filterWatch(id = "two-hexes", filter = """{"hex":["AAAAAA","CCCCCC"]}"""),
+                singleton,
+            )
+        )
+        // As a search answers them, in lower case
+        coEvery { searchRepo.search(any()) } answers { resultFor(firstArg(), "aaaaaa", "bbbbbb") }
+        val viewModel = createViewModel().apply { submitCurrent("aaaaaa bbbbbb") }
+
+        val rows = viewModel.shown().items
+            .filterIsInstance<SearchViewModel.SearchItem.AircraftResult>()
+            .associateBy { it.aircraft.hex }
+        rows.keys shouldBe setOf("aaaaaa", "bbbbbb")
+        rows.getValue("aaaaaa").watch shouldBe null
+        rows.getValue("bbbbbb").watch shouldBe singleton
     }
 
     @Test

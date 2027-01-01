@@ -4,6 +4,7 @@ import eu.darken.apl.feeder.core.config.FeederConfig
 import kotlinx.serialization.Contextual
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import java.time.Instant
 
 @Serializable
@@ -29,6 +30,7 @@ data class WatchBackup(
 
 @Serializable
 data class WatchItemBackup(
+    // A filter item writes "filter" too: older versions need the key to decode the archive and reach its version check
     @SerialName("type") val type: String,
     @Contextual @SerialName("createdAt") val createdAt: Instant,
     @SerialName("notificationEnabled") val notificationEnabled: Boolean = false,
@@ -43,6 +45,11 @@ data class WatchItemBackup(
     @SerialName("radiusInMeters") val radiusInMeters: Float? = null,
     @SerialName("minAltitudeFt") val minAltitudeFt: Int? = null,
     @SerialName("maxAltitudeFt") val maxAltitudeFt: Int? = null,
+    @SerialName("name") val name: String? = null,
+    // Both kept as JSON, so a malformed one fails its item on restore instead of the whole archive
+    @SerialName("alertSettings") val alertSettings: JsonElement? = null,
+    /** The canonical filter object; an item that has one is a filter item whatever its [type]. */
+    @SerialName("filter") val filter: JsonElement? = null,
 )
 
 @Serializable

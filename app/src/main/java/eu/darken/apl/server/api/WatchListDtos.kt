@@ -183,7 +183,8 @@ data class WatchRollupsResponse(
 
 /**
  * One page of the aircraft that passed a watch in one UTC [hour]. [coverage] is "full", "partial" or
- * "none"; [next] is absent on the last page.
+ * "none"; [next] is absent on the last page. [listed] counts the aircraft this and the earlier pages listed, absent
+ * for an hour without a cap. [capped]: more aircraft matched than the pages list, no page follows.
  */
 @Serializable
 data class WatchHourAircraftResponse(
@@ -197,6 +198,8 @@ data class WatchHourAircraftResponse(
     @SerialName("final") val isFinal: Boolean,
     val aircraft: List<WatchHourAircraft>,
     val next: String? = null,
+    val listed: Int? = null,
+    val capped: Boolean = false,
 )
 
 @Serializable

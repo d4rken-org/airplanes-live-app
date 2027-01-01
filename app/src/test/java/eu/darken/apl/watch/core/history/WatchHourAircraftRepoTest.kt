@@ -1,5 +1,9 @@
 package eu.darken.apl.watch.core.history
 
+import eu.darken.apl.common.MonotonicClock
+import eu.darken.apl.common.http.HttpModule
+import eu.darken.apl.server.ServerClock
+import eu.darken.apl.server.ServerModule
 import eu.darken.apl.server.api.AircraftAirline
 import eu.darken.apl.server.api.ServerApiException
 import eu.darken.apl.server.api.ServerCodes
@@ -17,10 +21,15 @@ import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
+import testhelper.TestCompatibilityStore
+import testhelper.coroutine.TestDispatcherProvider
 import java.io.IOException
 import java.time.Instant
 
@@ -30,11 +39,15 @@ class WatchHourAircraftRepoTest : BaseTest() {
     private val sessionManager = mockk<SessionManager>()
     private val watchListSync = mockk<WatchListSync>(relaxed = true)
     private val syncScheduler = mockk<WatchListSyncScheduler>(relaxed = true)
+    private val json = ServerModule.serverJson()
 
     private var sessionInstallation = INSTALLATION
 
     /** The `after` of every request that reached the endpoint. */
     private val sent = mutableListOf<String?>()
+
+    /** The `listed` of every request that reached the endpoint. */
+    private val sentListed = mutableListOf<Int?>()
     private val answers = ArrayDeque<() -> WatchHourAircraftResponse>()
 
     private lateinit var repo: WatchHourAircraftRepo
@@ -52,9 +65,11 @@ class WatchHourAircraftRepoTest : BaseTest() {
                 revision = IDENTITY.revision,
                 hour = HOUR.toEpochMilli(),
                 after = any(),
+                listed = any(),
             )
         } coAnswers {
             sent += arg<String?>(5)
+            sentListed += arg<Int?>(6)
             answers.removeFirst().invoke()
         }
         repo = WatchHourAircraftRepo(
@@ -78,6 +93,8 @@ class WatchHourAircraftRepoTest : BaseTest() {
         next: String? = null,
         final: Boolean = true,
         coverage: String = "full",
+        listed: Int? = null,
+        capped: Boolean = false,
     ) = WatchHourAircraftResponse(
         serverTime = HOUR.plusSeconds(3_800).toEpochMilli(),
         watchId = IDENTITY.serverWatchId,
@@ -89,6 +106,8 @@ class WatchHourAircraftRepoTest : BaseTest() {
         isFinal = final,
         aircraft = aircraftIds.map { WatchHourAircraft(aircraftId = it, lastSeenAt = SEEN.toEpochMilli()) },
         next = next,
+        listed = listed,
+        capped = capped,
     )
 
     private fun seen(vararg hexes: String) = hexes.map { HourAircraft(hex = it, lastSeenAt = SEEN) }
@@ -114,6 +133,124 @@ class WatchHourAircraftRepoTest : BaseTest() {
             ),
         )
         sent shouldBe listOf(null, "3c6a1f", "4b1805")
+        sentListed shouldBe listOf(null, null, null)
+    }
+
+    @Test
+    fun `a capped page ends the hour as capped, also when it has a next`() = runTest {
+        answer(page("3c6444", next = "3c6444", listed = 1))
+        answer(page("3c6a1f", next = "3c6a1f", listed = 2, capped = true))
+
+        load() shouldBe listOf(
+            HourAircraftState.Loading(seen("3C6444"), provisional = false, coverage = HourCoverage.FULL),
+            HourAircraftState.Complete(
+                seen("3C6444", "3C6A1F"),
+                provisional = false,
+                coverage = HourCoverage.FULL,
+                capped = true,
+            ),
+        )
+        sent shouldBe listOf(null, "3c6444")
+        sentListed shouldBe listOf(null, 1)
+    }
+
+    @Test
+    fun `a capped hour is not cached, the next load reads it again and caches it uncapped`() = runTest {
+        answer(page("3c6444", listed = 1, capped = true))
+        answer(page("3c6444", "3c6a1f", listed = 2))
+
+        load().single() shouldBe HourAircraftState.Complete(
+            seen("3C6444"),
+            provisional = false,
+            coverage = HourCoverage.FULL,
+            capped = true,
+        )
+        val uncapped = HourAircraftState.Complete(seen("3C6444", "3C6A1F"), provisional = false, coverage = HourCoverage.FULL)
+        load().single() shouldBe uncapped
+        load().single() shouldBe uncapped
+        sent shouldBe listOf(null, null)
+        sentListed shouldBe listOf(null, null)
+    }
+
+    private fun withServer(block: suspend TestScope.(server: MockWebServer, repo: WatchHourAircraftRepo) -> Unit) = runTest {
+        val server = MockWebServer()
+        server.start()
+        val compat = TestCompatibilityStore()
+        try {
+            val realEndpoint = ServerEndpoint(
+                baseClient = HttpModule().baseHttpClient(),
+                json = json,
+                dispatcherProvider = TestDispatcherProvider(),
+                serverClock = ServerClock(object : MonotonicClock {
+                    override fun elapsed(): Long = 1_000L
+                }),
+                compatibility = compat.holder(),
+            ).apply {
+                baseUrl = server.url("/").toString()
+            }
+            this.block(server, WatchHourAircraftRepo(realEndpoint, sessionManager, watchListSync, syncScheduler))
+        } finally {
+            server.shutdown()
+            compat.close()
+        }
+    }
+
+    private fun MockWebServer.answer(page: WatchHourAircraftResponse) {
+        enqueue(MockResponse().setBody(json.encodeToString(WatchHourAircraftResponse.serializer(), page)))
+    }
+
+    private fun MockWebServer.paths(count: Int) = List(count) { takeRequest().path }
+
+    private val firstPath =
+        "/api/v1/watchlist/watches/${IDENTITY.localId}/aircraft" +
+            "?watchId=${IDENTITY.serverWatchId}&revision=${IDENTITY.revision}&hour=${HOUR.toEpochMilli()}"
+
+    @Test
+    fun `each page sends the previous page's next and listed, the first page neither`() = withServer { server, realRepo ->
+        server.answer(page("3c6444", next = "3c6444", listed = 1))
+        server.answer(page("3c6a1f", next = "3c6a1f", listed = 2))
+        server.answer(page("4b1805", listed = 3))
+
+        realRepo.load(IDENTITY, HOUR).toList().last() shouldBe
+                HourAircraftState.Complete(seen("3C6444", "3C6A1F", "4B1805"), provisional = false, coverage = HourCoverage.FULL)
+        server.paths(3) shouldBe listOf(
+            firstPath,
+            "$firstPath&after=3c6444&listed=1",
+            "$firstPath&after=3c6a1f&listed=2",
+        )
+    }
+
+    @Test
+    fun `a retried page sends the same next and listed again`() = withServer { server, realRepo ->
+        server.answer(page("3c6444", next = "3c6444", listed = 1))
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(429)
+                .setHeader("Content-Type", "application/problem+json")
+                .setBody(
+                    """{"type":"about:blank","title":"x","status":429,"detail":"d",""" +
+                        """"code":"${ServerCodes.INSTALLATION_RATE_EXCEEDED}","retryAfterSeconds":1}"""
+                )
+        )
+        server.answer(page("3c6a1f", listed = 2))
+
+        realRepo.load(IDENTITY, HOUR).toList().last() shouldBe
+                HourAircraftState.Complete(seen("3C6444", "3C6A1F"), provisional = false, coverage = HourCoverage.FULL)
+        server.paths(3) shouldBe listOf(
+            firstPath,
+            "$firstPath&after=3c6444&listed=1",
+            "$firstPath&after=3c6444&listed=1",
+        )
+    }
+
+    @Test
+    fun `pages that answer no listed are read by next alone`() = withServer { server, realRepo ->
+        server.answer(page("3c6444", next = "3c6444"))
+        server.answer(page("3c6a1f"))
+
+        realRepo.load(IDENTITY, HOUR).toList().last() shouldBe
+                HourAircraftState.Complete(seen("3C6444", "3C6A1F"), provisional = false, coverage = HourCoverage.FULL)
+        server.paths(2) shouldBe listOf(firstPath, "$firstPath&after=3c6444")
     }
 
     @Test
@@ -196,6 +333,7 @@ class WatchHourAircraftRepoTest : BaseTest() {
         load().last() shouldBe
                 HourAircraftState.Complete(seen("3C6444", "3C6A1F"), provisional = false, coverage = HourCoverage.FULL)
         sent shouldBe listOf(null, "3c6444", "3c6444")
+        sentListed shouldBe listOf(null, null, null)
         testScheduler.currentTime shouldBe 2_000L
     }
 

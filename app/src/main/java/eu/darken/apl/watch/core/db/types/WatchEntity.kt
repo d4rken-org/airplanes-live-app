@@ -47,6 +47,8 @@ data class WatchEntity(
             lastRegistration: Registration? = null,
             definitionRevision: Long = 0,
             localGeneration: Long = 0,
+            alertSettings: String? = null,
+            settingsGeneration: Long = 0,
         ) = WatchEntity(
             id = id,
             createdAt = createdAt,
@@ -58,6 +60,8 @@ data class WatchEntity(
             definitionRevision = definitionRevision,
             localGeneration = localGeneration,
             lastRegistration = lastRegistration,
+            alertSettings = alertSettings,
+            settingsGeneration = settingsGeneration,
         )
 
         /** A watch the create dialogs and backups know, see [LegacyWatchTypes]. */
@@ -71,6 +75,8 @@ data class WatchEntity(
             lastRegistration: Registration? = null,
             definitionRevision: Long = 0,
             localGeneration: Long = 0,
+            alertSettings: String? = null,
+            settingsGeneration: Long = 0,
         ): WatchEntity {
             val filter = requireNotNull(LegacyWatchFilter.of(definition)) { "Not a legacy definition: $definition" }
             return of(
@@ -83,6 +89,8 @@ data class WatchEntity(
                 lastRegistration = lastRegistration,
                 definitionRevision = definitionRevision,
                 localGeneration = localGeneration,
+                alertSettings = alertSettings,
+                settingsGeneration = settingsGeneration,
             )
         }
     }

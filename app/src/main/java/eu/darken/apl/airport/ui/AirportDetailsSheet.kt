@@ -81,7 +81,7 @@ import eu.darken.apl.common.error.ErrorEventHandler
 import eu.darken.apl.common.navigation.NavigationEventHandler
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.text
-import eu.darken.apl.watch.core.LocationWatchAvailability
+import eu.darken.apl.watch.core.WatchEligibility
 import eu.darken.apl.watch.ui.thumbnail.MapPointThumbnailSpec
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -161,7 +161,7 @@ internal const val AIRPORT_SHEET_LEADING_ITEMS = 2
 internal fun AirportDetailsSheetContent(
     display: AirportDetailsDisplay,
     lookingUp: Boolean,
-    watchArea: LocationWatchAvailability,
+    watchArea: WatchEligibility,
     onShowOnMap: (() -> Unit)?,
     onWatchArea: () -> Unit,
     onOpenWebsite: () -> Unit,
@@ -332,7 +332,7 @@ private fun AirportGlance(
 @Composable
 private fun AirportActions(
     display: AirportDetailsDisplay,
-    watchArea: LocationWatchAvailability,
+    watchArea: WatchEligibility,
     onShowOnMap: (() -> Unit)?,
     onWatchArea: () -> Unit,
     onOpenWebsite: () -> Unit,
@@ -342,11 +342,11 @@ private fun AirportActions(
     if (!hasPosition && display.website == null && display.wikipedia == null) return
 
     val unavailableMsg = when (watchArea) {
-        LocationWatchAvailability.AVAILABLE, LocationWatchAvailability.TIER_EXCLUDED -> null
-        LocationWatchAvailability.REVOKED -> R.string.server_error_revoked_msg
-        LocationWatchAvailability.RESTRICTED -> R.string.upgrade_restricted_msg
-        LocationWatchAvailability.NOT_LOADED,
-        LocationWatchAvailability.SESSION_UNUSABLE -> R.string.airport_details_watch_area_unknown_msg
+        WatchEligibility.AVAILABLE, WatchEligibility.TIER_EXCLUDED -> null
+        WatchEligibility.REVOKED -> R.string.server_error_revoked_msg
+        WatchEligibility.RESTRICTED -> R.string.upgrade_restricted_msg
+        WatchEligibility.NOT_LOADED,
+        WatchEligibility.SESSION_UNUSABLE -> R.string.airport_details_watch_area_unknown_msg
     }
 
     // Four labelled buttons side by side don't fit a phone's width, cells with the label below the icon do
@@ -368,7 +368,7 @@ private fun AirportActions(
                 label = stringResource(R.string.airport_details_watch_area_action),
                 onClick = onWatchArea,
                 enabled = unavailableMsg == null,
-                upgrade = watchArea == LocationWatchAvailability.TIER_EXCLUDED,
+                upgrade = watchArea == WatchEligibility.TIER_EXCLUDED,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -570,7 +570,7 @@ private fun AirportDetailsSheetContentPreview() {
                 )
             ),
             lookingUp = false,
-            watchArea = LocationWatchAvailability.TIER_EXCLUDED,
+            watchArea = WatchEligibility.TIER_EXCLUDED,
             onShowOnMap = {},
             onWatchArea = {},
             onOpenWebsite = {},

@@ -14,6 +14,9 @@ sealed interface NativeMapEvents {
     /** The access policy has no location watches, see [eu.darken.apl.watch.core.LocationWatchNotAllowedException]. */
     data object LocationWatchNotAllowed : NativeMapEvents
 
+    /** An area edit the server can take only as a watch filter, which the access policy doesn't offer. */
+    data object AreaEditNotAvailable : NativeMapEvents
+
     /**
      * [camera] is on tar1090's zoom scale, with [keepZoom] only the position changes. With [followJumpOf] it is the
      * follow start's jump to that aircraft: the position lands in the middle of the map above the resting sheet, where

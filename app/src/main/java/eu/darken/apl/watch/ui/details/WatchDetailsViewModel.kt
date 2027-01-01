@@ -302,7 +302,7 @@ class WatchDetailsViewModel @Inject constructor(
     private val hourRetries = MutableStateFlow(0)
 
     /**
-     * What a picked hour of a location watch offers: its aircraft listed ([lists]) or its area replay ([replays], also
+     * What a picked hour offers: its aircraft listed ([lists]) or a location watch's area replay ([replays], also
      * where the tier lacks it). Hours can be picked with either, a pick does not outlive both.
      */
     private data class HourAccess(val id: WatchId, val lists: Boolean, val replays: Boolean) {
@@ -369,6 +369,7 @@ class WatchDetailsViewModel @Inject constructor(
                             aircraft = union(done.map { it.aircraft } + listOf(state.aircraft)),
                             provisional = state.provisional || done.any { it.provisional },
                             coverage = minOf(state.coverage, done.minOfOrNull { it.coverage } ?: HourCoverage.FULL),
+                            capped = state.capped || done.any { it.capped },
                         )
                     )
 
@@ -387,6 +388,7 @@ class WatchDetailsViewModel @Inject constructor(
                         aircraft = union(done.map { it.aircraft }),
                         provisional = done.any { it.provisional },
                         coverage = done.minOfOrNull { it.coverage } ?: HourCoverage.FULL,
+                        capped = done.any { it.capped },
                     )
                 )
             }
@@ -396,6 +398,7 @@ class WatchDetailsViewModel @Inject constructor(
                 aircraft = union(done.map { it.aircraft }).sortedBy { it.lastSeenAt },
                 provisional = done.any { it.provisional },
                 coverage = done.minOfOrNull { it.coverage } ?: HourCoverage.FULL,
+                capped = done.any { it.capped },
             )
         )
     }
@@ -456,10 +459,10 @@ class WatchDetailsViewModel @Inject constructor(
     }
 
     val state = combine(baseState, hourLoad, hourReplay) { base, load, replay ->
-        base.copy(hourSelection = load?.toSelection(base), hourReplay = replay)
+        base.copy(hourSelection = load?.toSelection(base, replay), hourReplay = replay)
     }.asStateFlow()
 
-    private fun HourLoad.toSelection(state: State): HourSelection {
+    private fun HourLoad.toSelection(state: State, replay: Boolean): HourSelection {
         val grid = (state.activityState as? ChartState.Ready<WatchActivityGrid>)?.data
         val first = hours.firstOrNull()
         return HourSelection(
@@ -471,6 +474,7 @@ class WatchDetailsViewModel @Inject constructor(
             aircraft = aircraft,
             listsAircraft = access.lists,
             replayAll = access.replays,
+            replayHours = replay && access.lists,
         )
     }
 
@@ -562,16 +566,28 @@ class WatchDetailsViewModel @Inject constructor(
     /** Opens the aircraft's history at the first position within [slot]'s hours, if it was seen then. */
     fun replayHourSlot(slot: WatchActivityGrid.Slot) = launch {
         log(tag) { "replayHourSlot(${slot.state}, ${slot.hours})" }
-        val watchStatus = status.first() as? AircraftWatch.Status ?: return@launch
         if (slot.state != WatchActivityGrid.State.ACTIVE || slot.hours.isEmpty()) return@launch
-        val access = accessRepo.state.value?.takeIf { it.hasHistoryTracks } ?: return@launch
+        replayHours(slot.hours)
+    }
+
+    /** Opens the aircraft's history over the picked hours, see [HourSelection.replayHours]. */
+    fun replayPickedHours() = launch {
+        val hours = selectedHours.value
+        log(tag) { "replayPickedHours($hours)" }
+        if (hours.isEmpty()) return@launch
+        replayHours(hours)
+    }
+
+    private suspend fun replayHours(hours: List<Instant>) {
+        val watchStatus = status.first() as? AircraftWatch.Status ?: return
+        val access = accessRepo.state.value?.takeIf { it.hasHistoryTracks } ?: return
         if (!access.offersHistoryTracks) {
             events.emit(WatchDetailsEvents.HistoryUpsell)
-            return@launch
+            return
         }
         val window = MapOptions.ReplayWindow(
-            from = slot.hours.min().toEpochMilli(),
-            until = slot.hours.max().plus(HourSelection.HOUR).toEpochMilli(),
+            from = hours.min().toEpochMilli(),
+            until = hours.max().plus(HourSelection.HOUR).toEpochMilli(),
         )
         val mapOptions = MapOptions.focus(watchStatus.hex).copy(follow = true, replayWindow = window)
         navTo(DestinationMap(mapOptions = mapOptions))
@@ -742,7 +758,10 @@ class WatchDetailsViewModel @Inject constructor(
         val serverLabel: WatchServerLabel? = null,
         /** Null while the aircraft of an hour can't be listed for this watch. */
         val hourSelection: HourSelection? = null,
-        /** A tap on a seen hour opens it on the map, see [replayHourSlot]. */
+        /**
+         * Seen hours open the aircraft's history on the map: by a tap where hours aren't listed, see [replayHourSlot],
+         * else from the picked hour's card, see [HourSelection.replayHours].
+         */
         val hourReplay: Boolean = false,
         /** Non-null while the history of the current definition is still being filled. */
         val historyFill: HistoryFill? = null,
@@ -761,6 +780,8 @@ class WatchDetailsViewModel @Inject constructor(
         val listsAircraft: Boolean = true,
         /** A picked hour offers its area replay ("Map"), see [WatchDetailsViewModel.replayAll]. */
         val replayAll: Boolean = false,
+        /** A picked hour offers the aircraft's own history ("Map"), see [WatchDetailsViewModel.replayPickedHours]. */
+        val replayHours: Boolean = false,
     ) {
         fun isSelectable(slot: WatchActivityGrid.Slot): Boolean =
             slot.state != WatchActivityGrid.State.NOT_YET && slot.hours.any { it in range }
@@ -768,6 +789,21 @@ class WatchDetailsViewModel @Inject constructor(
         /** The replay keeps the same hours the server lists, a pick that has aged out of them can't open. */
         val canReplayAll: Boolean
             get() = replayAll && selected.any { it in range }
+
+        /**
+         * Like a tap that replays, only an hour the aircraft was seen in, see [WatchDetailsViewModel.replayHourSlot]:
+         * its grid slot shows it, or the picked hours list aircraft where the grid doesn't know or show the hour yet.
+         */
+        val canReplayHours: Boolean
+            get() {
+                if (!replayHours || selected.none { it in range }) return false
+                if (selectedSlot?.state == WatchActivityGrid.State.ACTIVE) return true
+                return when (val listed = aircraft) {
+                    is HourAircraftState.Loading -> listed.aircraft.isNotEmpty()
+                    is HourAircraftState.Complete -> listed.aircraft.isNotEmpty()
+                    else -> false
+                }
+            }
 
         val canStepBack: Boolean
             get() = selected.isNotEmpty() && selected.first().minus(HOUR) in range

@@ -293,6 +293,10 @@ fun NativeMapScreenHost(
                         if (result == SnackbarResult.ActionPerformed) vm.goUpgrade()
                     }
 
+                    NativeMapEvents.AreaEditNotAvailable -> watchSnackbars.showAction {
+                        watchSnackbarHostState.showSnackbar(context.getString(R.string.watch_details_hour_not_available))
+                    }
+
                     is NativeMapEvents.MoveCamera -> {
                         followJump?.cancel()
                         val jump = event.followJumpOf

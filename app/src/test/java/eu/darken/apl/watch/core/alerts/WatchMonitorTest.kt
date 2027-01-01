@@ -35,6 +35,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import testhelper.watch.aircraftWatch as testAircraftWatch
+import testhelper.watch.filterWatch
 import testhelper.watch.flightWatch as testFlightWatch
 import java.io.IOException
 import java.time.Instant
@@ -240,6 +241,31 @@ class WatchMonitorTest {
 
             coVerifyOrder {
                 watchDb.backfillRegistrations(mapOf("w1" to "D-AIMA"))
+                aircraftDatabase.evict(any(), any())
+            }
+        }
+    }
+
+    @Test
+    fun `the daily cleanup backfills no registration for a filter with the hex and more`() {
+        runTest {
+            cleanupDue()
+            every { aircraftRepo.cache } returns flowOf(
+                mapOf(
+                    "3C65A3" to FakeAircraft(hex = "3C65A3", registration = "D-AIMA"),
+                    "3C6752" to FakeAircraft(hex = "3C6752", registration = "D-AIMB"),
+                )
+            )
+            watches.value = listOf(
+                aircraftWatch("w1", "3C6752"),
+                filterWatch(id = "w2", filter = """{"hex":["3C65A3"],"squawk":["7700"]}"""),
+                filterWatch(id = "w3", filter = """{"hex":["3C65A3","3C6752"]}"""),
+            )
+
+            monitor.check(WatchMonitor.Trigger.MANUAL)
+
+            coVerifyOrder {
+                watchDb.backfillRegistrations(mapOf("w1" to "D-AIMB"))
                 aircraftDatabase.evict(any(), any())
             }
         }

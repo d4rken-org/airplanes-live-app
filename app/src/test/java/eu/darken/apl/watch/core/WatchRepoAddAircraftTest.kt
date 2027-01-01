@@ -34,6 +34,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.watch.aircraftWatch as testAircraftWatch
+import testhelper.watch.filterWatch
 import testhelper.watch.flightWatch
 import java.time.Instant
 
@@ -123,6 +124,25 @@ class WatchRepoAddAircraftTest : BaseTest() {
         repo.addAircraft("ABC123") shouldBe WatchRepo.AircraftAdd.Existing(existing)
         repo.findAircraft("ABC123") shouldBe existing
         coVerify(exactly = 0) { db.createAircraft(any(), any()) }
+    }
+
+    @Test
+    fun `a filter with the hex and more does not watch the aircraft, a new watch goes beside it`() = runTest {
+        val compound = listOf(
+            filterWatch(id = "hex-squawk", filter = """{"hex":["ABC123"],"squawk":["7700"]}"""),
+            filterWatch(id = "two-hexes", filter = """{"hex":["ABC123","ABC124"]}"""),
+        )
+        saved.addAll(compound)
+        val repo = create()
+
+        repo.findAircraft("ABC123") shouldBe null
+        val result = repo.addAircraft("abc123")
+
+        result.shouldBeInstanceOf<WatchRepo.AircraftAdd.Created>()
+        result.watch.hex shouldBe "ABC123"
+        coVerify(exactly = 1) { db.createAircraft("ABC123", "") }
+        saved.take(2) shouldBe compound
+        repo.findAircraft("ABC123") shouldBe result.watch
     }
 
     @Test

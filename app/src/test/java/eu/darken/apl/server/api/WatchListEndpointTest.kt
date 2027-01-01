@@ -557,6 +557,18 @@ class WatchListEndpointTest : BaseTest() {
     }
 
     @Test
+    fun `hour aircraft send listed next to after`() = runTest {
+        mockWebServer.enqueue(MockResponse().setBody(HOUR_AIRCRAFT_MINIMAL))
+
+        endpoint.watchHourAircraft("token-value", "home", HOUR_WATCH_ID, revision = 2L, hour = HOUR, after = "3c6a1f", listed = 2)
+
+        mockWebServer.takeRequest().shouldHit(
+            "GET",
+            "/api/v1/watchlist/watches/home/aircraft?watchId=$HOUR_WATCH_ID&revision=2&hour=$HOUR&after=3c6a1f&listed=2",
+        )
+    }
+
+    @Test
     fun `hour aircraft decode every optional field when present`() = runTest {
         mockWebServer.enqueue(MockResponse().setBody(HOUR_AIRCRAFT_FULL))
 

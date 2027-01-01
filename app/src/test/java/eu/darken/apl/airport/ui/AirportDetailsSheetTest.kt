@@ -29,7 +29,7 @@ import eu.darken.apl.airport.ui.flights.AirportFlightsUiState
 import eu.darken.apl.common.compose.PreviewWrapper
 import eu.darken.apl.common.units.LocalUnitFormatter
 import eu.darken.apl.common.units.text
-import eu.darken.apl.watch.core.LocationWatchAvailability
+import eu.darken.apl.watch.core.WatchEligibility
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
@@ -81,7 +81,7 @@ class AirportDetailsSheetTest : BaseComposeTest() {
         wikipedia = "https://en.wikipedia.org/wiki/Frankfurt_Airport",
     )
 
-    private var watchArea by mutableStateOf(LocationWatchAvailability.AVAILABLE)
+    private var watchArea by mutableStateOf(WatchEligibility.AVAILABLE)
 
     private var shownOnMap = 0
     private var watchAreaTapped = 0
@@ -490,7 +490,7 @@ class AirportDetailsSheetTest : BaseComposeTest() {
 
     @Test
     fun `an available watch is enabled without the upgrade marker`() {
-        watchArea = LocationWatchAvailability.AVAILABLE
+        watchArea = WatchEligibility.AVAILABLE
         setSheet(frankfurt)
 
         composeRule.onNodeWithText("Watch this area").performScrollTo().assertIsEnabled().performClick()
@@ -503,7 +503,7 @@ class AirportDetailsSheetTest : BaseComposeTest() {
 
     @Test
     fun `a watch outside the tier is marked and opens the upgrade`() {
-        watchArea = LocationWatchAvailability.TIER_EXCLUDED
+        watchArea = WatchEligibility.TIER_EXCLUDED
         setSheet(frankfurt)
 
         composeRule.onNodeWithText("Watch this area")
@@ -522,12 +522,12 @@ class AirportDetailsSheetTest : BaseComposeTest() {
     @Test
     fun `an unavailable watch is disabled and says why`() {
         val messages = mapOf(
-            LocationWatchAvailability.REVOKED to "The server no longer accepts this installation.",
-            LocationWatchAvailability.RESTRICTED to "This installation is restricted",
-            LocationWatchAvailability.NOT_LOADED to "Watch availability is not known yet",
-            LocationWatchAvailability.SESSION_UNUSABLE to "Watch availability is not known yet",
+            WatchEligibility.REVOKED to "The server no longer accepts this installation.",
+            WatchEligibility.RESTRICTED to "This installation is restricted",
+            WatchEligibility.NOT_LOADED to "Watch availability is not known yet",
+            WatchEligibility.SESSION_UNUSABLE to "Watch availability is not known yet",
         )
-        watchArea = LocationWatchAvailability.REVOKED
+        watchArea = WatchEligibility.REVOKED
         setSheet(frankfurt)
 
         messages.forEach { (availability, message) ->

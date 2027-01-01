@@ -109,15 +109,18 @@ import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.AircraftQuickWatch
 import eu.darken.apl.watch.core.LocationRadiusException
-import eu.darken.apl.watch.core.LocationWatchAvailability
 import eu.darken.apl.watch.core.LocationWatchChangedException
 import eu.darken.apl.watch.core.LocationWatchCreator
 import eu.darken.apl.watch.core.LocationWatchNotAllowedException
+import eu.darken.apl.watch.core.WatchEligibility
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchLimitReachedException
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.decodedFilter
+import eu.darken.apl.watch.core.filter.LegacyWatchFilter
+import eu.darken.apl.watch.core.singletonHex
 import eu.darken.apl.watch.core.types.LocationWatch
+import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.AltitudeBand
 import eu.darken.apl.watch.ui.AltitudeBandInput
 import eu.darken.apl.watch.ui.DestinationCreateAircraftWatch
@@ -286,7 +289,7 @@ class NativeMapViewModel @Inject constructor(
     /** The flights section of [airportSheet], null without one. */
     val airportFlights: StateFlow<AirportFlightsUiState?> = airportSheetFlights.state
 
-    val airportWatchArea: StateFlow<LocationWatchAvailability> = watchAreaAvailability(accessRepo, sessionManager)
+    val airportWatchArea: StateFlow<WatchEligibility> = watchAreaAvailability(accessRepo, sessionManager)
         .stateIn(vmScope, SharingStarted.WhileSubscribed(), currentWatchAreaAvailability(accessRepo, sessionManager))
 
     /** Where Back from an airport opened from the aircraft's route returns to, see [showAirport]. */
@@ -2463,7 +2466,7 @@ class NativeMapViewModel @Inject constructor(
 
     /** Uppercase and trimmed. */
     val watchedHexes: StateFlow<Set<AircraftHex>> = watchRepo.watches
-        .map { watches -> watches.filterIsInstance<AircraftWatch>().map { it.hex.trim().uppercase() }.toSet() }
+        .map { watches -> watches.mapNotNull { it.decodedFilter?.singletonHex }.toSet() }
         .distinctUntilChanged()
         .stateIn(vmScope, SharingStarted.WhileSubscribed(), emptySet())
 
@@ -2665,9 +2668,11 @@ class NativeMapViewModel @Inject constructor(
         watchRepo.watches,
         _areaDraft.map { it?.editing }.distinctUntilChanged(),
     ) { watches, editing ->
-        watches.filterIsInstance<LocationWatch>()
+        watches
             .filter { it.id != editing }
-            .map { WatchZone(it.id, AreaCircle(it.latitude, it.longitude, it.radiusInMeters), it.label) }
+            .mapNotNull { watch ->
+                AreaDraft.Original.of(watch)?.let { WatchZone(watch.id, it.area, watch.name.orEmpty()) }
+            }
     }
         .distinctUntilChanged()
         .stateIn(vmScope, SharingStarted.WhileSubscribed(), emptyList())
@@ -2683,7 +2688,7 @@ class NativeMapViewModel @Inject constructor(
                 .distinctUntilChanged()
             combine(edits, watchRepo.watches) { edit, watches ->
                 edit?.takeIf {
-                    val watch = watches.filterIsInstance<LocationWatch>().firstOrNull { it.id == edit.watchId }
+                    val watch = watches.firstOrNull { it.id == edit.watchId }
                     watch == null || AreaDraft.Original.of(watch) != edit.original
                 }
             }.filterNotNull().collect { stale ->
@@ -2744,8 +2749,9 @@ class NativeMapViewModel @Inject constructor(
     /** Like a new area, an existing one is edited with access and limit as they are: it already counts. */
     private fun editAreaWatch(id: WatchId) {
         areaEntry = vmScope.launch {
-            val watch = watchRepo.watches.first().filterIsInstance<LocationWatch>().firstOrNull { it.id == id }
-                ?: return@launch
+            val watch = watchRepo.watches.first().firstOrNull { it.id == id } ?: return@launch
+            val original = AreaDraft.Original.of(watch) ?: return@launch
+            val filterOnly = watch.decodedFilter?.let { LegacyWatchFilter.definitionOf(it) } == null
             withContext(dispatcherProvider.Main) {
                 ensureActive()
                 if (mapFrames.replay.value != null) return@withContext
@@ -2755,14 +2761,16 @@ class NativeMapViewModel @Inject constructor(
                 _areaDraft.value = AreaDraft(
                     session = Random.nextLong(),
                     id = ++areaIds,
-                    latitude = watch.latitude,
-                    longitude = watch.longitude,
+                    latitude = original.area.latitude,
+                    longitude = original.area.longitude,
                     // Its own name, not the place's
-                    label = watch.label,
+                    label = watch.name.orEmpty(),
                     labelEdited = true,
                     editing = watch.id,
-                    original = AreaDraft.Original.of(watch),
+                    original = original,
                     originalRevision = watch.definitionRevision,
+                    filterOnly = filterOnly,
+                    unnamed = watch.name.isNullOrBlank(),
                 )
             }
         }
@@ -2786,6 +2794,8 @@ class NativeMapViewModel @Inject constructor(
             editing = previous?.editing,
             original = previous?.original,
             originalRevision = previous?.originalRevision,
+            filterOnly = previous?.filterOnly == true,
+            unnamed = previous?.unnamed == true,
         )
         areaLabel?.cancel()
         if (keepLabel) return
@@ -2823,7 +2833,7 @@ class NativeMapViewModel @Inject constructor(
     /** [radiusInMeters] is what the editor shows, see [AreaDraft.shownRadius]. */
     fun createAreaWatch(radiusInMeters: Float) {
         val draft = _areaDraft.value ?: return
-        if (draft.saving || draft.label.isBlank()) return
+        if (draft.saving || !draft.labelAccepted) return
         val band = draft.band ?: return
         log(tag) { "createAreaWatch($radiusInMeters) for $draft" }
         // Frozen while saving, the watch is created from exactly this
@@ -2837,6 +2847,12 @@ class NativeMapViewModel @Inject constructor(
                     if (!draft.allowsSaving(radiusInMeters, maxRadiusKm)) {
                         throw LocationRadiusException(radiusInMeters, maxRadiusKm)
                     }
+                    val filtersOffered = accessRepo.state.value?.offersWatchFilters == true
+                    if (draft.filterOnly && draft.resetsHistory(radiusInMeters) && !filtersOffered) {
+                        // The new area would exist only here, the server can't take it in the filter shape now
+                        events.emit(NativeMapEvents.AreaEditNotAvailable)
+                        return@launch
+                    }
                     try {
                         watchRepo.updateLocation(
                             editing,
@@ -2845,7 +2861,8 @@ class NativeMapViewModel @Inject constructor(
                             radiusInMeters,
                             band.minFt,
                             band.maxFt,
-                            draft.label.trim(),
+                            // Only a watch that had no name gets here with a blank label
+                            draft.label.trim().ifEmpty { null },
                             expectedRevision = draft.originalRevision,
                         )
                     } catch (e: LocationWatchChangedException) {
@@ -3162,7 +3179,14 @@ class NativeMapViewModel @Inject constructor(
         val original: Original? = null,
         /** The edited watch's definition when the editor opened, the save is refused once it changed. */
         val originalRevision: Long? = null,
+        /** The edited watch's filter has more than an area and band, e.g. `{"squawk":["7700"],"area":{...}}`. */
+        val filterOnly: Boolean = false,
+        /** The edited watch has no name, a blank label keeps it that way. */
+        val unnamed: Boolean = false,
     ) {
+        val labelAccepted: Boolean
+            get() = unnamed || label.isNotBlank()
+
         /** The edited watch's definition as stored: its area and altitude band. */
         data class Original(
             val area: AreaCircle,
@@ -3173,11 +3197,17 @@ class NativeMapViewModel @Inject constructor(
                 get() = AltitudeBand(minAltitudeFt, maxAltitudeFt)
 
             companion object {
-                fun of(watch: LocationWatch) = Original(
-                    area = AreaCircle(watch.latitude, watch.longitude, watch.radiusInMeters),
-                    minAltitudeFt = watch.minAltitudeFt,
-                    maxAltitudeFt = watch.maxAltitudeFt,
-                )
+                /** Null for a watch without a decodable area. */
+                fun of(watch: Watch): Original? {
+                    val filter = watch.decodedFilter ?: return null
+                    val area = filter.area ?: return null
+                    return Original(
+                        // counterpart: LocationWatch.radiusInMeters
+                        area = AreaCircle(area.latitude, area.longitude, (area.radiusKm * 1000).toFloat()),
+                        minAltitudeFt = filter.altitudeFt?.min,
+                        maxAltitudeFt = filter.altitudeFt?.max,
+                    )
+                }
             }
         }
 

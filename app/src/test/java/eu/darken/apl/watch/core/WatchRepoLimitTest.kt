@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.watch.aircraftWatch
+import testhelper.watch.filterWatch
 import testhelper.watch.locationWatch
 import testhelper.watch.squawkWatch
 import java.time.Instant
@@ -119,11 +120,12 @@ class WatchRepoLimitTest : BaseTest() {
         tier: AccessState.Tier = AccessState.Tier.FREE,
         maxActive: Int? = 2,
         maxStored: Int? = 10,
+        maxRadiusKm: Int? = 25,
     ) = accessStateOf(tier).let {
         it.copy(
             limits = it.limits.copy(
                 watchTypes = listOf("hex", "callsign", "location"),
-                maxLocationWatchRadiusKm = 25,
+                maxLocationWatchRadiusKm = maxRadiusKm,
                 maxActiveWatches = maxActive,
                 maxStoredWatches = maxStored,
             ),
@@ -333,6 +335,88 @@ class WatchRepoLimitTest : BaseTest() {
         accessState.value = serverAccess(tier = AccessState.Tier.FEEDER, maxActive = null, maxStored = null)
         repo.limit.first() shouldBe WatchLimit(count = 10, max = null)
         repo.limit.first().canAdd shouldBe true
+    }
+
+    /** Two aircraft, one hex watch type for the tier, at its second definition. */
+    private fun multiHex(id: String) = filterWatch(id = id, filter = """{"hex":["3C65A3","3C65A4"]}""", definitionRevision = 2)
+
+    private fun tooBroad(id: String, ackedRevision: Long) = WatchServerStateEntity(
+        watchId = id,
+        installationId = "installation",
+        uploadState = WatchServerStateEntity.UPLOAD_SYNCED,
+        ackedDefinitionRevision = ackedRevision,
+        // The wire value itself, not the constant
+        breadthState = "too_broad",
+        updatedAt = Instant.EPOCH,
+    )
+
+    @Test
+    fun `a watch the server found too broad frees its active slot`() = runTest {
+        accessState.value = serverAccess(maxActive = 1, maxStored = 10)
+        useStoredWatches()
+        stored += multiHex("broad")
+        useServerStates(tooBroad("broad", ackedRevision = 2))
+        val repo = create()
+
+        repo.limit.first().active shouldBe WatchLimit.Cap(count = 0, max = 1)
+
+        repo.createAircraft("4B1805")
+        stored.size shouldBe 2
+        shouldThrow<WatchLimitReachedException> { repo.createAircraft("4B1806") }
+        stored.size shouldBe 2
+    }
+
+    @Test
+    fun `a watch found too broad in an older definition still takes its active slot`() = runTest {
+        accessState.value = serverAccess(maxActive = 1, maxStored = 10)
+        useStoredWatches()
+        stored += multiHex("broad")
+        useServerStates(tooBroad("broad", ackedRevision = 1))
+        val repo = create()
+
+        repo.limit.first().active shouldBe WatchLimit.Cap(count = 1, max = 1)
+
+        shouldThrow<WatchLimitReachedException> { repo.createAircraft("4B1805") }.max shouldBe 1
+        stored.size shouldBe 1
+    }
+
+    @Test
+    fun `a tier without squawk watches can't create one`() = runTest {
+        accessState.value = serverAccess(maxActive = 10, maxStored = 10)
+        val repo = create()
+
+        shouldThrow<WatchNotAllowedException> { repo.createSquawk("7700") }
+        savedWatches shouldBe 0
+        coVerify(exactly = 0) { db.createSquawk(any(), any()) }
+    }
+
+    @Test
+    fun `a tier without location watches can't create one, also without the server's watch list`() = runTest {
+        accessState.value = accessStateOf(AccessState.Tier.FREE)
+        val repo = create()
+
+        shouldThrow<LocationWatchNotAllowedException> { repo.createLocation(52.0, 13.0, 5000f, null, null, "Home") }
+        savedWatches shouldBe 0
+        coVerify(exactly = 0) { db.createLocation(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a location watch over the tier's radius is not created`() = runTest {
+        accessState.value = serverAccess(maxActive = 10, maxStored = 10, maxRadiusKm = 10)
+        val repo = create()
+
+        shouldThrow<LocationRadiusException> { repo.createLocation(52.0, 13.0, 20_000f, null, null, "Home") }
+        savedWatches shouldBe 0
+        coVerify(exactly = 0) { db.createLocation(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `access that was never fetched allows every watch type`() = runTest {
+        val repo = create()
+
+        repo.createSquawk("7700")
+        repo.createLocation(52.0, 13.0, 5000f, null, null, "Home")
+        savedWatches shouldBe 2
     }
 
     private fun accessStateOf(tier: AccessState.Tier) = AccessState(

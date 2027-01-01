@@ -21,7 +21,7 @@ import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.upgrade.UpgradeRepo
-import eu.darken.apl.watch.core.LocationWatchAvailability
+import eu.darken.apl.watch.core.WatchEligibility
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -64,7 +64,7 @@ class AirportDetailsViewModel @Inject constructor(
     /** Null while there is no airport to show flights for. */
     val airportFlights: StateFlow<AirportFlightsUiState?> = flights.state
 
-    val watchAreaAvailability: StateFlow<LocationWatchAvailability> = watchAreaAvailability(accessRepo, sessionManager)
+    val watchAreaAvailability: StateFlow<WatchEligibility> = watchAreaAvailability(accessRepo, sessionManager)
         .stateIn(vmScope, SharingStarted.WhileSubscribed(), currentWatchAreaAvailability(accessRepo, sessionManager))
 
     /** Only the first target counts, a partial one is looked up once. */

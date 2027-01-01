@@ -11,7 +11,10 @@ import eu.darken.apl.main.core.aircraft.Aircraft
 import eu.darken.apl.main.core.aircraft.AircraftHex
 import eu.darken.apl.main.core.aircraft.Callsign
 import eu.darken.apl.main.core.aircraft.SquawkCode
+import eu.darken.apl.server.api.WatchDefinition
 import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
+import eu.darken.apl.watch.core.filter.LegacyWatchFilter
 import eu.darken.apl.watch.core.filter.WatchAlertSettings
 import eu.darken.apl.watch.core.history.WatchCheck
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
@@ -109,13 +112,27 @@ class WatchRepo @Inject constructor(
     }
 
     /** Counts what the list shows, fresh from the database: the shared [watches] may not have seen the last insert yet. */
-    private suspend fun <T> withinLimit(create: suspend () -> T): T = db.withAllocation { createWithinLimit(create) }
+    private suspend fun <T> withinLimit(candidate: WatchDefinition, create: suspend () -> T): T =
+        db.withAllocation { createWithinLimit(candidate, create) }
 
-    /** Only inside [WatchDatabase.withAllocation]. */
-    private suspend fun <T> createWithinLimit(create: suspend () -> T): T {
+    /** Only inside [WatchDatabase.withAllocation]. An access policy that is not loaded denies no [candidate]. */
+    private suspend fun <T> createWithinLimit(candidate: WatchDefinition, create: suspend () -> T): T {
         // The server's caps must not get an uncapped moment while the stored access is restored
         val mode = serverMode.current()
         limitOf(db.watches.first(), mode).reached?.let { throw WatchLimitReachedException(it) }
+        val filter = requireNotNull(LegacyWatchFilter.of(candidate)) { "Not a legacy definition: $candidate" }
+        val access = mode.access
+        if (access != null && !access.allowsFilterKind(filter)) {
+            throw if (filter.area != null) LocationWatchNotAllowedException() else WatchNotAllowedException()
+        }
+        val area = filter.area
+        val maxRadiusKm = access?.maxLocationWatchRadiusKm
+        if (area != null && maxRadiusKm != null) {
+            val meters = (area.radiusKm * 1000.0).toFloat()
+            if (!LocationWatch.radiusSaveAllowed(meters, null, maxRadiusKm)) {
+                throw LocationRadiusException(meters, maxRadiusKm)
+            }
+        }
         return create()
     }
 
@@ -126,7 +143,7 @@ class WatchRepo @Inject constructor(
 
     suspend fun createFlight(callsign: Callsign, note: String = ""): FlightWatch {
         log(TAG) { "createFlight($callsign, $note)" }
-        return withinLimit { db.createFlight(callsign, note) }.also {
+        return withinLimit(LegacyWatchTypes.flight(callsign)) { db.createFlight(callsign, note) }.also {
             log(TAG, INFO) { "createFlight(...): Created $it" }
             syncScheduler.requestSync("create")
         }
@@ -134,22 +151,26 @@ class WatchRepo @Inject constructor(
 
     suspend fun createAircraft(hex: AircraftHex, note: String = ""): AircraftWatch {
         log(TAG) { "createAircraft($hex, $note)" }
-        return withinLimit { db.createAircraft(hex, note) }.also {
+        return withinLimit(LegacyWatchTypes.aircraft(hex)) { db.createAircraft(hex, note) }.also {
             log(TAG, INFO) { "createAircraft(...): Created $it" }
             syncScheduler.requestSync("create")
         }
     }
 
     // counterpart: BackupRepo.restoreBackup
-    suspend fun findAircraft(hex: AircraftHex): AircraftWatch? = db.watches.first()
-        .filterIsInstance<AircraftWatch>()
-        .firstOrNull { it.hex.trim().equals(hex.trim(), ignoreCase = true) }
+    suspend fun findAircraft(hex: AircraftHex): AircraftWatch? {
+        val key = hex.trim().uppercase()
+        return db.watches.first().firstOrNull { it.decodedFilter?.singletonHex == key } as? AircraftWatch
+    }
 
     /** An aircraft that is already watched stays as it is, even at the limit. */
     suspend fun addAircraft(hex: AircraftHex): AircraftAdd = db.withAllocation {
         log(TAG) { "addAircraft($hex)" }
         findAircraft(hex)?.let { return@withAllocation AircraftAdd.Existing(it) }
-        AircraftAdd.Created(createWithinLimit { db.createAircraft(hex.trim().uppercase(), "") }).also {
+        val created = createWithinLimit(LegacyWatchTypes.aircraft(hex)) {
+            db.createAircraft(hex.trim().uppercase(), "")
+        }
+        AircraftAdd.Created(created).also {
             log(TAG, INFO) { "addAircraft(...): Created ${it.watch}" }
             syncScheduler.requestSync("create")
         }
@@ -164,7 +185,7 @@ class WatchRepo @Inject constructor(
 
     suspend fun createSquawk(code: SquawkCode, note: String = ""): SquawkWatch {
         log(TAG) { "createSquawk($code, $note)" }
-        return withinLimit { db.createSquawk(code, note) }.also {
+        return withinLimit(LegacyWatchTypes.squawk(code)) { db.createSquawk(code, note) }.also {
             log(TAG, INFO) { "createSquawk(...): Created $it" }
             syncScheduler.requestSync("create")
         }
@@ -180,7 +201,8 @@ class WatchRepo @Inject constructor(
         note: String = "",
     ): LocationWatch {
         log(TAG) { "createLocation($latitude, $longitude, $radiusInMeters, $minAltitudeFt..$maxAltitudeFt, $label, $note)" }
-        return withinLimit {
+        val candidate = LegacyWatchTypes.location(latitude, longitude, radiusInMeters, minAltitudeFt, maxAltitudeFt)
+        return withinLimit(candidate) {
             db.createLocation(latitude, longitude, radiusInMeters, minAltitudeFt, maxAltitudeFt, label, note)
         }.also {
             log(TAG, INFO) { "createLocation(...): Created $it" }
@@ -228,7 +250,7 @@ class WatchRepo @Inject constructor(
         radiusInMeters: Float,
         minAltitudeFt: Int?,
         maxAltitudeFt: Int?,
-        label: String,
+        label: String?,
         expectedRevision: Long? = null,
     ) {
         log(TAG) {

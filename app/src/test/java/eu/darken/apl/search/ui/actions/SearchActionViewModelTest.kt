@@ -52,6 +52,7 @@ import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
 import testhelper.watch.aircraftWatch
+import testhelper.watch.filterWatch
 
 class SearchActionViewModelTest : BaseTest() {
 
@@ -192,6 +193,35 @@ class SearchActionViewModelTest : BaseTest() {
 
         viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationCreateAircraftWatch(hex = HEX))
         coVerify(exactly = 0) { watchRepo.addAircraft(any()) }
+    }
+
+    @Test
+    fun `a filter with the hex and more does not watch the aircraft`() = runTest {
+        storedWatches.value = listOf(
+            filterWatch(id = "hex-squawk", filter = """{"hex":["$HEX"],"squawk":["7700"]}"""),
+            filterWatch(id = "two-hexes", filter = """{"hex":["$HEX","4B1805"]}"""),
+        )
+        val viewModel = createViewModel()
+
+        viewModel.state.first().watch shouldBe null
+        viewModel.showWatch()
+
+        viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationCreateAircraftWatch(hex = HEX))
+    }
+
+    @Test
+    fun `a watch of the hex alone watches the aircraft`() = runTest {
+        val watched = watch()
+        storedWatches.value = listOf(
+            filterWatch(id = "hex-squawk", filter = """{"hex":["$HEX"],"squawk":["7700"]}"""),
+            watched,
+        )
+        val viewModel = createViewModel(hex = HEX.lowercase())
+
+        viewModel.state.first().watch shouldBe watched
+        viewModel.showWatch()
+
+        viewModel.navEvents.first() shouldBe NavEvent.GoTo(DestinationWatchDetails(watchId = watched.id))
     }
 
     @Test

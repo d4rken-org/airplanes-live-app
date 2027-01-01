@@ -12,8 +12,9 @@ import eu.darken.apl.common.navigation.NavigationDestination
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
-import eu.darken.apl.watch.core.LocationWatchAvailability
-import eu.darken.apl.watch.core.locationWatchAvailability
+import eu.darken.apl.watch.core.WatchEligibility
+import eu.darken.apl.watch.core.WatchFilterField
+import eu.darken.apl.watch.core.watchEligibility
 import eu.darken.apl.watch.ui.DestinationCreateLocationWatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -56,19 +57,23 @@ suspend fun lookUpAirportDetails(target: AirportTarget.Partial, airportRepo: Air
     return AirportDetailsState(target, AirportDetailsDisplay.from(target, match), lookingUp = false, resolved = match)
 }
 
-fun watchAreaAvailability(accessRepo: AccessRepo, sessionManager: SessionManager): Flow<LocationWatchAvailability> =
-    combine(accessRepo.state, sessionManager.state, ::locationWatchAvailability)
+private val WATCH_AREA_FIELDS = setOf(WatchFilterField.AREA)
 
-fun currentWatchAreaAvailability(accessRepo: AccessRepo, sessionManager: SessionManager): LocationWatchAvailability =
-    locationWatchAvailability(accessRepo.state.value, sessionManager.state.value)
+fun watchAreaAvailability(accessRepo: AccessRepo, sessionManager: SessionManager): Flow<WatchEligibility> =
+    combine(accessRepo.state, sessionManager.state) { access, session ->
+        watchEligibility(WATCH_AREA_FIELDS, access, session)
+    }
+
+fun currentWatchAreaAvailability(accessRepo: AccessRepo, sessionManager: SessionManager): WatchEligibility =
+    watchEligibility(WATCH_AREA_FIELDS, accessRepo.state.value, sessionManager.state.value)
 
 /**
  * Where watching the area of [display] leads, null where it leads nowhere. Decide on the policy and session at
  * tap time, the rendered availability may already be stale.
  */
-fun watchAreaDestination(availability: LocationWatchAvailability, display: AirportDetailsDisplay?): NavigationDestination? =
+fun watchAreaDestination(availability: WatchEligibility, display: AirportDetailsDisplay?): NavigationDestination? =
     when (availability) {
-        LocationWatchAvailability.AVAILABLE -> {
+        WatchEligibility.AVAILABLE -> {
             val latitude = display?.latitude
             val longitude = display?.longitude
             if (latitude != null && longitude != null) {
@@ -79,7 +84,7 @@ fun watchAreaDestination(availability: LocationWatchAvailability, display: Airpo
             }
         }
 
-        LocationWatchAvailability.TIER_EXCLUDED -> {
+        WatchEligibility.TIER_EXCLUDED -> {
             log(TAG) { "watchArea(): not part of this tier" }
             DestinationUpgrade
         }

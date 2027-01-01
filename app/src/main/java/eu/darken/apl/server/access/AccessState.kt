@@ -96,8 +96,12 @@ data class AccessState(
     val offersWatchAircraftEvents: Boolean
         get() = OPERATION_WATCH_AIRCRAFT_EVENTS in aircraftOperations
 
+    /** The hour list of location watches, see [offersWatchHourAircraftAll] for the others. */
     val offersWatchHourAircraft: Boolean
         get() = OPERATION_WATCHLIST_AIRCRAFT in aircraftOperations
+
+    val offersWatchHourAircraftAll: Boolean
+        get() = OPERATION_WATCHLIST_AIRCRAFT_ALL in aircraftOperations
 
     val offersRouteLookup: Boolean
         get() = OPERATION_ROUTE in aircraftOperations
@@ -156,6 +160,7 @@ data class AccessState(
         const val OPERATION_HISTORY_LEG_COUNT = "history_leg_count"
         const val OPERATION_WATCHLIST = "watchlist"
         const val OPERATION_WATCHLIST_AIRCRAFT = "watchlist_aircraft"
+        const val OPERATION_WATCHLIST_AIRCRAFT_ALL = "watchlist_aircraft_all"
         const val OPERATION_WATCH_FILTERS = "watch_filters"
         const val OPERATION_WATCH_AIRCRAFT_EVENTS = "watch_aircraft_events"
         const val OPERATION_ROUTE = "route"

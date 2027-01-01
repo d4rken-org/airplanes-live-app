@@ -164,7 +164,8 @@ class WatchDatabase @Inject constructor(
     /**
      * Moving or resizing the area, or changing its altitude band, makes it a different watch: what was
      * seen in the old area is removed with the change, and every answer still on its way for the old
-     * area is refused by the revision. A new label alone keeps everything.
+     * area is refused by the revision. A new label alone keeps everything, a null [label] keeps the stored name.
+     * Every other field of the filter stays as it is.
      *
      * With [expectedRevision] nothing is saved over an area that changed since, see [LocationWatchChangedException].
      * A watch without a decodable area is refused with an [IllegalStateException], its filter stays as it is.
@@ -176,7 +177,7 @@ class WatchDatabase @Inject constructor(
         radiusInMeters: Float,
         minAltitudeFt: Int?,
         maxAltitudeFt: Int?,
-        label: String,
+        label: String?,
         expectedRevision: Long? = null,
     ) = withContext(NonCancellable) {
         log(TAG) {
@@ -201,7 +202,7 @@ class WatchDatabase @Inject constructor(
                 area.area
             }
             val edited = stored.copy(area = editedArea, altitudeFt = area.altitudeFt)
-            watchDao.updateName(id, label)
+            if (label != null) watchDao.updateName(id, label)
             if (edited == stored) return@withTransaction
             log(TAG) { "updateLocation($id): area or altitude band changed, starting over" }
             watchDao.updateFilter(id, WatchFilterCodec.encodeCanonical(edited), WatchFilterCodec.FORMAT_VERSION)

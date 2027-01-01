@@ -25,7 +25,7 @@ import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.server.session.SessionState
 import eu.darken.apl.upgrade.UpgradeRepo
 import eu.darken.apl.upgrade.ui.DestinationUpgrade
-import eu.darken.apl.watch.core.LocationWatchAvailability
+import eu.darken.apl.watch.core.WatchEligibility
 import eu.darken.apl.watch.ui.DestinationCreateLocationWatch
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -522,32 +522,32 @@ class AirportDetailsViewModelTest : BaseTest() {
         val vm = createViewModel()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.watchAreaAvailability.collect {} }
         runCurrent()
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.AVAILABLE
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.AVAILABLE
 
         accessState.value = access(watchTypes = setOf("aircraft"))
         runCurrent()
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.TIER_EXCLUDED
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.TIER_EXCLUDED
 
         accessState.value = null
         runCurrent()
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.NOT_LOADED
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.NOT_LOADED
 
         accessState.value = access(restricted = true)
         runCurrent()
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.RESTRICTED
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.RESTRICTED
 
         sessionState.value = SessionState.KeyLost
         runCurrent()
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.SESSION_UNUSABLE
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.SESSION_UNUSABLE
 
         sessionState.value = SessionState.Revoked
         runCurrent()
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.REVOKED
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.REVOKED
 
         accessState.value = access()
         sessionState.value = SessionState.Active("install-1")
         runCurrent()
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.AVAILABLE
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.AVAILABLE
     }
 
     // Without a collector the rendered value stays as it was, so these taps run against a stale render
@@ -557,7 +557,7 @@ class AirportDetailsViewModelTest : BaseTest() {
         val vm = createViewModel()
         val events = navEventsOf(vm)
         vm.init(AirportTarget.Full(frankfurt))
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.AVAILABLE
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.AVAILABLE
 
         accessState.value = access(watchTypes = setOf("aircraft"))
         vm.watchArea()
@@ -572,7 +572,7 @@ class AirportDetailsViewModelTest : BaseTest() {
         val vm = createViewModel()
         val events = navEventsOf(vm)
         vm.init(AirportTarget.Full(frankfurt))
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.TIER_EXCLUDED
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.TIER_EXCLUDED
 
         accessState.value = access()
         vm.watchArea()
@@ -590,7 +590,7 @@ class AirportDetailsViewModelTest : BaseTest() {
         val vm = createViewModel()
         val events = navEventsOf(vm)
         vm.init(AirportTarget.Full(frankfurt))
-        vm.watchAreaAvailability.value shouldBe LocationWatchAvailability.AVAILABLE
+        vm.watchAreaAvailability.value shouldBe WatchEligibility.AVAILABLE
 
         sessionState.value = SessionState.Revoked
         vm.watchArea()

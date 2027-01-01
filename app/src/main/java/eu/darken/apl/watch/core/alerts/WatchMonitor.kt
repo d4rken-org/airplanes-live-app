@@ -10,10 +10,11 @@ import eu.darken.apl.server.ServerClock
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.WatchSettings
 import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.decodedFilter
 import eu.darken.apl.watch.core.server.WatchListSync
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
-import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.singletonHex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.time.Duration
@@ -80,8 +81,8 @@ class WatchMonitor @Inject constructor(
     private suspend fun backfillRegistrations() {
         val cache = aircraftRepo.cache.first()
         val registrations = watchRepo.watches.first()
-            .filterIsInstance<AircraftWatch>()
-            .associate { it.id to cache[it.hex.uppercase()]?.registration }
+            .mapNotNull { watch -> watch.decodedFilter?.singletonHex?.let { watch.id to cache[it]?.registration } }
+            .toMap()
         watchDb.backfillRegistrations(registrations)
     }
 

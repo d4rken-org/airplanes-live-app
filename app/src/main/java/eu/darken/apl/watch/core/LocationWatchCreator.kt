@@ -12,7 +12,6 @@ import eu.darken.apl.common.error.LocalizedError
 import eu.darken.apl.common.location.LocationManager2
 import eu.darken.apl.server.access.AccessRepo
 import eu.darken.apl.server.access.AccessState
-import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
 import eu.darken.apl.watch.core.types.LocationWatch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -77,7 +76,7 @@ class LocationWatchCreator @Inject constructor(
         )
     }
 
-    private fun AccessState?.allowsLocation(): Boolean = this == null || allowsWatchType(LegacyWatchTypes.LOCATION)
+    private fun AccessState?.allowsLocation(): Boolean = this == null || allowsFilterField(WatchFilterField.AREA)
 
     private fun AccessState?.maxRadiusKm(): Int = this?.maxLocationWatchRadiusKm ?: LocationWatch.DEFAULT_MAX_RADIUS_KM
 

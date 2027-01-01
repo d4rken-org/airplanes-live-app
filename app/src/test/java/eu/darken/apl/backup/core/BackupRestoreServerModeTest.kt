@@ -12,12 +12,13 @@ import eu.darken.apl.server.api.RequestRate
 import eu.darken.apl.server.api.TierPolicy
 import eu.darken.apl.server.api.Usage
 import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.decodedFilter
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
 import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.LocationWatch
 import eu.darken.apl.watch.core.types.SquawkWatch
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -393,14 +394,23 @@ class BackupRestoreServerModeTest {
     }
 
     @Test
-    fun `an export fails while a watch exists that no backup version can hold`() = runBlocking<Unit> {
+    fun `a filter watch is exported in version 3 and comes back`() = runBlocking<Unit> {
         accessState.value = access(offersWatchList = false, maxActive = 10)
-        db.createAircraft("3C65A3", "")
-        db.importing { insert(filterWatchRow()) }
+        val aircraft = db.createAircraft("3C65A3", "")
+        val filter = db.importing { insert(filterWatchRow(note = "Military emergencies")) }
 
-        shouldThrow<IllegalStateException> { export() }
+        val archive = export()
 
-        db.snapshot().size shouldBe 2
+        exportedJson(archive).getValue("version").jsonPrimitive.int shouldBe 3
+        db.deleteWatch(aircraft.id)
+        db.deleteWatch(filter.id)
+
+        restoreArchive(archive).watchesImported shouldBe 2
+        db.snapshot().filterIsInstance<FilterWatch>().single().apply {
+            decodedFilter shouldBe filter.decodedFilter
+            note shouldBe "Military emergencies"
+        }
+        db.snapshot().filterIsInstance<AircraftWatch>().single().hex shouldBe "3C65A3"
     }
 
     private fun banded(minAltitudeFt: Int?, maxAltitudeFt: Int?, latitude: Double = 52.52) = WatchItemBackup(

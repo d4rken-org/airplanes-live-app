@@ -42,7 +42,7 @@ class WatchHourAircraftRepo @Inject constructor(
         val hour: Instant,
     )
 
-    /** Only answers the server marked final on every page, a provisional hour can still grow. */
+    /** Only uncapped answers the server marked final on every page, a provisional or capped hour can still list more. */
     private val cache = ConcurrentHashMap<CacheKey, HourAircraftState.Complete>()
 
     private class InstallationChangedException(expected: String, actual: String) :
@@ -63,10 +63,12 @@ class WatchHourAircraftRepo @Inject constructor(
         val aircraft = mutableListOf<HourAircraft>()
         var provisional = false
         var coverage = HourCoverage.FULL
+        var capped = false
         var after: String? = null
+        var listed: Int? = null
         while (true) {
             val page = try {
-                fetchPage(identity, hour, after)
+                fetchPage(identity, hour, after, listed)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -77,18 +79,30 @@ class WatchHourAircraftRepo @Inject constructor(
             aircraft += page.aircraft.map { it.toHourAircraft() }
             if (!page.isFinal) provisional = true
             coverage = minOf(coverage, HourCoverage.of(page.coverage))
+            if (page.capped) {
+                capped = true
+                break
+            }
             after = page.next ?: break
+            listed = page.listed
             emit(HourAircraftState.Loading(aircraft.toList(), provisional, coverage))
         }
 
-        val complete = HourAircraftState.Complete(aircraft.toList(), provisional, coverage)
-        log(TAG) { "load(${identity.localId}, $hour): ${aircraft.size} aircraft, provisional=$provisional, $coverage" }
-        if (!provisional) cache[key] = complete
+        val complete = HourAircraftState.Complete(aircraft.toList(), provisional, coverage, capped)
+        log(TAG) {
+            "load(${identity.localId}, $hour): ${aircraft.size} aircraft, provisional=$provisional, $coverage, capped=$capped"
+        }
+        if (!provisional && !capped) cache[key] = complete
         emit(complete)
     }
 
     /** Throttling, an unavailable server and network errors are retried for the same page. */
-    private suspend fun fetchPage(identity: WatchServerIdentity, hour: Instant, after: String?): WatchHourAircraftResponse {
+    private suspend fun fetchPage(
+        identity: WatchServerIdentity,
+        hour: Instant,
+        after: String?,
+        listed: Int?,
+    ): WatchHourAircraftResponse {
         var tries = 0
         while (true) {
             tries++
@@ -104,6 +118,7 @@ class WatchHourAircraftRepo @Inject constructor(
                         revision = identity.revision,
                         hour = hour.toEpochMilli(),
                         after = after,
+                        listed = listed,
                     )
                 }
             } catch (e: ServerApiException) {
@@ -114,7 +129,7 @@ class WatchHourAircraftRepo @Inject constructor(
                 if (tries >= MAX_TRIES) throw e
                 NETWORK_RETRY_WAIT
             }
-            log(TAG) { "fetchPage(${identity.localId}, $hour, $after): try $tries failed, retrying in $wait" }
+            log(TAG) { "fetchPage(${identity.localId}, $hour, $after, $listed): try $tries failed, retrying in $wait" }
             delay(wait.toMillis())
         }
     }

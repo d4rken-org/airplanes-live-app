@@ -274,6 +274,68 @@ class WatchDetailsViewModelHourAircraftTest {
     }
 
     @Test
+    fun `a two-hour slot is capped when either hour is, and lists only what the hours listed`() = vmTest {
+        val second = HOUR.plus(HOUR_STEP)
+        listOf(true to false, false to true).forEach { (firstCapped, secondCapped) ->
+            every { hourRepo.load(IDENTITY, HOUR) } returns flowOf(
+                complete(aircraft("AAAAAA", HOUR.plusSeconds(600)), capped = firstCapped)
+            )
+            every { hourRepo.load(IDENTITY, second) } returns flowOf(
+                complete(
+                    aircraft("AAAAAA", second.plusSeconds(300)),
+                    aircraft("BBBBBB", second.plusSeconds(900)),
+                    capped = secondCapped,
+                )
+            )
+            val vm = createViewModel()
+
+            vm.selectHourSlot(slot(HOUR, second))
+
+            val result = vm.finished().aircraft.shouldBeInstanceOf<HourAircraftState.Complete>()
+            result.aircraft.map { it.hex } shouldBe listOf("AAAAAA", "BBBBBB")
+            result.capped shouldBe true
+        }
+    }
+
+    @Test
+    fun `a capped first hour keeps the two-hour slot capped while the second loads`() = vmTest {
+        val second = HOUR.plus(HOUR_STEP)
+        every { hourRepo.load(IDENTITY, HOUR) } returns flowOf(
+            complete(aircraft("AAAAAA", HOUR.plusSeconds(600)), capped = true)
+        )
+        every { hourRepo.load(IDENTITY, second) } returns flow {
+            emit(
+                HourAircraftState.Loading(
+                    listOf(aircraft("BBBBBB", second.plusSeconds(300))),
+                    provisional = false,
+                    coverage = HourCoverage.FULL,
+                )
+            )
+            awaitCancellation()
+        }
+        val vm = createViewModel()
+
+        vm.selectHourSlot(slot(HOUR, second))
+
+        val loading = vm.state
+            .first { (it.hourSelection?.aircraft as? HourAircraftState.Loading)?.aircraft?.size == 2 }
+            .hourSelection!!.aircraft.shouldBeInstanceOf<HourAircraftState.Loading>()
+        loading.capped shouldBe true
+    }
+
+    @Test
+    fun `a two-hour slot of uncapped hours is not capped`() = vmTest {
+        val second = HOUR.plus(HOUR_STEP)
+        every { hourRepo.load(IDENTITY, HOUR) } returns flowOf(complete(aircraft("AAAAAA", HOUR.plusSeconds(600))))
+        every { hourRepo.load(IDENTITY, second) } returns flowOf(complete(aircraft("BBBBBB", second.plusSeconds(900))))
+        val vm = createViewModel()
+
+        vm.selectHourSlot(slot(HOUR, second))
+
+        vm.finished().aircraft.shouldBeInstanceOf<HourAircraftState.Complete>().capped shouldBe false
+    }
+
+    @Test
     fun `a two-hour slot ends with the failure of either hour`() = vmTest {
         val second = HOUR.plus(HOUR_STEP)
         every { hourRepo.load(IDENTITY, HOUR) } returns flowOf(complete(aircraft("AAAAAA", HOUR.plusSeconds(600))))
@@ -380,7 +442,8 @@ class WatchDetailsViewModelHourAircraftTest {
         vararg aircraft: HourAircraft,
         provisional: Boolean = false,
         coverage: HourCoverage = HourCoverage.FULL,
-    ) = HourAircraftState.Complete(aircraft.toList(), provisional, coverage)
+        capped: Boolean = false,
+    ) = HourAircraftState.Complete(aircraft.toList(), provisional, coverage, capped)
 
     private fun status() = LocationWatch.Status(
         watch = locationWatch(

@@ -7,7 +7,9 @@ import eu.darken.apl.common.debug.logging.logTag
 import eu.darken.apl.common.uix.ViewModel4
 import eu.darken.apl.main.core.aircraft.SquawkCode
 import eu.darken.apl.server.access.AccessRepo
+import eu.darken.apl.watch.core.WatchFilterField
 import eu.darken.apl.watch.core.WatchRepo
+import eu.darken.apl.watch.core.allowsFilterField
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
@@ -22,16 +24,12 @@ class CreateSquawkWatchViewModel @Inject constructor(
 ) {
 
     val isAllowed = accessRepo.state
-        .map { it == null || it.allowsWatchType(WATCH_TYPE) }
+        .map { it == null || it.allowsFilterField(WatchFilterField.SQUAWK) }
         .asStateFlow(defaultValue = true)
 
     fun create(code: SquawkCode, note: String) = launch {
         log(tag) { "create($code, $note)" }
         watchRepo.createSquawk(code, note.trim())
         navUp()
-    }
-
-    companion object {
-        private const val WATCH_TYPE = "squawk"
     }
 }

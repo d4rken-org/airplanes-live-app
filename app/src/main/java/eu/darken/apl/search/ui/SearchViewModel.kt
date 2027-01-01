@@ -49,7 +49,8 @@ import eu.darken.apl.server.ServerClock
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchLimitReachedException
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.decodedFilter
+import eu.darken.apl.watch.core.singletonHex
 import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.DestinationWatchDetails
 import kotlinx.coroutines.CancellationException
@@ -255,7 +256,7 @@ class SearchViewModel @Inject constructor(
             ?.map { ac ->
                 SearchItem.AircraftResult(
                     aircraft = ac,
-                    watch = alerts.filterIsInstance<AircraftWatch>().firstOrNull { it.matches(ac) },
+                    watch = alerts.firstOrNull { it.decodedFilter?.singletonHex == ac.hex.uppercase() },
                     distanceInMeter = ac.currentLocation?.let { distanceOrigin?.distanceTo(it) },
                     cacheOnly = ac.hex in cacheOnlyHexes,
                 )

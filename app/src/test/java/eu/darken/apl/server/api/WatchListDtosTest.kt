@@ -171,4 +171,19 @@ class WatchListDtosTest : BaseTest() {
         json.decodeFromString<WatchRollup>(rollup.replace("\"final\": true", "\"final\": true, \"countCapped\": true"))
             .countCapped shouldBe true
     }
+
+    @Test
+    fun `an hour page without listed and capped is not capped, one with them reads both`() {
+        val page = """{"serverTime": 1, "watchId": "w-1", "localId": "local-1", "revision": 1, "hour": 0,
+            "evaluationBasis": "estimated_path", "coverage": "full", "final": true, "aircraft": []}"""
+        json.decodeFromString<WatchHourAircraftResponse>(page).apply {
+            listed.shouldBeNull()
+            capped shouldBe false
+        }
+        json.decodeFromString<WatchHourAircraftResponse>(page.replace("\"final\": true", "\"final\": true, \"listed\": 7, \"capped\": true"))
+            .apply {
+                listed shouldBe 7
+                capped shouldBe true
+            }
+    }
 }
