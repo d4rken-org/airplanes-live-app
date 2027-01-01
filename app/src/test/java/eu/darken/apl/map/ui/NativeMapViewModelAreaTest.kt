@@ -13,6 +13,8 @@ import eu.darken.apl.map.core.overlay.OverlayRepo
 import eu.darken.apl.map.core.overlay.OverlayState
 import eu.darken.apl.server.ServerClock
 import eu.darken.apl.server.access.AccessRepo
+import eu.darken.apl.server.access.AccessState
+import eu.darken.apl.server.access.replayPolicy
 import eu.darken.apl.server.compat.AppCompatibility
 import eu.darken.apl.server.compat.CompatState
 import eu.darken.apl.server.session.SessionManager
@@ -26,6 +28,7 @@ import eu.darken.apl.watch.core.WatchLimit
 import eu.darken.apl.watch.core.WatchLimitReachedException
 import eu.darken.apl.watch.core.WatchRepo
 import eu.darken.apl.watch.core.types.LocationWatch
+import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.AltitudeBand
 import eu.darken.apl.watch.ui.AltitudeBandInput
 import eu.darken.apl.watch.ui.AltitudeBandUnit
@@ -55,6 +58,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import testhelper.BaseTest
 import testhelper.coroutine.TestDispatcherProvider
+import testhelper.watch.aircraftWatch
+import testhelper.watch.filterWatch
+import testhelper.watch.filterWatchRow
 import testhelper.watch.locationWatch
 
 class NativeMapViewModelAreaTest : BaseTest() {
@@ -72,6 +78,7 @@ class NativeMapViewModelAreaTest : BaseTest() {
     private val aircraftRepo = mockk<AircraftRepo>(relaxed = true) {
         every { cache } returns MutableStateFlow(emptyMap())
     }
+    private val access = MutableStateFlow<AccessState?>(null)
 
     private fun <T> setting(value: T) = mockk<DataStoreValue<T>> {
         every { flow } returns MutableStateFlow(value)
@@ -115,7 +122,7 @@ class NativeMapViewModelAreaTest : BaseTest() {
         locationManager2 = mockk(relaxed = true),
         provider = provider,
         accessRepo = mockk<AccessRepo>(relaxed = true) {
-            every { state } returns MutableStateFlow(null)
+            every { state } returns access
         },
         serverClock = ServerClock(object : MonotonicClock {
             override fun elapsed(): Long = 0L
@@ -640,5 +647,266 @@ class NativeMapViewModelAreaTest : BaseTest() {
             label shouldBe "Köln, DE"
             resolving shouldBe false
         }
+    }
+
+    /** `{"squawk":["7700"],"area":{...}}`, only the filter shape holds it. */
+    private fun squawkAreaWatch(name: String? = "Coast", revision: Long = 3) = filterWatch(
+        id = "c1",
+        filter = """{"squawk":["7700"],"area":{"latitude":50.0,"longitude":8.0,"radiusKm":25.0}}""",
+        name = name,
+        definitionRevision = revision,
+    )
+
+    @Test
+    fun `a compound filter's area is drawn with the watch's name`() = runTest {
+        val unnamed = filterWatch(
+            id = "c2",
+            filter = """{"aircraftType":["A388"],"area":{"latitude":48.35,"longitude":11.79,"radiusKm":2.0}}""",
+        )
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch(), unnamed, filterWatch(id = "f1")))
+        val viewModel = createViewModel()
+
+        viewModel.watchZones.first { it.isNotEmpty() } shouldBe listOf(
+            WatchZone("c1", AreaCircle(50.0, 8.0, 25_000f), "Coast"),
+            WatchZone("c2", AreaCircle(48.35, 11.79, 2_000f), ""),
+        )
+    }
+
+    @Test
+    fun `a compound filter's area opens the editor and a move saves against its revision`() = runTest {
+        access.value = replayPolicy(AccessState.OPERATION_WATCH_FILTERS)
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch()))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.areaDraft.value.shouldNotBeNull().apply {
+            editing shouldBe "c1"
+            latitude shouldBe 50.0
+            longitude shouldBe 8.0
+            label shouldBe "Coast"
+            shownRadius(stops) shouldBe 25_000f
+        }
+        viewModel.onMapLongPressed(51.0, 7.0)
+
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify { watchRepo.updateLocation("c1", 51.0, 7.0, 25_000f, null, null, "Coast", expectedRevision = 3) }
+        viewModel.areaDraft.value.shouldBeNull()
+    }
+
+    @Test
+    fun `without watch filters a moved compound area saves nothing, keeps the editor open and says so`() = runTest {
+        access.value = replayPolicy()
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch()))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.onMapLongPressed(51.0, 7.0)
+
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify(exactly = 0) { watchRepo.updateLocation(any(), any(), any(), any(), any(), any(), any(), any()) }
+        viewModel.areaDraft.value.shouldNotBeNull().apply {
+            saving shouldBe false
+            latitude shouldBe 51.0
+            longitude shouldBe 7.0
+        }
+        viewModel.events.first() shouldBe NativeMapEvents.AreaEditNotAvailable
+    }
+
+    @Test
+    fun `without watch filters a moved compound area saves nothing and keeps the editor open`() = runTest {
+        access.value = replayPolicy()
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch()))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.onMapLongPressed(51.0, 7.0)
+
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify(exactly = 0) { watchRepo.updateLocation(any(), any(), any(), any(), any(), any(), any(), any()) }
+        viewModel.areaDraft.value.shouldNotBeNull().saving shouldBe false
+    }
+
+    @Test
+    fun `without watch filters a new band on a compound area saves nothing`() = runTest {
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch()))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.onAreaBandChanged(feet().withMinText("1000"))
+
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify(exactly = 0) { watchRepo.updateLocation(any(), any(), any(), any(), any(), any(), any(), any()) }
+        viewModel.areaDraft.value.shouldNotBeNull().saving shouldBe false
+        viewModel.events.first() shouldBe NativeMapEvents.AreaEditNotAvailable
+    }
+
+    @Test
+    fun `without watch filters a new label alone on a compound area is saved`() = runTest {
+        access.value = replayPolicy()
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch()))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.onAreaLabelChanged("Coast 2")
+
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify { watchRepo.updateLocation("c1", 50.0, 8.0, 25_000f, null, null, "Coast 2", expectedRevision = 3) }
+        viewModel.areaDraft.value.shouldBeNull()
+    }
+
+    @Test
+    fun `watch filters withdrawn while a compound area is edited keep a moved area unsaved and the editor open`() =
+        runTest {
+            access.value = replayPolicy(AccessState.OPERATION_WATCH_FILTERS)
+            every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch()))
+            val viewModel = createViewModel()
+            viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+            viewModel.onMapLongPressed(51.0, 7.0)
+
+            access.value = replayPolicy()
+            viewModel.createAreaWatch(25_000f)
+
+            coVerify(exactly = 0) { watchRepo.updateLocation(any(), any(), any(), any(), any(), any(), any(), any()) }
+            viewModel.areaDraft.value.shouldNotBeNull().apply {
+                saving shouldBe false
+                latitude shouldBe 51.0
+                longitude shouldBe 7.0
+            }
+            viewModel.events.first() shouldBe NativeMapEvents.AreaEditNotAvailable
+        }
+
+    @Test
+    fun `watch filters withdrawn while a compound area is edited still save a new label alone`() = runTest {
+        access.value = replayPolicy(AccessState.OPERATION_WATCH_FILTERS)
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch()))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+
+        access.value = replayPolicy()
+        viewModel.onAreaLabelChanged("Coast 2")
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify(exactly = 1) {
+            watchRepo.updateLocation("c1", 50.0, 8.0, 25_000f, null, null, "Coast 2", expectedRevision = 3)
+        }
+        viewModel.areaDraft.value.shouldBeNull()
+    }
+
+    @Test
+    fun `an edited compound area changed elsewhere closes its editor`() = runTest {
+        access.value = replayPolicy(AccessState.OPERATION_WATCH_FILTERS)
+        val watches = MutableStateFlow(listOf(squawkAreaWatch()))
+        every { watchRepo.watches } returns watches
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.areaDraft.value.shouldNotBeNull()
+
+        watches.value = listOf(
+            filterWatch(
+                id = "c1",
+                filter = """{"squawk":["7700"],"area":{"latitude":50.5,"longitude":8.0,"radiusKm":25.0}}""",
+                name = "Coast",
+                definitionRevision = 4,
+            )
+        )
+
+        viewModel.areaDraft.value.shouldBeNull()
+        coVerify(exactly = 0) { watchRepo.updateLocation(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an edited compound area deleted elsewhere closes its editor`() = runTest {
+        access.value = replayPolicy(AccessState.OPERATION_WATCH_FILTERS)
+        val watches = MutableStateFlow(listOf(squawkAreaWatch()))
+        every { watchRepo.watches } returns watches
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.areaDraft.value.shouldNotBeNull()
+
+        watches.value = emptyList()
+
+        viewModel.areaDraft.value.shouldBeNull()
+        coVerify(exactly = 0) { watchRepo.updateLocation(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an unnamed compound area saves with a blank label and stays unnamed`() = runTest {
+        access.value = replayPolicy(AccessState.OPERATION_WATCH_FILTERS)
+        every { watchRepo.watches } returns MutableStateFlow(listOf(squawkAreaWatch(name = null)))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "c1")
+        viewModel.onMapLongPressed(51.0, 7.0)
+
+        viewModel.areaDraft.value.shouldNotBeNull().apply {
+            label shouldBe ""
+            labelAccepted shouldBe true
+        }
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify { watchRepo.updateLocation("c1", 51.0, 7.0, 25_000f, null, null, null, expectedRevision = 3) }
+    }
+
+    @Test
+    fun `an unnamed area watch moved with a blank label saves and stays unnamed`() = runTest {
+        // An area alone adapts to a location watch, here one without a name
+        val unnamed = Watch.from(
+            filterWatchRow(
+                id = "a1",
+                filter = """{"area":{"latitude":50.0,"longitude":8.0,"radiusKm":25.0}}""",
+                name = null,
+                definitionRevision = 3,
+            )
+        ).shouldBeInstanceOf<LocationWatch>()
+        every { watchRepo.watches } returns MutableStateFlow(listOf(unnamed))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.0, 8.0, zone = "a1")
+        viewModel.onMapLongPressed(51.0, 7.0)
+
+        viewModel.areaDraft.value.shouldNotBeNull().apply {
+            label shouldBe ""
+            labelAccepted shouldBe true
+        }
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify { watchRepo.updateLocation("a1", 51.0, 7.0, 25_000f, null, null, null, expectedRevision = 3) }
+    }
+
+    @Test
+    fun `a location watch still needs a label`() = runTest {
+        every { watchRepo.watches } returns MutableStateFlow(listOf(zoneWatch(radius = 25_000f)))
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.77, 6.08, zone = "l1")
+        viewModel.onAreaLabelChanged(" ")
+
+        viewModel.areaDraft.value.shouldNotBeNull().labelAccepted shouldBe false
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify(exactly = 0) { watchRepo.updateLocation(any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a new area still needs a label`() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onMapLongPressed(50.77, 6.08)
+        viewModel.onAreaLabelChanged(" ")
+
+        viewModel.areaDraft.value.shouldNotBeNull().labelAccepted shouldBe false
+        viewModel.createAreaWatch(25_000f)
+
+        coVerify(exactly = 0) { creator.create(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `only a watch of the hex alone marks the aircraft as watched`() = runTest {
+        every { watchRepo.watches } returns MutableStateFlow(
+            listOf(
+                filterWatch(id = "hex-squawk", filter = """{"hex":["AAAAAA"],"squawk":["7700"]}"""),
+                filterWatch(id = "two-hexes", filter = """{"hex":["AAAAAA","CCCCCC"]}"""),
+                aircraftWatch(id = "single", hex = "bbbbbb"),
+            )
+        )
+        val viewModel = createViewModel()
+
+        viewModel.watchedHexes.first { it.isNotEmpty() } shouldBe setOf("BBBBBB")
     }
 }

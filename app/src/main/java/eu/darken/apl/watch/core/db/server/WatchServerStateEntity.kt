@@ -71,5 +71,8 @@ data class WatchServerStateEntity(
 
         /** The server is still filling the history of the held revision. */
         const val BACKFILL_PENDING = "pending"
+
+        /** A [breadthState] the server reports, see `WatchListBreadth`. */
+        const val BREADTH_TOO_BROAD = "too_broad"
     }
 }

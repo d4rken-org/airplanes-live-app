@@ -14,6 +14,8 @@ import eu.darken.apl.server.api.WatchRollupsResponse
 import eu.darken.apl.server.api.WatchUpsertRequest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.Dispatcher
@@ -41,10 +43,21 @@ internal class FakeWatchListServer(private val json: Json, private val now: Inst
     /** The first this many watches that take a slot are active, in creation order; the others are paused. */
     var maxActive = 10
     var maxStored = 50
-    private val allowedTypes = setOf("hex", "callsign", "squawk", "location")
 
-    /** Wider areas take no slot, like the access's maximum location radius. */
+    /** The legacy watch types the tier allows, a watch of another type is paused `tier`. */
+    var allowedTypes = setOf("hex", "callsign", "squawk", "location")
+
+    /**
+     * The filter keys the tier allows, e.g. `hex` and `callsign` for Free: a filter watch with any other
+     * key is paused `tier`. Null allows every key.
+     */
+    var allowedFilterFields: Set<String>? = null
+
+    /** Wider areas take no slot, like the access's maximum location radius; for a filter's `area` too. */
     var maxRadiusKm = 250.0
+
+    /** Whether a filter watch whose breadth is `too_broad` is paused `too_broad`, taking no slot. */
+    var pausesTooBroad = false
 
     /** The backfill a create or a definition change answers with. */
     var newBackfill = "done"
@@ -259,18 +272,31 @@ internal class FakeWatchListServer(private val json: Json, private val now: Inst
         }
     }
 
-    private fun WatchListWatch.takesSlot(): Boolean = type == "filter" ||
-            type in allowedTypes && (type != "location" || (radiusKm ?: 0.0) <= maxRadiusKm)
+    private fun WatchListWatch.withinTier(): Boolean {
+        if (type != "filter") return type in allowedTypes && (type != "location" || (radiusKm ?: 0.0) <= maxRadiusKm)
+        val keys = filter?.keys.orEmpty()
+        val areaRadiusKm = ((filter?.get("area") as? JsonObject)?.get("radiusKm") as? JsonPrimitive)?.doubleOrNull
+        return allowedFilterFields.let { allowed -> allowed == null || keys.all { it in allowed } } &&
+                (areaRadiusKm ?: 0.0) <= maxRadiusKm
+    }
 
-    /** Derives the active and limit-paused statuses, a watch paused for another reason is left alone. */
+    private fun WatchListWatch.isTooBroad(): Boolean =
+        pausesTooBroad && type == "filter" && breadth?.state == TOO_BROAD
+
+    /**
+     * Derives the active and the tier, breadth and limit paused statuses, in that precedence; a watch
+     * paused for another reason is left alone.
+     */
     private fun restatus(): Boolean {
+        val derived = if (pausesTooBroad) DERIVED_PAUSES + TOO_BROAD else DERIVED_PAUSES
         var active = 0
         var changed = false
         watches.indices.forEach { index ->
             val watch = watches[index]
-            if (watch.status != "active" && watch.pauseReason !in DERIVED_PAUSES) return@forEach
+            if (watch.status != "active" && watch.pauseReason !in derived) return@forEach
             val pauseReason = when {
-                !watch.takesSlot() -> "tier"
+                !watch.withinTier() -> "tier"
+                watch.isTooBroad() -> TOO_BROAD
                 active < maxActive -> {
                     active++
                     null
@@ -472,7 +498,8 @@ internal class FakeWatchListServer(private val json: Json, private val now: Inst
 
         const val NO_SETTINGS = """{"aircraftEvents":[]}"""
 
-        /** The pause reasons the fake derives from the slots itself. */
+        /** The pause reasons the fake derives from the slots itself, see [pausesTooBroad] for the breadth. */
         private val DERIVED_PAUSES = setOf("over_limit", "tier")
+        private const val TOO_BROAD = "too_broad"
     }
 }

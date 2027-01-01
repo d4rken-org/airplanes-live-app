@@ -20,9 +20,11 @@ import eu.darken.apl.map.core.MapOptions
 import eu.darken.apl.map.ui.DestinationMap
 import eu.darken.apl.search.ui.DestinationSearch
 import eu.darken.apl.search.ui.actions.DestinationSearchAction
+import eu.darken.apl.watch.core.WatchFilterField
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchLimit
 import eu.darken.apl.watch.core.WatchRepo
+import eu.darken.apl.watch.core.allowsFilterField
 import eu.darken.apl.watch.core.alerts.WatchMonitor
 import eu.darken.apl.watch.core.history.LastSighting
 import eu.darken.apl.watch.core.history.WatchActivityTimeline
@@ -188,7 +190,7 @@ class WatchListViewModel @Inject constructor(
             isRefreshing = isRefreshing,
             currentSortMode = sortMode,
             gatedWatchTypes = WatchType.entries
-                .filter { type -> access?.allowsWatchType(type.serverType) == false }
+                .filter { type -> access?.allowsFilterField(type.field) == false }
                 .toSet(),
             watchLimit = watchLimit,
             overLimitBanner = OverLimitBanner.of(mode.isActive, mode.access, alerts),
@@ -319,12 +321,11 @@ class WatchListViewModel @Inject constructor(
         }
     }
 
-    /** [serverType] is the type name the server's tier policy lists in `watchTypes`. */
-    enum class WatchType(val serverType: String) {
-        FLIGHT("callsign"),
-        AIRCRAFT("hex"),
-        SQUAWK("squawk"),
-        LOCATION("location"),
+    enum class WatchType(val field: WatchFilterField) {
+        FLIGHT(WatchFilterField.CALLSIGN),
+        AIRCRAFT(WatchFilterField.HEX),
+        SQUAWK(WatchFilterField.SQUAWK),
+        LOCATION(WatchFilterField.AREA),
         ;
     }
 

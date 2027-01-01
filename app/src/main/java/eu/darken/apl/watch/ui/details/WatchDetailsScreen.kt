@@ -242,6 +242,7 @@ fun WatchDetailsSheetHost(
                 onRetryHour = vm::retryHourAircraft,
                 onHourAircraftClick = vm::showHourAircraft,
                 onReplayAllHour = vm::replayAll,
+                onReplayPickedHours = vm::replayPickedHours,
                 onCopy = copyToClipboard,
             )
             SheetActionsAnchor(sheetState = sheetState, label = watchTitle(currentState), onDismiss = { vm.navUp() })
@@ -327,6 +328,7 @@ internal fun WatchDetailsContent(
     onRetryHour: () -> Unit = {},
     onHourAircraftClick: (HourAircraft) -> Unit = {},
     onReplayAllHour: () -> Unit = {},
+    onReplayPickedHours: () -> Unit = {},
     onCopy: (String) -> Unit = {},
 ) {
     val now = state.now
@@ -422,6 +424,7 @@ internal fun WatchDetailsContent(
                 onRetry = onRetryHour,
                 onAircraftClick = onHourAircraftClick,
                 onReplayAll = onReplayAllHour,
+                onReplayHours = onReplayPickedHours,
             ),
             modifier = SectionPadding.padding(top = 16.dp),
         )
@@ -954,6 +957,7 @@ private class HourCallbacks(
     val onRetry: () -> Unit,
     val onAircraftClick: (HourAircraft) -> Unit,
     val onReplayAll: () -> Unit,
+    val onReplayHours: () -> Unit,
 )
 
 private fun isSeen(slot: WatchActivityGrid.Slot): Boolean = slot.state == WatchActivityGrid.State.ACTIVE
@@ -962,7 +966,8 @@ private fun isSeen(slot: WatchActivityGrid.Slot): Boolean = slot.state == WatchA
 private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallbacks, modifier: Modifier = Modifier) {
     val counting = state.status.watch.capabilities(null).counts
     val selection = state.hourSelection
-    val replay = state.hourReplay
+    // Where hours are listed, a tap picks one and its card opens the replay
+    val replay = state.hourReplay && selection?.listsAircraft != true
     val activity = state.activityState
     val fill = state.historyFill
     Column(modifier = modifier) {
@@ -1039,6 +1044,7 @@ private fun HistorySection(state: WatchDetailsViewModel.State, hours: HourCallba
                 onRetry = hours.onRetry,
                 onAircraftClick = hours.onAircraftClick,
                 onReplayAll = hours.onReplayAll,
+                onReplayHours = hours.onReplayHours,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 8.dp),

@@ -55,7 +55,7 @@ internal fun MapAreaEditor(
     modifier: Modifier = Modifier,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
-    val canCreate = !draft.saving && draft.label.isNotBlank() && draft.band != null &&
+    val canCreate = !draft.saving && draft.labelAccepted && draft.band != null &&
             radiusInMeters != null && draft.allowsSaving(radiusInMeters, maxRadiusKm)
     val bandInput = draft.bandInput ?: AltitudeBandInput.of(draft.originalBand, altitudeBandUnit())
     Surface(

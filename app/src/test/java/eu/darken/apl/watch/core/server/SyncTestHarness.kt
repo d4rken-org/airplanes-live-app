@@ -1,5 +1,6 @@
 package eu.darken.apl.watch.core.server
 
+import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import eu.darken.apl.common.MonotonicClock
 import eu.darken.apl.common.http.HttpModule
@@ -22,7 +23,11 @@ import eu.darken.apl.server.api.WatchUpsertRequest
 import eu.darken.apl.server.session.SessionManager
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.db.WatchDatabase
+import eu.darken.apl.watch.core.db.WatchRoomDb
 import eu.darken.apl.watch.core.filter.WatchAlertSettings
+import eu.darken.apl.watch.core.filter.WatchFilterCodec
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.EVENTS_PATH
+import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.ROLLUPS_PATH
 import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.SELECTION_PATH
 import eu.darken.apl.watch.core.server.FakeWatchListServer.Companion.WATCHES_PATH
 import eu.darken.apl.watch.core.types.Watch
@@ -117,10 +122,12 @@ internal abstract class SyncTestHarness {
         filters: Boolean = false,
         aircraftEvents: Boolean = false,
         fetchedAt: Instant = NOW,
+        tier: AccessState.Tier = AccessState.Tier.FEEDER,
+        watchTypes: List<String> = PRO_WATCH_TYPES,
     ) = AccessState(
         installationId = INSTALLATION_A,
         fetchedAt = fetchedAt,
-        tier = AccessState.Tier.FEEDER,
+        tier = tier,
         restricted = false,
         allowanceScope = "principal",
         limits = TierPolicy(
@@ -131,7 +138,7 @@ internal abstract class SyncTestHarness {
             watchesPerDay = 1000,
             maxRadiusNm = 25,
             maxLocationWatchRadiusKm = 250,
-            watchTypes = listOf("hex", "callsign", "squawk", "location"),
+            watchTypes = watchTypes,
             maxActiveWatches = 10,
             maxStoredWatches = 50,
         ),
@@ -152,6 +159,21 @@ internal abstract class SyncTestHarness {
     protected fun upserts(from: Int = 0): List<Pair<String, WatchUpsertRequest>> = fake.calls.drop(from)
         .filter { it.method == "PUT" && it.path.startsWith(WATCHES_PATH) }
         .map { it.path.removePrefix(WATCHES_PATH) to json.decodeFromString<WatchUpsertRequest>(it.body) }
+
+    /** Path and raw body of every upsert, as the server reads them. */
+    protected fun rawUpserts(from: Int = 0): List<Pair<String, String>> = fake.calls.drop(from)
+        .filter { it.method == "PUT" && it.path.startsWith(WATCHES_PATH) }
+        .map { it.path.removePrefix(WATCHES_PATH) to it.body }
+
+    /** Every request except the event and rollup polls. */
+    protected fun requests(from: Int = 0): List<Pair<String, String>> = fake.calls.drop(from)
+        .filterNot { it.path.startsWith(EVENTS_PATH) || it.path.startsWith(ROLLUPS_PATH) }
+        .map { it.method to it.path }
+
+    /** Every PUT and DELETE, selections included. */
+    protected fun mutations(from: Int = 0): List<Pair<String, String>> = fake.calls.drop(from)
+        .filter { it.method != "GET" }
+        .map { it.method to it.path }
 
     protected fun selections(from: Int = 0): List<SelectionRequest> = fake.calls.drop(from)
         .filter { it.method == "PUT" && it.path == SELECTION_PATH }
@@ -174,6 +196,17 @@ internal abstract class SyncTestHarness {
     protected suspend fun filterWatchOf(filter: String): Watch =
         created { db.importing { insert(filterWatchRow(filter = filter)) } }
 
+    /** Stands in for an editor of filter watches, which the app doesn't have yet. */
+    protected suspend fun editFilter(id: WatchId, filter: String) {
+        val other = Room.databaseBuilder(context, WatchRoomDb::class.java, "watch").build()
+        try {
+            other.watches().updateFilter(id, filter, WatchFilterCodec.FORMAT_VERSION)
+            other.watches().startNewDefinition(id)
+        } finally {
+            other.close()
+        }
+    }
+
     protected fun obj(text: String): JsonObject = Json.parseToJsonElement(text).jsonObject
 
     protected fun aircraftEventsOn(fetchedAt: Instant = NOW) {
@@ -184,6 +217,8 @@ internal abstract class SyncTestHarness {
     companion object {
         val NOW: Instant = Instant.parse("2026-10-18T12:00:00Z")
         const val INSTALLATION_A = "installation-a"
+
+        val PRO_WATCH_TYPES = listOf("hex", "callsign", "squawk", "location")
 
         const val MATCHED_SETTINGS = """{"aircraftEvents":["matched"]}"""
         val MATCHED = WatchAlertSettings(setOf(WatchAlertSettings.AircraftEvent.MATCHED))

@@ -120,6 +120,7 @@ internal fun HourAircraftSection(
     onAircraftClick: (HourAircraft) -> Unit,
     modifier: Modifier = Modifier,
     onReplayAll: () -> Unit = {},
+    onReplayHours: () -> Unit = {},
 ) {
     val aircraftState = selection.aircraft
     if (aircraftState == null && !selection.replayAll) return
@@ -157,10 +158,16 @@ internal fun HourAircraftSection(
                         onNextHour = onNextHour,
                         modifier = Modifier.align(Alignment.CenterVertically),
                     )
-                    if (selection.replayAll) {
-                        HourMapButton(
+                    when {
+                        selection.replayAll -> HourMapButton(
                             onClick = onReplayAll,
                             enabled = selection.canReplayAll,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+
+                        selection.replayHours -> HourMapButton(
+                            onClick = onReplayHours,
+                            enabled = selection.canReplayHours,
                             modifier = Modifier.align(Alignment.CenterVertically),
                         )
                     }
@@ -196,7 +203,7 @@ internal fun HourAircraftSection(
             }
 
             is HourAircraftState.Complete -> {
-                if (aircraftState.aircraft.isEmpty()) {
+                if (aircraftState.aircraft.isEmpty() && !aircraftState.capped) {
                     HourMessage(
                         stringResource(
                             if (aircraftState.coverage == HourCoverage.FULL) R.string.watch_details_hour_empty
@@ -243,11 +250,17 @@ internal fun HourAircraftSection(
         if (aircraftState != null) {
             HourNote(stringResource(R.string.watch_details_hour_note), icon = true, modifier = Modifier.padding(top = 8.dp))
             when (aircraftState) {
-                is HourAircraftState.Loading -> HourQualityNotes(aircraftState.provisional, aircraftState.coverage)
+                is HourAircraftState.Loading -> HourQualityNotes(
+                    provisional = aircraftState.provisional,
+                    coverage = aircraftState.coverage,
+                    capped = aircraftState.capped,
+                )
+
                 is HourAircraftState.Complete -> HourQualityNotes(
                     provisional = aircraftState.provisional,
                     // An empty hour's message already says when its history is incomplete
                     coverage = if (aircraftState.aircraft.isEmpty()) HourCoverage.FULL else aircraftState.coverage,
+                    capped = aircraftState.capped,
                 )
 
                 else -> Unit
@@ -305,7 +318,7 @@ private fun CompactIconButton(
     }
 }
 
-/** Opens the hour's area replay, read out by its description since the label alone says only "Map". */
+/** Opens the hour on the map, read out by its description since the label alone says only "Map". */
 @Composable
 private fun HourMapButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
     val description = stringResource(R.string.watch_details_hour_map_action)
@@ -328,11 +341,12 @@ private fun HourMapButton(onClick: () -> Unit, enabled: Boolean, modifier: Modif
 }
 
 @Composable
-private fun HourQualityNotes(provisional: Boolean, coverage: HourCoverage) {
+private fun HourQualityNotes(provisional: Boolean, coverage: HourCoverage, capped: Boolean) {
     if (provisional) HourNote(stringResource(R.string.watch_details_hour_provisional), icon = false)
     if (coverage != HourCoverage.FULL) {
         HourNote(stringResource(R.string.watch_details_hour_coverage_incomplete), icon = false)
     }
+    if (capped) HourNote(stringResource(R.string.watch_details_hour_capped), icon = false)
 }
 
 @Composable

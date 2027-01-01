@@ -15,23 +15,28 @@ suspend fun WatchRepo.getStatus(id: WatchId): Watch.Status? = status.first().sin
 val Watch.decodedFilter: WatchFilter?
     get() = (filter as? WatchFilterCodec.StoredResult.Decoded)?.filter
 
+/** `{"hex":["3C6444"]}` watches that aircraft; `{"hex":["3C6444"],"squawk":["7700"]}` only at times, so null. */
+val WatchFilter.singletonHex: String?
+    get() = hex.singleOrNull()?.takeIf { this == WatchFilter(hex = hex) }
+
 /** The watch as the server's watch endpoints take it, null for a filter only the filter shape can express. */
 fun Watch.toDefinition(): WatchDefinition? = decodedFilter?.let { LegacyWatchFilter.definitionOf(it) }
 
 /** Whether the watch takes one of the tier's active slots; the server pauses the others for the tier instead. */
-fun AccessState.takesActiveSlot(definition: WatchDefinition): Boolean {
-    if (!allowsWatchType(definition.type)) return false
-    if (definition.type != "location") return true
-    val maxRadius = maxLocationWatchRadiusKm ?: return true
-    return (definition.radiusKm ?: 0.0) <= maxRadius
-}
+fun AccessState.takesActiveSlot(watch: Watch): Boolean = watch.decodedFilter?.let { allowsFilter(it) } ?: false
 
-/** A filter without a legacy definition takes a slot as long as it decodes. */
-fun AccessState.takesActiveSlot(watch: Watch): Boolean =
-    watch.toDefinition()?.let { takesActiveSlot(it) } ?: (watch.decodedFilter != null)
-
-/** Whether the watch uses up one of the server's active slots; a refused watch takes none. */
+/**
+ * Whether the watch uses up one of the server's active slots; a refused watch takes none, and neither does one
+ * the server found too broad in the revision it holds.
+ */
 fun AccessState.countsAgainstActiveCap(
     watch: Watch,
     server: WatchServerStateEntity?,
-): Boolean = takesActiveSlot(watch) && server?.uploadState !in WatchServerStateEntity.UPLOAD_REFUSED
+): Boolean {
+    if (!takesActiveSlot(watch)) return false
+    if (server == null) return true
+    if (server.uploadState in WatchServerStateEntity.UPLOAD_REFUSED) return false
+    val tooBroad = server.breadthState == WatchServerStateEntity.BREADTH_TOO_BROAD &&
+        server.ackedDefinitionRevision == watch.definitionRevision
+    return !tooBroad
+}

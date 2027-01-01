@@ -18,9 +18,11 @@ import eu.darken.apl.watch.core.db.types.LegacyWatchTypes
 import eu.darken.apl.watch.core.db.types.WatchEntity
 import eu.darken.apl.watch.core.decodedFilter
 import eu.darken.apl.watch.core.filter.WatchAlertSettings
+import eu.darken.apl.watch.core.filter.WatchFilter
 import eu.darken.apl.watch.core.filter.WatchFilterCodec
 import eu.darken.apl.watch.core.server.WatchListSyncScheduler
 import eu.darken.apl.watch.core.server.WatchServerMode
+import eu.darken.apl.watch.core.singletonHex
 import eu.darken.apl.watch.core.types.AircraftWatch
 import eu.darken.apl.watch.core.types.FilterWatch
 import eu.darken.apl.watch.core.types.FlightWatch
@@ -32,6 +34,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import java.io.EOFException
 import java.io.FileNotFoundException
 import java.time.Instant
@@ -121,7 +125,7 @@ class BackupRepo @Inject constructor(
 
         onProgress?.invoke(BackupStep.WATCHES)
         val watchBackup = if (options.includeWatches) {
-            WatchBackup(items = watchDatabase.snapshot().map { it.toBackupItem() })
+            WatchBackup(items = backupItemsOf(watchDatabase.snapshot()))
         } else null
 
         onProgress?.invoke(BackupStep.FEEDERS)
@@ -332,39 +336,67 @@ class BackupRepo @Inject constructor(
     }
 
     /** The row a restore inserts for [this], under a new id; throws for an item that is incomplete or invalid. */
-    private fun WatchItemBackup.toRow(legacyRegistrations: Map<String, String>): WatchEntity = when (type) {
-        LegacyWatchTypes.AIRCRAFT -> {
-            val hex = hexCode ?: throw IllegalArgumentException("Aircraft watch missing hexCode")
-            val registration = lastRegistration?.takeIf { it.isNotBlank() } ?: legacyRegistrations[hex.uppercase()]
-            row(LegacyWatchTypes.aircraft(hex), lastRegistration = registration)
+    private fun WatchItemBackup.toRow(legacyRegistrations: Map<String, String>): WatchEntity {
+        val settings = alertSettings?.takeUnless { it is JsonNull }?.let {
+            WatchAlertSettings.decode(it.toString()) ?: throw IllegalArgumentException("Watch has invalid alert settings")
         }
-
-        LegacyWatchTypes.FLIGHT -> {
-            val value = callsign ?: throw IllegalArgumentException("Flight watch missing callsign")
-            row(LegacyWatchTypes.flight(value))
-        }
-
-        LegacyWatchTypes.SQUAWK -> {
-            val code = squawkCode ?: throw IllegalArgumentException("Squawk watch missing squawkCode")
-            row(LegacyWatchTypes.squawk(code))
-        }
-
-        LegacyWatchTypes.LOCATION -> {
-            val label = locationLabel ?: throw IllegalArgumentException("Location watch missing label")
-            val lat = latitude ?: throw IllegalArgumentException("Location watch missing latitude")
-            val lon = longitude ?: throw IllegalArgumentException("Location watch missing longitude")
-            val radius = radiusInMeters ?: throw IllegalArgumentException("Location watch missing radius")
-            if (!LocationWatch.altitudeBandAllowed(minAltitudeFt, maxAltitudeFt)) {
-                throw IllegalArgumentException("Location watch altitude band $minAltitudeFt..$maxAltitudeFt ft is invalid")
+        val filterObject = filter?.takeUnless { it is JsonNull }
+        if (filterObject != null) {
+            val decoded = when (val result = WatchFilterCodec.decodeStrict(filterObject)) {
+                is WatchFilterCodec.StrictResult.Valid -> result.filter
+                is WatchFilterCodec.StrictResult.Invalid -> throw IllegalArgumentException("Filter watch invalid: ${result.error}")
             }
-            row(LegacyWatchTypes.location(lat, lon, radius, minAltitudeFt, maxAltitudeFt), name = label)
+            val singleHex = decoded.singletonHex
+            val registration = singleHex?.let { hex ->
+                lastRegistration?.takeIf { it.isNotBlank() } ?: legacyRegistrations[hex]
+            }
+            return WatchEntity.of(
+                filter = decoded,
+                createdAt = createdAt,
+                name = name,
+                note = userNote,
+                notificationEnabled = notificationEnabled,
+                lastRegistration = registration,
+                alertSettings = settings.storedEncoding(),
+                settingsGeneration = settings.restoredGeneration(),
+            )
         }
 
-        else -> throw IllegalArgumentException("Unknown watch type: $type")
+        return when (type) {
+            LegacyWatchTypes.AIRCRAFT -> {
+                val hex = hexCode ?: throw IllegalArgumentException("Aircraft watch missing hexCode")
+                val registration = lastRegistration?.takeIf { it.isNotBlank() } ?: legacyRegistrations[hex.uppercase()]
+                row(LegacyWatchTypes.aircraft(hex), settings, name = name, lastRegistration = registration)
+            }
+
+            LegacyWatchTypes.FLIGHT -> {
+                val value = callsign ?: throw IllegalArgumentException("Flight watch missing callsign")
+                row(LegacyWatchTypes.flight(value), settings, name = name)
+            }
+
+            LegacyWatchTypes.SQUAWK -> {
+                val code = squawkCode ?: throw IllegalArgumentException("Squawk watch missing squawkCode")
+                row(LegacyWatchTypes.squawk(code), settings, name = name)
+            }
+
+            LegacyWatchTypes.LOCATION -> {
+                val label = locationLabel ?: throw IllegalArgumentException("Location watch missing label")
+                val lat = latitude ?: throw IllegalArgumentException("Location watch missing latitude")
+                val lon = longitude ?: throw IllegalArgumentException("Location watch missing longitude")
+                val radius = radiusInMeters ?: throw IllegalArgumentException("Location watch missing radius")
+                if (!LocationWatch.altitudeBandAllowed(minAltitudeFt, maxAltitudeFt)) {
+                    throw IllegalArgumentException("Location watch altitude band $minAltitudeFt..$maxAltitudeFt ft is invalid")
+                }
+                row(LegacyWatchTypes.location(lat, lon, radius, minAltitudeFt, maxAltitudeFt), settings, name = name ?: label)
+            }
+
+            else -> throw IllegalArgumentException("Unknown watch type: $type")
+        }
     }
 
     private fun WatchItemBackup.row(
         definition: WatchDefinition,
+        settings: WatchAlertSettings?,
         name: String? = null,
         lastRegistration: String? = null,
     ) = WatchEntity.legacy(
@@ -374,40 +406,118 @@ class BackupRepo @Inject constructor(
         note = userNote,
         notificationEnabled = notificationEnabled,
         lastRegistration = lastRegistration,
+        alertSettings = settings.storedEncoding(),
+        settingsGeneration = settings.restoredGeneration(),
     )
+
+    private fun WatchAlertSettings?.storedEncoding(): String? = this?.takeIf { it != WatchAlertSettings() }?.encode()
+
+    /** 1 for settings the server has yet to learn about, see BackupRestoreSyncTest. */
+    private fun WatchAlertSettings?.restoredGeneration(): Long = if (storedEncoding() != null) 1 else 0
+
+    /**
+     * Today's items of backup version 1 or 2 while they restore every watch as it is, else version 3 items: the
+     * legacy item with a name and alert settings, or a filter item. Throws for a watch no item restores.
+     */
+    private fun backupItemsOf(watches: List<Watch>): List<WatchItemBackup> {
+        val expected = watches.map { watch ->
+            watch.backupContent() ?: throw IllegalStateException("Watch ${watch.id} has no backup representation")
+        }
+        val legacy = watches.zip(expected).map { (watch, content) -> watch.legacyItem()?.takeIf { it.restoresAs(content) } }
+        if (legacy.all { it != null }) return legacy.map { it!! }
+
+        return watches.zip(expected).map { (watch, content) ->
+            watch.legacyItem()?.withNameAndSettings(watch, content)?.takeIf { it.restoresAs(content) }
+                ?: watch.filterItem(watch.decodedFilter!!, content).takeIf { it.restoresAs(content) }
+                ?: throw IllegalStateException("Watch ${watch.id} has no backup representation")
+        }
+    }
+
+    /** What a backup has to bring back of a watch. */
+    private data class BackupContent(
+        val filter: String,
+        val name: String?,
+        val note: String,
+        val notificationEnabled: Boolean,
+        val alertSettings: WatchAlertSettings,
+        val registration: String?,
+        val createdAt: Instant,
+    )
+
+    /** Null for a watch no backup can bring back: its filter or alert settings don't decode. */
+    private fun Watch.backupContent(): BackupContent? {
+        val decoded = decodedFilter ?: return null
+        return BackupContent(
+            filter = WatchFilterCodec.encodeCanonical(decoded),
+            // A location item always carries a label, "" for none
+            name = if (this is LocationWatch) name.orEmpty() else name,
+            note = note,
+            notificationEnabled = isNotificationEnabled,
+            alertSettings = alertSettings?.let { WatchAlertSettings.decode(it) ?: return null } ?: WatchAlertSettings(),
+            registration = (this as? AircraftWatch)?.lastRegistration?.takeIf { it.isNotBlank() },
+            createdAt = addedAt,
+        )
+    }
+
+    /** Written, read back and restored as [restoreBackup] would, without the old aircraft cache. */
+    private fun WatchItemBackup.restoresAs(content: BackupContent): Boolean {
+        val serializer = WatchItemBackup.serializer()
+        val readBack = json.decodeFromString(serializer, json.encodeToString(serializer, this))
+        val row = try {
+            readBack.toRow(emptyMap())
+        } catch (e: IllegalArgumentException) {
+            return false
+        }
+        return Watch.from(row).backupContent() == content
+    }
+
+    private fun WatchItemBackup.withNameAndSettings(watch: Watch, content: BackupContent) = copy(
+        // A location item's label is its name
+        name = watch.name.takeIf { watch !is LocationWatch },
+        alertSettings = content.alertSettings.encodedElement(),
+    )
+
+    private fun Watch.filterItem(filter: WatchFilter, content: BackupContent) = WatchItemBackup(
+        type = FILTER_ITEM_TYPE,
+        createdAt = addedAt,
+        notificationEnabled = isNotificationEnabled,
+        userNote = note,
+        lastRegistration = (this as? AircraftWatch)?.lastRegistration,
+        name = name,
+        alertSettings = content.alertSettings.encodedElement(),
+        filter = WatchFilterCodec.canonicalObject(filter),
+    )
+
+    private fun WatchAlertSettings.encodedElement(): JsonElement? =
+        storedEncoding()?.let { json.parseToJsonElement(it) }
 
     fun clearCache() {
         cachedBackupData = null
     }
 
-    /** An app that reads only version 1 would drop the altitude bands, so only a backup without any stays readable to it. */
+    /** Older apps read what they can: version 1 has no altitude bands, version 2 no filters, names or alert settings. */
     private fun backupVersionFor(watches: WatchBackup?): Int {
-        val hasAltitudeBand = watches?.items.orEmpty().any { it.minAltitudeFt != null || it.maxAltitudeFt != null }
-        return if (hasAltitudeBand) BACKUP_VERSION else BACKUP_VERSION_WITHOUT_ALTITUDE_BANDS
+        val items = watches?.items.orEmpty()
+        return when {
+            items.any { it.filter != null || it.name != null || it.alertSettings != null } -> BACKUP_VERSION
+            items.any { it.minAltitudeFt != null || it.maxAltitudeFt != null } -> BACKUP_VERSION_WITHOUT_FILTERS
+            else -> BACKUP_VERSION_WITHOUT_ALTITUDE_BANDS
+        }
     }
 
     companion object {
-        private const val BACKUP_VERSION = 2
+        private const val BACKUP_VERSION = 3
+        private const val BACKUP_VERSION_WITHOUT_FILTERS = 2
         private const val BACKUP_VERSION_WITHOUT_ALTITUDE_BANDS = 1
+        private const val FILTER_ITEM_TYPE = "filter"
         private const val BACKUP_ENTRY_NAME = "backup.json"
         private const val MAX_UNCOMPRESSED_SIZE = 50L * 1024 * 1024 // 50MB
         internal val TAG = logTag("Backup", "Repo")
     }
 }
 
-/** Backup versions 1 and 2 hold no alert settings and a location radius only as Float metres. */
-private fun Watch.requireBackupRepresentation() {
-    val settings = alertSettings?.let { WatchAlertSettings.decode(it) }
-    if (settings != null && settings.aircraftEvents.isNotEmpty()) {
-        throw IllegalStateException("Watch $id has alert settings no backup can hold")
-    }
-    if (this is LocationWatch && radiusInMeters.toDouble() / 1000.0 != decodedFilter?.area?.radiusKm) {
-        throw IllegalStateException("Watch $id has a radius no backup can hold")
-    }
-}
-
-private fun Watch.toBackupItem(): WatchItemBackup {
-    requireBackupRepresentation()
+/** The item backup versions 1 and 2 write; it holds a location radius only as Float metres. */
+private fun Watch.legacyItem(): WatchItemBackup? {
     return when (this) {
         is AircraftWatch -> WatchItemBackup(
             type = LegacyWatchTypes.AIRCRAFT,
@@ -448,7 +558,7 @@ private fun Watch.toBackupItem(): WatchItemBackup {
         )
 
         // Writing it as one of the four types would change what it matches
-        is FilterWatch -> throw IllegalStateException("Watch $id has no backup representation")
+        is FilterWatch -> null
     }
 }
 

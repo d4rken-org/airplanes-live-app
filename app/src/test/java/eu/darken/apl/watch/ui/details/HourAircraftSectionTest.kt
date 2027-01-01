@@ -60,8 +60,12 @@ class HourAircraftSectionTest : BaseComposeTest() {
         )
     }
 
-    private fun complete(count: Int, provisional: Boolean = false, coverage: HourCoverage = HourCoverage.FULL) =
-        HourAircraftState.Complete(aircraft(count), provisional = provisional, coverage = coverage)
+    private fun complete(
+        count: Int,
+        provisional: Boolean = false,
+        coverage: HourCoverage = HourCoverage.FULL,
+        capped: Boolean = false,
+    ) = HourAircraftState.Complete(aircraft(count), provisional = provisional, coverage = coverage, capped = capped)
 
     private fun setSection(selection: WatchDetailsViewModel.HourSelection) {
         composeRule.setContent {
@@ -221,6 +225,31 @@ class HourAircraftSectionTest : BaseComposeTest() {
 
         assertBelow("message", message, "retry", retry)
         assertBelow("retry", retry, "note", note)
+    }
+
+    @Test
+    fun `a capped hour counts what it lists and says more matched`() {
+        setSection(selection(complete(3, capped = true)))
+
+        count(3).assertExists()
+        text(R.string.watch_details_hour_capped).assertExists()
+    }
+
+    @Test
+    fun `a capped hour still loading says more matched`() {
+        setSection(
+            selection(HourAircraftState.Loading(aircraft(2), provisional = false, coverage = HourCoverage.FULL, capped = true))
+        )
+
+        text(R.string.watch_details_hour_capped).assertExists()
+    }
+
+    @Test
+    fun `an uncapped hour does not say more matched`() {
+        setSection(selection(complete(3, provisional = true, coverage = HourCoverage.PARTIAL)))
+
+        count(3).assertExists()
+        text(R.string.watch_details_hour_capped).assertDoesNotExist()
     }
 
     @Test

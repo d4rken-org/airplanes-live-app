@@ -32,18 +32,23 @@ enum class HourCoverage {
 
 sealed interface HourAircraftState {
 
-    /** The pages received so far, another one follows. */
+    /** The pages received so far, another one follows. [capped] as for [Complete], set by an hour already done. */
     data class Loading(
         val aircraft: List<HourAircraft>,
         val provisional: Boolean,
         val coverage: HourCoverage,
+        val capped: Boolean = false,
     ) : HourAircraftState
 
-    /** [provisional]: the server may still add to the hour. [coverage] is the worst any page reported. */
+    /**
+     * [provisional]: the server may still add to the hour. [coverage] is the worst any page reported. [capped]: more
+     * aircraft matched than [aircraft] lists.
+     */
     data class Complete(
         val aircraft: List<HourAircraft>,
         val provisional: Boolean,
         val coverage: HourCoverage,
+        val capped: Boolean = false,
     ) : HourAircraftState
 
     /** The watch was deleted or edited on the server, or the installation changed; the identity is outdated. */

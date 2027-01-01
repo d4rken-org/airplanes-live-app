@@ -5,7 +5,7 @@ import eu.darken.apl.watch.core.filter.LegacyWatchFilter
 import eu.darken.apl.watch.core.filter.WatchFilter
 import eu.darken.apl.watch.core.types.Watch
 
-/** What a watch offers beyond its alerts. All off for a filter without a legacy definition. */
+/** What a watch offers beyond its alerts. All off but [hourList] and [mapBadge] for a filter without a legacy definition. */
 data class WatchCapabilities(
     /** It can be checked for what it matches now. */
     val liveCheck: Boolean = false,
@@ -24,17 +24,24 @@ data class WatchCapabilities(
         val NONE = WatchCapabilities()
 
         fun of(filter: WatchFilter, access: AccessState?): WatchCapabilities {
-            val type = LegacyWatchFilter.definitionOf(filter)?.type ?: return NONE
+            val type = LegacyWatchFilter.definitionOf(filter)?.type
+                ?: return NONE.copy(hourList = access?.offersWatchHourAircraftAll == true, mapBadge = filter.badges)
             val isLocation = type == "location"
             return WatchCapabilities(
                 liveCheck = true,
                 counts = type == "squawk" || isLocation,
-                hourList = isLocation && access?.offersWatchHourAircraft == true,
+                hourList = if (isLocation) access?.offersWatchHourAircraft == true else access?.offersWatchHourAircraftAll == true,
                 areaReplay = isLocation && access?.hasHistoryAreaTracks == true,
                 directReplay = type == "hex" && access?.hasHistoryTracks == true,
-                mapBadge = type == "hex" || type == "callsign" || type == "squawk",
+                mapBadge = filter.badges,
             )
         }
+
+        /** `{"squawk":["7600","7700"]}` badges both codes; `{"squawk":["7700"],"area":{...}}` would badge every 7700. */
+        private val WatchFilter.badges: Boolean
+            get() = singletonHex != null ||
+                callsign.isNotEmpty() && this == WatchFilter(callsign = callsign) ||
+                squawk.isNotEmpty() && this == WatchFilter(squawk = squawk)
     }
 }
 

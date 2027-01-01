@@ -158,6 +158,7 @@ interface ServerApi {
         @Query("revision") revision: Long,
         @Query("hour") hour: Long,
         @Query("after") after: String?,
+        @Query("listed") listed: Int?,
     ): WatchHourAircraftResponse
 
     @GET("api/v1/feedermonitor")

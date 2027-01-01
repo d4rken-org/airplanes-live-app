@@ -322,7 +322,10 @@ class ServerEndpoint @Inject constructor(
         api.watchRollups(bearer(token), after, limit)
     }
 
-    /** [hour] is the epoch millisecond a UTC hour starts at, [after] the previous page's `next`. */
+    /**
+     * [hour] is the epoch millisecond a UTC hour starts at, [after] the previous page's `next` and [listed] its
+     * `listed`.
+     */
     suspend fun watchHourAircraft(
         token: String,
         localId: String,
@@ -330,8 +333,9 @@ class ServerEndpoint @Inject constructor(
         revision: Long,
         hour: Long,
         after: String? = null,
+        listed: Int? = null,
     ): WatchHourAircraftResponse = call {
-        api.watchHourAircraft(bearer(token), localId, watchId, revision, hour, after)
+        api.watchHourAircraft(bearer(token), localId, watchId, revision, hour, after, listed)
     }
 
     suspend fun feederMonitorList(token: String): FeederMonitorListResponse = call {

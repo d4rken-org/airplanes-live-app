@@ -76,6 +76,7 @@ class WatchDetailsScreenTest : BaseComposeTest() {
     private val openedAircraft = mutableListOf<HourAircraft>()
     private var retries = 0
     private var replayAlls = 0
+    private var pickedReplays = 0
 
     /** Seven UTC days up to [NOW], each hour a slot holding that UTC hour, later hours today not yet there. */
     private val grid = WatchActivityGrid(
@@ -213,6 +214,7 @@ class WatchDetailsScreenTest : BaseComposeTest() {
                     onRetryHour = { retries++ },
                     onHourAircraftClick = { openedAircraft.add(it) },
                     onReplayAllHour = { replayAlls++ },
+                    onReplayPickedHours = { pickedReplays++ },
                     onCopy = onCopy,
                 )
             }
@@ -593,6 +595,83 @@ class WatchDetailsScreenTest : BaseComposeTest() {
         setScreen { state }
 
         row(seenGrid.days[5].date).assert(hasClickLabel(context.getString(R.string.watch_details_hour_replay_action)))
+    }
+
+    private val seenHour: WatchActivityGrid.Slot get() = seenGrid.days[5].slots[7]
+
+    /** An aircraft watch whose hours are listed and replay, [selected] picked. */
+    private fun listedReplayState(
+        selected: WatchActivityGrid.Slot? = null,
+        aircraft: List<HourAircraft> = listOf(seen("DLH4AB", 10)),
+    ) = replayState().copy(
+        hourSelection = WatchDetailsViewModel.HourSelection(
+            range = WatchDetailsViewModel.HourSelection.rangeAt(NOW),
+            selected = selected?.hours.orEmpty(),
+            selectedSlot = selected,
+            aircraft = HourAircraftState.Complete(aircraft, provisional = false, coverage = HourCoverage.FULL)
+                .takeIf { selected != null },
+            replayHours = true,
+        ),
+    )
+
+    @Test
+    fun `with the hour list a tap on a seen hour of an aircraft watch picks it instead of replaying`() {
+        val state = listedReplayState()
+        setScreen { state }
+
+        clickHour(seenGrid.days[5].date, 7)
+
+        pickedSlots shouldBe listOf(seenHour)
+        replayedSlots shouldBe emptyList()
+    }
+
+    @Test
+    fun `with the hour list an aircraft watch has the list hint and the select click label`() {
+        val state = listedReplayState()
+        setScreen { state }
+
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_hint)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.watch_details_hour_replay_hint)).assertDoesNotExist()
+        row(seenGrid.days[5].date).assert(hasClickLabel(context.getString(R.string.watch_details_hour_select_action)))
+    }
+
+    @Test
+    fun `with the hour list a picked seen hour's Map button replays the picked hours`() {
+        val state = listedReplayState(selected = seenHour)
+        setScreen { state }
+
+        composeRule.onNodeWithText("DLH4AB").assertExists()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.watch_details_hour_map_action))
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+
+        pickedReplays shouldBe 1
+        replayedSlots shouldBe emptyList()
+        replayAlls shouldBe 0
+    }
+
+    @Test
+    fun `with the hour list a picked quiet hour's Map button is disabled`() {
+        val state = listedReplayState(selected = seenGrid.days[5].slots[6], aircraft = emptyList())
+        setScreen { state }
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.watch_details_hour_map_action))
+            .performScrollTo()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun `with the hour list a picked quiet hour whose list names the aircraft still replays`() {
+        val state = listedReplayState(selected = seenGrid.days[5].slots[6])
+        setScreen { state }
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.watch_details_hour_map_action))
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+
+        pickedReplays shouldBe 1
     }
 
     @Test

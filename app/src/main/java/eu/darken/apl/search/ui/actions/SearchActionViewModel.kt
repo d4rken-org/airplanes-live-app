@@ -40,7 +40,8 @@ import eu.darken.apl.upgrade.ui.DestinationUpgrade
 import eu.darken.apl.watch.core.AircraftQuickWatch
 import eu.darken.apl.watch.core.WatchId
 import eu.darken.apl.watch.core.WatchRepo
-import eu.darken.apl.watch.core.types.AircraftWatch
+import eu.darken.apl.watch.core.decodedFilter
+import eu.darken.apl.watch.core.singletonHex
 import eu.darken.apl.watch.core.types.Watch
 import eu.darken.apl.watch.ui.DestinationCreateAircraftWatch
 import eu.darken.apl.watch.ui.DestinationWatchDetails
@@ -147,7 +148,7 @@ class SearchActionViewModel @Inject constructor(
                 val location = ac?.currentLocation ?: return@run null
                 locationState.location.distanceTo(location)
             },
-            watch = watches.filterIsInstance<AircraftWatch>().firstOrNull { it.hex.equals(aircraftHex, ignoreCase = true) },
+            watch = watches.firstOrNull { it.decodedFilter?.singletonHex == aircraftHex.uppercase() },
             route = flightRoute,
             routeProgress = ac?.let { flightRoute?.progressOf(it, now) } ?: RouteProgress.Unknown,
             heightAboveAirport = flightRoute?.heightAboveAirport(ac, now),

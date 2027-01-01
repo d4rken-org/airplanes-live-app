@@ -1400,6 +1400,7 @@
     <string name="watch_details_hour_show_more_action">Show more</string>
     <string name="watch_details_hour_provisional">Still being filled in, may change.</string>
     <string name="watch_details_hour_coverage_incomplete">Incomplete history, aircraft may be missing.</string>
+    <string name="watch_details_hour_capped">More aircraft may have matched than are listed.</string>
     <string name="watch_details_hour_empty">No aircraft passed in this hour</string>
     <string name="watch_details_hour_empty_incomplete">No aircraft found; history for this hour is incomplete</string>
     <string name="watch_details_hour_changed">This watch changed on the server</string>

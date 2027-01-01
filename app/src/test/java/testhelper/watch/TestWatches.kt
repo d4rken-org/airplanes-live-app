@@ -116,9 +116,11 @@ fun filterWatchRow(
     createdAt: Instant = Instant.now(),
     definitionRevision: Long = 0,
     localGeneration: Long = 0,
+    name: String? = null,
 ) = WatchEntity(
     id = id,
     createdAt = createdAt,
+    name = name,
     note = note,
     notificationEnabled = notificationEnabled,
     filter = filter,
@@ -132,4 +134,8 @@ fun filterWatch(
     filter: String = FILTER_WITHOUT_LEGACY,
     filterFormat: Int = 1,
     note: String = "",
-): FilterWatch = Watch.from(filterWatchRow(id, filter, filterFormat, note)) as FilterWatch
+    name: String? = null,
+    definitionRevision: Long = 0,
+): FilterWatch = Watch.from(
+    filterWatchRow(id, filter, filterFormat, note, name = name, definitionRevision = definitionRevision)
+) as FilterWatch
